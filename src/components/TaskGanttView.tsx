@@ -1,0 +1,891 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Diamond,
+  Lock,
+  Plus,
+} from 'lucide-react';
+import type { ComputedProgress, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
+import { getDependencySummary } from '../domain/dependencies';
+import { buildTreeMaps } from '../domain/hierarchy';
+import {
+  buildGanttRows,
+  computeGanttTimeline,
+  diffDaysUTC,
+  rescheduleGanttSpan,
+  type GanttDragMode,
+  type GanttSpan,
+} from '../domain/views';
+import {
+  canCreateItems,
+  canEditScheduleStructure,
+  canToggleCompletion,
+  isListVersioned,
+} from '../domain/permissions';
+import { formatShortDate, getDueTone } from '../utils/format';
+
+type GanttScale = 'dia' | 'semana' | 'mes';
+
+const SCALE_DAY_WIDTH: Record<GanttScale, number> = {
+  dia: 46,
+  semana: 30,
+  mes: 16,
+};
+
+interface TaskGanttViewProps {
+  lists: TaskList[];
+  items: WorkItem[];
+  allItems: WorkItem[];
+  progressMap: Record<string, ComputedProgress>;
+  usersById: Record<string, User>;
+  currentUser: User;
+  scheduleStatus: ScheduleStatus;
+  referenceDateISO: string;
+  selectedListId: string | null;
+  onToggleComplete: (itemId: string) => void;
+  onUpdateItem: (
+    itemId: string,
+    patch: Partial<WorkItem>,
+    logAction?: string,
+    logDetail?: string
+  ) => void;
+  onOpenItem: (itemId: string) => void;
+  onOpenCreateItem: (params: {
+    listId: string;
+    parentId: string | null;
+    defaultType: 'etapa' | 'tarefa' | 'marco';
+  }) => void;
+}
+
+export function TaskGanttView({
+  lists,
+  items,
+  allItems,
+  progressMap,
+  usersById,
+  currentUser,
+  scheduleStatus,
+  referenceDateISO,
+  selectedListId,
+  onToggleComplete,
+  onUpdateItem,
+  onOpenItem,
+  onOpenCreateItem,
+}: TaskGanttViewProps) {
+  const [scale, setScale] = useState<GanttScale>('semana');
+  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  const [dragState, setDragState] = useState<{
+    itemId: string;
+    mode: GanttDragMode;
+    startClientX: number;
+    deltaDays: number;
+    originSpan: GanttSpan;
+    item: WorkItem;
+  } | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const didDragRef = useRef(false);
+
+  useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const leftPaneWidth = isMobileViewport ? 205 : 420;
+
+  const isGestor = canCreateItems(currentUser.role);
+  const displayedLists = selectedListId
+    ? lists.filter((l) => l.id === selectedListId)
+    : lists;
+
+  const rows = buildGanttRows({
+    lists: displayedLists,
+    items,
+    allItems,
+    collapsedIds,
+  });
+
+  const itemSpans = rows
+    .filter((r): r is Extract<typeof r, { kind: 'item' }> => r.kind === 'item')
+    .map((r) => r.span);
+
+  const timeline = computeGanttTimeline({
+    spans: itemSpans,
+    referenceDateISO,
+    padBeforeDays: 3,
+    padAfterDays: 6,
+  });
+
+  const dayWidth = SCALE_DAY_WIDTH[scale];
+  const timelineWidth = timeline.totalDays * dayWidth;
+  const defaultListId = displayedLists[0]?.id ?? '';
+  const listsById = Object.fromEntries(lists.map((l) => [l.id, l]));
+  const { itemsById: allById } = buildTreeMaps(allItems);
+
+  useEffect(() => {
+    if (!dragState) return;
+    const handlePointerMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - dragState.startClientX;
+      if (Math.abs(dx) > 4) {
+        didDragRef.current = true;
+      }
+      const nextDelta = Math.round(dx / dayWidth);
+      setDragState((prev) => (prev && prev.deltaDays !== nextDelta ? { ...prev, deltaDays: nextDelta } : prev));
+    };
+
+    const handlePointerUp = (ev: PointerEvent) => {
+      const finalDelta = Math.round((ev.clientX - dragState.startClientX) / dayWidth);
+      if (finalDelta !== 0) {
+        const nextDates = rescheduleGanttSpan({
+          item: dragState.item,
+          currentSpan: dragState.originSpan,
+          mode: dragState.mode,
+          deltaDays: finalDelta,
+        });
+        const patch: Partial<WorkItem> =
+          dragState.item.itemType === 'marco'
+            ? { dueDate: nextDates.dueDate }
+            : { startDate: nextDates.startDate, dueDate: nextDates.dueDate };
+        const detail =
+          dragState.item.itemType === 'marco'
+            ? `Data do marco ajustada no Gantt para ${formatShortDate(nextDates.dueDate)}.`
+            : `Período ajustado no Gantt para ${formatShortDate(nextDates.startDate)} → ${formatShortDate(nextDates.dueDate)}.`;
+        onUpdateItem(dragState.item.id, patch, 'Cronograma ajustado no Gantt', detail);
+      }
+      setDragState(null);
+      window.setTimeout(() => {
+        didDragRef.current = false;
+      }, 0);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [dragState, dayWidth, onUpdateItem]);
+
+  const getEffectiveSpanForRow = (item: WorkItem, span: GanttSpan): GanttSpan => {
+    if (!dragState || dragState.itemId !== item.id || span.unscheduled) {
+      return span;
+    }
+    const next = rescheduleGanttSpan({
+      item,
+      currentSpan: span,
+      mode: dragState.mode,
+      deltaDays: dragState.deltaDays,
+    });
+    return {
+      ...span,
+      startISO: next.startDate,
+      endISO: next.dueDate,
+    };
+  };
+
+  // Compute pixel layout for visible rows so SVG dependency lines align with bars
+  let totalRowsHeight = 0;
+  const itemLayouts: Record<
+    string,
+    { centerY: number; startX: number; endX: number; isCompleted: boolean }
+  > = {};
+  for (const row of rows) {
+    if (row.kind === 'list') {
+      totalRowsHeight += 34;
+      continue;
+    }
+    const rowHeight = 38;
+    const centerY = totalRowsHeight + rowHeight / 2;
+    const effectiveSpan = getEffectiveSpanForRow(row.item, row.span);
+    if (!effectiveSpan.unscheduled && effectiveSpan.startISO && effectiveSpan.endISO) {
+      const startIdx = diffDaysUTC(timeline.startISO, effectiveSpan.startISO);
+      const durationDays = Math.max(
+        1,
+        diffDaysUTC(effectiveSpan.startISO, effectiveSpan.endISO) + 1
+      );
+      const barLeftPx = startIdx * dayWidth;
+      const barWidthPx = durationDays * dayWidth;
+      const startX = effectiveSpan.isMilestone
+        ? barLeftPx + dayWidth / 2 - 6
+        : barLeftPx + 2;
+      const endX = effectiveSpan.isMilestone
+        ? barLeftPx + dayWidth / 2 + 6
+        : barLeftPx + Math.max(18, barWidthPx - 4);
+      const prog = progressMap[row.item.id];
+      itemLayouts[row.item.id] = {
+        centerY,
+        startX,
+        endX,
+        isCompleted: prog?.isCompleted ?? row.item.completed,
+      };
+    }
+    totalRowsHeight += rowHeight;
+  }
+
+  const dependencyEdges: Array<{
+    key: string;
+    blockerId: string;
+    blockedId: string;
+    active: boolean;
+    d: string;
+  }> = [];
+
+  for (const row of rows) {
+    if (row.kind !== 'item') continue;
+    const to = itemLayouts[row.item.id];
+    if (!to) continue;
+    for (const blockerId of row.item.blockedByIds ?? []) {
+      const from = itemLayouts[blockerId];
+      if (!from) continue;
+      const x1 = from.endX;
+      const y1 = from.centerY;
+      const x2 = to.startX;
+      const y2 = to.centerY;
+      let pathD: string;
+      if (x2 >= x1 + 14) {
+        const midX = x1 + Math.min(12, (x2 - x1) / 2);
+        pathD = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2 - 4} ${y2}`;
+      } else {
+        const midY = (y1 + y2) / 2;
+        pathD = `M ${x1} ${y1} L ${x1 + 8} ${y1} L ${x1 + 8} ${midY} L ${x2 - 10} ${midY} L ${x2 - 10} ${y2} L ${x2 - 4} ${y2}`;
+      }
+      dependencyEdges.push({
+        key: `${blockerId}->${row.item.id}`,
+        blockerId,
+        blockedId: row.item.id,
+        active: !from.isCompleted,
+        d: pathD,
+      });
+    }
+  }
+
+  const toggleCollapse = (id: string) => {
+    setCollapsedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleJumpToday = () => {
+    if (!scrollContainerRef.current || timeline.todayOffsetDays === null) return;
+    const targetLeft = Math.max(
+      0,
+      timeline.todayOffsetDays * dayWidth - 180
+    );
+    scrollContainerRef.current.scrollTo({ left: targetLeft, behavior: 'smooth' });
+  };
+
+  if (displayedLists.length === 0) {
+    return (
+      <div className="p-8 text-center bg-white border border-[#E4E6EB] m-4 rounded-[2px]">
+        <p className="text-[13px] text-[#4B5563]">
+          Nenhuma lista encontrada para exibição no Gantt.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-3 sm:p-4">
+      <div
+        data-testid="gantt-view"
+        className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+      >
+        {/* Barra de controles do Gantt (inspirada no ClickUp) */}
+        <div className="px-3 py-2 bg-[#F3F4F6] border-b border-[#D1D5DB] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleJumpToday}
+              className="px-2.5 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] cursor-pointer"
+            >
+              Hoje
+            </button>
+
+            <div
+              role="group"
+              aria-label="Escala do Gantt"
+              className="inline-flex border border-[#D1D5DB] bg-white rounded-[2px] p-0.5"
+            >
+              {(
+                [
+                  { id: 'dia', label: 'Dia' },
+                  { id: 'semana', label: 'Semana' },
+                  { id: 'mes', label: 'Mês' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setScale(opt.id)}
+                  aria-pressed={scale === opt.id}
+                  className={`px-2 py-0.5 text-[11px] font-medium rounded-[1px] cursor-pointer ${
+                    scale === opt.id
+                      ? 'bg-[#18191C] text-white'
+                      : 'text-[#4B5563] hover:text-[#111827]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {isGestor && defaultListId && (
+              <div className="flex items-center gap-1.5 pl-1 border-l border-[#D1D5DB]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenCreateItem({
+                      listId: defaultListId,
+                      parentId: null,
+                      defaultType: 'etapa',
+                    })
+                  }
+                  className="px-2 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Nova Etapa</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenCreateItem({
+                      listId: defaultListId,
+                      parentId: null,
+                      defaultType: 'tarefa',
+                    })
+                  }
+                  className="px-2 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Nova Tarefa</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Legenda compacta */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[#4B5563]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-2 bg-[#1E293B] rounded-[1px]" aria-hidden="true" />
+              <span>Etapa</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-2 bg-[#2563EB] rounded-[1px]" aria-hidden="true" />
+              <span>Tarefa</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="w-2.5 h-2.5 bg-[#D97706] rotate-45 inline-block"
+                aria-hidden="true"
+              />
+              <span>Marco</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-0.5 h-3 bg-[#EF4444] inline-block" aria-hidden="true" />
+              <span>Hoje</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3.5 h-0.5 bg-[#DC2626] inline-block" aria-hidden="true" />
+              <span>Bloqueio</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Grade dividida com scroll sincronizado */}
+        <div
+          ref={scrollContainerRef}
+          className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-310px)]"
+        >
+          <div style={{ width: `${leftPaneWidth + timelineWidth}px` }}>
+            {/* Cabeçalho fixo */}
+            <div className="sticky top-0 z-30 flex bg-[#F9FAFB] border-b border-[#D1D5DB]">
+              {/* Cabeçalho painel esquerdo */}
+              <div
+                style={{ width: `${leftPaneWidth}px` }}
+                className="sticky left-0 z-40 shrink-0 bg-[#F9FAFB] border-r border-[#D1D5DB] px-2.5 sm:px-3 flex items-end pb-2 text-[11px] font-medium text-[#6B7280] gap-2"
+              >
+                <div className="flex-1 min-w-0">Nome</div>
+                {!isMobileViewport && (
+                  <div className="w-[58px] text-right shrink-0">Início</div>
+                )}
+                <div className="w-[58px] text-right shrink-0">Término</div>
+              </div>
+
+              {/* Cabeçalho calendário */}
+              <div
+                style={{ width: `${timelineWidth}px` }}
+                className="shrink-0 flex flex-col select-none"
+              >
+                {/* Faixa de Semanas */}
+                <div className="h-[24px] flex border-b border-[#E5E7EB]">
+                  {timeline.weeks.map((w) => (
+                    <div
+                      key={w.key}
+                      style={{ width: `${w.dayCount * dayWidth}px` }}
+                      className="shrink-0 border-r border-[#E5E7EB] px-2 flex items-center text-[11px] font-medium text-[#4B5563] truncate font-mono"
+                    >
+                      {w.label}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Faixa de Dias */}
+                <div className="h-[28px] flex relative">
+                  {timeline.days.map((d) => (
+                    <div
+                      key={d.iso}
+                      style={{ width: `${dayWidth}px` }}
+                      className={`shrink-0 border-r border-[#E5E7EB] flex items-center justify-center text-[10px] font-mono tabular-nums ${
+                        d.isToday
+                          ? 'bg-[#FEF2F2] text-[#DC2626] font-semibold'
+                          : d.isWeekend
+                            ? 'bg-[#F3F4F6] text-[#9CA3AF]'
+                            : 'text-[#6B7280]'
+                      }`}
+                      title={d.iso}
+                    >
+                      {scale === 'mes' ? d.dayOfMonth : `${d.weekdayShort[0]} ${d.dayOfMonth}`}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Linhas + Overlay SVG de Dependências */}
+            {rows.length === 0 ? (
+              <div className="p-8 text-center text-[12px] text-[#6B7280]">
+                Nenhum item encontrado para os filtros aplicados.
+              </div>
+            ) : (
+              <div className="relative">
+                {dependencyEdges.length > 0 && (
+                  <svg
+                    aria-label="Conectores de dependência no Gantt"
+                    width={timelineWidth}
+                    height={totalRowsHeight}
+                    style={{ left: `${leftPaneWidth}px`, top: 0 }}
+                    className="absolute pointer-events-none z-[8]"
+                  >
+                    <defs>
+                      <marker
+                        id="gantt-arrow-active"
+                        markerWidth="6"
+                        markerHeight="6"
+                        refX="5"
+                        refY="3"
+                        orient="auto"
+                      >
+                        <path d="M0,0 L6,3 L0,6 Z" fill="#DC2626" />
+                      </marker>
+                      <marker
+                        id="gantt-arrow-resolved"
+                        markerWidth="6"
+                        markerHeight="6"
+                        refX="5"
+                        refY="3"
+                        orient="auto"
+                      >
+                        <path d="M0,0 L6,3 L0,6 Z" fill="#9CA3AF" />
+                      </marker>
+                    </defs>
+                    {dependencyEdges.map((edge) => (
+                      <path
+                        key={edge.key}
+                        data-testid={`gantt-dep-${edge.blockerId}-${edge.blockedId}`}
+                        d={edge.d}
+                        fill="none"
+                        stroke={edge.active ? '#DC2626' : '#9CA3AF'}
+                        strokeWidth={1.5}
+                        strokeDasharray={edge.active ? undefined : '3 2'}
+                        markerEnd={
+                          edge.active
+                            ? 'url(#gantt-arrow-active)'
+                            : 'url(#gantt-arrow-resolved)'
+                        }
+                      />
+                    ))}
+                  </svg>
+                )}
+
+                {rows.map((row) => {
+                if (row.kind === 'list') {
+                  return (
+                    <div
+                      key={`list-${row.list.id}`}
+                      className="flex h-[34px] border-b border-[#E5E7EB] bg-[#F8FAFC]"
+                    >
+                      <div
+                        style={{ width: `${leftPaneWidth}px` }}
+                        className="sticky left-0 z-20 shrink-0 bg-[#F8FAFC] border-r border-[#D1D5DB] px-2.5 sm:px-3 flex items-center justify-between gap-2"
+                      >
+                        <span className="text-[12px] font-semibold text-[#111827] truncate">
+                          {row.list.name}
+                        </span>
+                        <span className="text-[11px] font-mono text-[#6B7280] tabular-nums">
+                          {row.itemCount} itens
+                        </span>
+                      </div>
+
+                      <div
+                        style={{ width: `${timelineWidth}px` }}
+                        className="relative shrink-0 flex"
+                      >
+                        {timeline.days.map((d) => (
+                          <div
+                            key={d.iso}
+                            style={{
+                              width: `${dayWidth}px`,
+                              backgroundImage: d.isWeekend
+                                ? 'repeating-linear-gradient(-45deg, transparent, transparent 4px, rgba(203, 213, 225, 0.35) 4px, rgba(203, 213, 225, 0.35) 8px)'
+                                : undefined,
+                            }}
+                            className="shrink-0 h-full border-r border-[#F1F3F5]"
+                          />
+                        ))}
+                        {timeline.todayOffsetDays !== null && (
+                          <div
+                            style={{
+                              left: `${timeline.todayOffsetDays * dayWidth + dayWidth / 2}px`,
+                            }}
+                            className="absolute top-0 bottom-0 w-[1.5px] bg-[#EF4444]/80 pointer-events-none"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+                const { item, depth, hasChildren, isCollapsed, span } = row;
+                const effectiveSpan = getEffectiveSpanForRow(item, span);
+                const listVersioned = isListVersioned(listsById[item.listId]);
+                const canDragDates =
+                  !hasChildren &&
+                  !effectiveSpan.unscheduled &&
+                  canEditScheduleStructure(currentUser.role, scheduleStatus, listVersioned);
+                const prog = progressMap[item.id] ?? {
+                  percent: item.completed ? 100 : 0,
+                  completedUnits: item.completed ? 1 : 0,
+                  totalUnits: 1,
+                  isCompleted: item.completed,
+                };
+                const depSummary = getDependencySummary(
+                  item.id,
+                  allItems,
+                  allById,
+                  progressMap
+                );
+                const allowComplete =
+                  canToggleCompletion(currentUser.role, item, currentUser.id) &&
+                  !depSummary.isBlocked;
+                const effectiveEndISO = effectiveSpan.endISO ?? item.dueDate;
+                const dueTone = getDueTone(effectiveEndISO, prog.isCompleted, referenceDateISO);
+                const assignee = item.assigneeId ? usersById[item.assigneeId] : null;
+                const rowBg = item.itemType === 'etapa' ? 'bg-[#F9FAFB]' : 'bg-white';
+
+                let barLeftPx = 0;
+                let barWidthPx = 0;
+                if (!effectiveSpan.unscheduled && effectiveSpan.startISO && effectiveSpan.endISO) {
+                  const startIdx = diffDaysUTC(timeline.startISO, effectiveSpan.startISO);
+                  const durationDays = Math.max(
+                    1,
+                    diffDaysUTC(effectiveSpan.startISO, effectiveSpan.endISO) + 1
+                  );
+                  barLeftPx = startIdx * dayWidth;
+                  barWidthPx = durationDays * dayWidth;
+                }
+
+                const startDrag = (mode: GanttDragMode, ev: React.PointerEvent) => {
+                  if (!canDragDates || ev.button !== 0) return;
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  didDragRef.current = false;
+                  setDragState({
+                    itemId: item.id,
+                    mode,
+                    startClientX: ev.clientX,
+                    deltaDays: 0,
+                    originSpan: span,
+                    item,
+                  });
+                };
+
+                return (
+                  <div
+                    key={item.id}
+                    data-testid={`gantt-row-${item.id}`}
+                    className={`flex h-[38px] border-b border-[#E5E7EB] ${rowBg} hover:bg-[#F3F4F6]/60`}
+                  >
+                    {/* Painel esquerdo fixo (Nome + Início + Término) */}
+                    <div
+                      style={{ width: `${leftPaneWidth}px` }}
+                      className={`sticky left-0 z-20 shrink-0 border-r border-[#D1D5DB] px-2.5 sm:px-3 flex items-center justify-between gap-2 ${rowBg}`}
+                    >
+                      <div
+                        className="flex items-center gap-1.5 min-w-0 flex-1"
+                        style={{ paddingLeft: `${depth * (isMobileViewport ? 10 : 16)}px` }}
+                      >
+                        {hasChildren ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleCollapse(item.id)}
+                            aria-label={`Alternar filhos de ${item.name} no Gantt`}
+                            className="p-0.5 text-[#6B7280] hover:text-[#111827] shrink-0 cursor-pointer"
+                          >
+                            {isCollapsed ? (
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        ) : (
+                          <span className="w-4 shrink-0" />
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={!allowComplete}
+                          onClick={() => onToggleComplete(item.id)}
+                          title={
+                            depSummary.isBlocked
+                              ? `Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
+                              : undefined
+                          }
+                          aria-label={
+                            depSummary.isBlocked
+                              ? `${item.name} bloqueada por pendências`
+                              : prog.isCompleted
+                                ? `Desmarcar conclusão de ${item.name}`
+                                : `Concluir ${item.name}`
+                          }
+                          className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                            prog.isCompleted
+                              ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                              : depSummary.isBlocked
+                                ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                                : allowComplete
+                                  ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
+                                  : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                          }`}
+                        >
+                          {prog.isCompleted ? (
+                            <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+                          ) : depSummary.isBlocked ? (
+                            <Lock className="w-2 h-2" />
+                          ) : null}
+                        </button>
+
+                        {item.itemType === 'marco' && (
+                          <Diamond className="w-3 h-3 text-[#B45309] shrink-0" />
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenItem(item.id)}
+                          className={`text-left text-[12px] truncate hover:text-[#2563EB] cursor-pointer ${
+                            item.itemType === 'etapa'
+                              ? 'font-semibold text-[#111827]'
+                              : 'text-[#1F2937]'
+                          } ${prog.isCompleted ? 'line-through text-[#6B7280]' : ''}`}
+                          title={item.name}
+                        >
+                          {item.name}
+                        </button>
+
+                        {depSummary.isBlocked && (
+                          <span
+                            title={`Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`}
+                            className="inline-flex items-center text-[#DC2626] shrink-0"
+                          >
+                            <Lock className="w-3 h-3" />
+                          </span>
+                        )}
+                      </div>
+
+                      {!isMobileViewport && (
+                        <span
+                          className="w-[58px] text-right text-[11px] font-mono tabular-nums text-[#6B7280] shrink-0"
+                          title="Data de início"
+                        >
+                          {formatShortDate(effectiveSpan.startISO ?? item.startDate ?? null)}
+                        </span>
+                      )}
+
+                      <span
+                        className={`w-[58px] text-right text-[11px] font-mono tabular-nums shrink-0 ${
+                          dueTone === 'overdue'
+                            ? 'text-[#DC2626] font-semibold'
+                            : dueTone === 'soon'
+                              ? 'text-[#D97706] font-medium'
+                              : 'text-[#6B7280]'
+                        }`}
+                        title="Data de término / vencimento"
+                      >
+                        {formatShortDate(effectiveEndISO)}
+                      </span>
+                    </div>
+
+                    {/* Faixa de linha do tempo */}
+                    <div
+                      style={{ width: `${timelineWidth}px` }}
+                      className="relative shrink-0 flex items-center"
+                    >
+                      {/* Grade de dias + fins de semana hachurados */}
+                      <div className="absolute inset-0 flex pointer-events-none">
+                        {timeline.days.map((d) => (
+                          <div
+                            key={d.iso}
+                            style={{
+                              width: `${dayWidth}px`,
+                              backgroundImage: d.isWeekend
+                                ? 'repeating-linear-gradient(-45deg, transparent, transparent 4px, rgba(203, 213, 225, 0.42) 4px, rgba(203, 213, 225, 0.42) 8px)'
+                                : undefined,
+                            }}
+                            className={`shrink-0 h-full border-r border-[#F1F3F5] ${
+                              d.isToday ? 'bg-[#FEF2F2]/60' : ''
+                            }`}
+                          />
+                        ))}
+                      </div>
+
+                      {/* Linha vertical Hoje */}
+                      {timeline.todayOffsetDays !== null && (
+                        <div
+                          style={{
+                            left: `${timeline.todayOffsetDays * dayWidth + dayWidth / 2}px`,
+                          }}
+                          className="absolute top-0 bottom-0 w-[1.5px] bg-[#EF4444]/85 pointer-events-none z-10"
+                        />
+                      )}
+
+                      {/* Barra / Marco */}
+                      {effectiveSpan.unscheduled ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenItem(item.id)}
+                          className="relative z-10 ml-3 px-2 py-0.5 text-[11px] text-[#6B7280] border border-dashed border-[#D1D5DB] bg-white/90 hover:border-[#2563EB] hover:text-[#111827] rounded-[2px] cursor-pointer"
+                        >
+                          Sem data definida — definir prazo
+                        </button>
+                      ) : effectiveSpan.isMilestone ? (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => startDrag('move', e)}
+                          onClick={() => {
+                            if (didDragRef.current) return;
+                            onOpenItem(item.id);
+                          }}
+                          data-testid={`gantt-bar-${item.id}`}
+                          style={{ left: `${barLeftPx + dayWidth / 2 - 6}px` }}
+                          title={`${item.name} · ${formatShortDate(effectiveEndISO)}${
+                            assignee ? ` · ${assignee.name}` : ''
+                          }${canDragDates ? ' · Arraste para mover data' : ''}`}
+                          className={`absolute z-10 flex items-center gap-2 group select-none ${
+                            canDragDates ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                          }`}
+                        >
+                          <span
+                            className={`w-3 h-3 rotate-45 border shrink-0 transition-transform group-hover:scale-110 ${
+                              prog.isCompleted
+                                ? 'bg-[#16A34A] border-[#15803D]'
+                                : dueTone === 'overdue'
+                                  ? 'bg-[#DC2626] border-[#B91C1C]'
+                                  : 'bg-[#F59E0B] border-[#B45309]'
+                            }`}
+                          />
+                          <span className="text-[11px] font-medium text-[#374151] whitespace-nowrap bg-white/90 px-1 rounded-[1px]">
+                            {item.name}
+                          </span>
+                        </button>
+                      ) : (
+                        <div
+                          data-testid={`gantt-bar-${item.id}`}
+                          style={{
+                            left: `${barLeftPx + 2}px`,
+                            width: `${Math.max(18, barWidthPx - 4)}px`,
+                          }}
+                          className={`absolute z-10 h-[22px] rounded-[2px] overflow-hidden flex items-center select-none ${
+                            dragState?.itemId === item.id ? 'ring-2 ring-[#111827] z-20 opacity-95' : 'hover:opacity-90'
+                          } ${
+                            item.itemType === 'etapa'
+                              ? 'bg-[#334155] border border-[#1E293B]'
+                              : prog.isCompleted
+                                ? 'bg-[#16A34A] border border-[#15803D]'
+                                : dueTone === 'overdue'
+                                  ? 'bg-[#DC2626] border border-[#B91C1C]'
+                                  : 'bg-[#2563EB] border border-[#1D4ED8]'
+                          }`}
+                        >
+                          {item.itemType === 'etapa' && (
+                            <span
+                              className="absolute inset-y-0 left-0 bg-[#16A34A]/85 pointer-events-none"
+                              style={{ width: `${prog.percent}%` }}
+                              aria-hidden="true"
+                            />
+                          )}
+
+                          {canDragDates && (
+                            <button
+                              type="button"
+                              aria-label={`Ajustar início de ${item.name}`}
+                              data-testid={`gantt-resize-start-${item.id}`}
+                              onPointerDown={(e) => startDrag('resize-start', e)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="relative z-20 w-1.5 h-full shrink-0 cursor-ew-resize hover:bg-white/35"
+                              title="Arraste para alterar a data de início"
+                            />
+                          )}
+
+                          <button
+                            type="button"
+                            onPointerDown={(e) => startDrag('move', e)}
+                            onClick={() => {
+                              if (didDragRef.current) return;
+                              onOpenItem(item.id);
+                            }}
+                            title={`${item.name} · ${prog.percent}% · ${formatShortDate(
+                              effectiveSpan.startISO
+                            )} → ${formatShortDate(effectiveSpan.endISO)}${
+                              assignee ? ` · ${assignee.name}` : ''
+                            }${canDragDates ? ' · Arraste para mover no calendário' : ''}`}
+                            className={`relative z-10 flex-1 min-w-0 h-full px-1.5 text-[11px] font-medium text-white truncate flex items-center gap-1.5 text-left ${
+                              canDragDates ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                            }`}
+                          >
+                            <span className="truncate">{item.name}</span>
+                            {(hasChildren || item.itemType === 'etapa') && (
+                              <span className="font-mono text-[10px] opacity-90 shrink-0 tabular-nums">
+                                {prog.percent}%
+                              </span>
+                            )}
+                          </button>
+
+                          {canDragDates && (
+                            <button
+                              type="button"
+                              aria-label={`Ajustar término de ${item.name}`}
+                              data-testid={`gantt-resize-end-${item.id}`}
+                              onPointerDown={(e) => startDrag('resize-end', e)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="relative z-20 w-1.5 h-full shrink-0 cursor-ew-resize hover:bg-white/35"
+                              title="Arraste para alterar a data de término"
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

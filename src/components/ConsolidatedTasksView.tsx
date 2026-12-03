@@ -1,0 +1,333 @@
+import { ArrowRight, Check, Diamond, Lock, Paperclip, UserPlus } from 'lucide-react';
+import type {
+  ComputedProgress,
+  Project,
+  ScopeMode,
+  TaskList,
+  Team,
+  User,
+  WorkItem,
+} from '../types/pm';
+import { getDependencySummary } from '../domain/dependencies';
+import { canAssumeItem, canToggleCompletion } from '../domain/permissions';
+import { getEffectiveItemStatus } from '../domain/views';
+import {
+  ITEM_TYPE_LABEL,
+  PRIORITY_COLOR,
+  PRIORITY_LABEL,
+  STATUS_LABEL,
+  STATUS_STYLE,
+  formatShortDate,
+  getDueTone,
+} from '../utils/format';
+
+interface ConsolidatedTasksViewProps {
+  scope: ScopeMode;
+  items: WorkItem[];
+  allItems: WorkItem[];
+  projectsById: Record<string, Project>;
+  teamsById?: Record<string, Team>;
+  listsById: Record<string, TaskList>;
+  usersById: Record<string, User>;
+  progressMap: Record<string, ComputedProgress>;
+  currentUser: User;
+  referenceDateISO: string;
+  searchQuery?: string;
+  isGlobalSearch?: boolean;
+  onExitGlobalSearch?: () => void;
+  onToggleComplete: (itemId: string) => void;
+  onAssumeItem: (itemId: string) => void;
+  onOpenItem: (itemId: string) => void;
+}
+
+export function ConsolidatedTasksView({
+  scope,
+  items,
+  allItems,
+  projectsById,
+  teamsById = {},
+  listsById,
+  usersById,
+  progressMap,
+  currentUser,
+  referenceDateISO,
+  searchQuery = '',
+  isGlobalSearch = false,
+  onExitGlobalSearch,
+  onToggleComplete,
+  onAssumeItem,
+  onOpenItem,
+}: ConsolidatedTasksViewProps) {
+  const allById = Object.fromEntries(allItems.map((i) => [i.id, i]));
+  const hasSearchQuery = searchQuery.trim().length > 0;
+  const isGestorScope = currentUser.role === 'gestor' || currentUser.role === 'superadmin';
+  const title = isGlobalSearch
+    ? scope === 'minhas_tarefas'
+      ? 'Busca — Minhas tarefas'
+      : isGestorScope
+        ? 'Tarefas — Todos os projetos'
+        : 'Tarefas dos projetos associados'
+    : scope === 'minhas_tarefas'
+      ? `Minhas tarefas — ${currentUser.name}`
+      : isGestorScope
+        ? 'Tarefas — Todos os projetos'
+        : 'Tarefas dos projetos associados';
+
+  const subtitle = isGlobalSearch
+    ? isGestorScope
+      ? 'Resultados atualizados em tempo real em todos os projetos do ambiente.'
+      : 'Resultados atualizados em tempo real nos projetos em que você está associado.'
+    : currentUser.role === 'assistente'
+      ? 'Exibindo exclusivamente as ações em que você é o responsável.'
+      : scope === 'minhas_tarefas'
+        ? 'Visão consolidada de todas as etapas, tarefas e marcos atribuídos a você.'
+        : isGestorScope
+          ? 'Visão consolidada de todas as etapas, tarefas e marcos de todos os projetos.'
+          : 'Visão consolidada de todas as ações nos projetos em que você está associado.';
+
+  return (
+    <div className="p-3 sm:p-4 space-y-3" data-testid="consolidated-tasks-view">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h1 className="text-[16px] font-semibold text-[#111827]">{title}</h1>
+          <p className="text-[12px] text-[#6B7280]">{subtitle}</p>
+        </div>
+        <div className="flex items-center gap-3">
+          {onExitGlobalSearch && (
+            <button
+              type="button"
+              onClick={onExitGlobalSearch}
+              className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+            >
+              Voltar à visão do projeto
+            </button>
+          )}
+          <span className="text-[12px] font-mono text-[#4B5563] tabular-nums">
+            {items.length} registro(s)
+          </span>
+        </div>
+      </div>
+
+      <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-x-auto">
+        <div className="min-w-[920px]">
+          <div className="border-l-[4px] border-l-transparent grid grid-cols-[minmax(210px,1fr)_140px_165px_110px_106px_74px_110px_82px] px-3 py-2 bg-[#F3F4F6] border-b border-[#D1D5DB] text-[11px] font-medium text-[#6B7280]">
+            <div>Ação</div>
+            <div>Equipe</div>
+            <div>Projeto / Lista</div>
+            <div>Progresso</div>
+            <div>Status</div>
+            <div>Prioridade</div>
+            <div>Responsável</div>
+            <div className="text-right">Vencimento</div>
+          </div>
+
+          {items.length === 0 ? (
+            <div className="p-8 text-center text-[12px] text-[#6B7280]">
+              Nenhuma tarefa encontrada para o escopo e filtros selecionados.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#E5E7EB]">
+              {items.map((item) => {
+                const project = projectsById[item.projectId];
+                const team = project ? teamsById[project.teamId] : undefined;
+                const list = listsById[item.listId];
+                const assignee = item.assigneeId ? usersById[item.assigneeId] : null;
+                const prog = progressMap[item.id] ?? {
+                  percent: item.completed ? 100 : 0,
+                  completedUnits: item.completed ? 1 : 0,
+                  totalUnits: 1,
+                  isCompleted: item.completed,
+                };
+                const effectiveStatus = getEffectiveItemStatus(item, prog);
+                const dueTone = getDueTone(item.dueDate, prog.isCompleted, referenceDateISO);
+                const depSummary = getDependencySummary(item.id, allItems, allById, progressMap);
+                const allowComplete =
+                  canToggleCompletion(currentUser.role, item, currentUser.id) &&
+                  !depSummary.isBlocked;
+                const allowAssume =
+                  canAssumeItem(currentUser.role) && item.assigneeId !== currentUser.id;
+
+                return (
+                  <div
+                    key={item.id}
+                    data-team-id={team?.id ?? ''}
+                    style={{ borderLeftColor: team?.color ?? '#D1D5DB' }}
+                    className="border-l-[4px] grid grid-cols-[minmax(210px,1fr)_140px_165px_110px_106px_74px_110px_82px] items-center px-3 py-2 text-[12px] hover:bg-[#F9FAFB]"
+                  >
+                  <div className="min-w-0 pr-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        disabled={!allowComplete}
+                        onClick={() => onToggleComplete(item.id)}
+                        title={
+                          depSummary.isBlocked
+                            ? `Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
+                            : undefined
+                        }
+                        aria-label={
+                          depSummary.isBlocked
+                            ? `${item.name} bloqueada por pendências`
+                            : `Concluir ${item.name}`
+                        }
+                        className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                          prog.isCompleted
+                            ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                            : depSummary.isBlocked
+                              ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                              : allowComplete
+                                ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
+                                : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                        }`}
+                      >
+                        {prog.isCompleted ? (
+                          <Check className="w-3 h-3 stroke-[2.5]" />
+                        ) : depSummary.isBlocked ? (
+                          <Lock className="w-2.5 h-2.5" />
+                        ) : null}
+                      </button>
+
+                      {item.itemType === 'marco' && (
+                        <Diamond className="w-3 h-3 text-[#B45309] shrink-0" />
+                      )}
+
+                      <span className="text-[10px] font-mono uppercase text-[#6B7280] shrink-0">
+                        {ITEM_TYPE_LABEL[item.itemType]}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onOpenItem(item.id)}
+                        className={`text-left truncate hover:text-[#2563EB] cursor-pointer ${
+                          prog.isCompleted ? 'line-through text-[#6B7280]' : 'font-medium text-[#111827]'
+                        }`}
+                      >
+                        {item.name}
+                      </button>
+                      {depSummary.isBlocked && (
+                        <span
+                          title={`Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`}
+                          className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#DC2626] shrink-0"
+                        >
+                          <Lock className="w-2.5 h-2.5" />
+                          <span>Bloqueada ({depSummary.activeBlockers.length})</span>
+                        </span>
+                      )}
+                      {depSummary.activeBlocking.length > 0 && (
+                        <span
+                          title={`Bloqueia: ${depSummary.activeBlocking.map((b) => b.name).join(', ')}`}
+                          className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#B45309] shrink-0"
+                        >
+                          <ArrowRight className="w-2.5 h-2.5" />
+                          <span>Bloqueia {depSummary.activeBlocking.length}</span>
+                        </span>
+                      )}
+                      {item.attachments.length > 0 && (
+                        <Paperclip className="w-3 h-3 text-[#6B7280] shrink-0" />
+                      )}
+                    </div>
+                    {(hasSearchQuery || isGlobalSearch) && item.description.trim().length > 0 && (
+                      <p className="pl-6 mt-0.5 text-[11px] text-[#6B7280] truncate">
+                        {item.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                    {team ? (
+                      <>
+                        <span
+                          className="w-4 h-4 text-[9px] font-bold text-white flex items-center justify-center rounded-[2px] shrink-0"
+                          style={{ backgroundColor: team.color }}
+                          title={team.name}
+                        >
+                          {team.code}
+                        </span>
+                        <span className="text-[12px] text-[#374151] truncate" title={team.name}>
+                          {team.name}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-[#9CA3AF]">—</span>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 pr-2">
+                    <div className="text-[12px] font-medium text-[#374151] truncate">
+                      {project?.name}
+                    </div>
+                    <div className="text-[11px] text-[#6B7280] truncate">{list?.name}</div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pr-3">
+                    <div className="flex-1 h-1.5 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
+                      <div
+                        className={`h-full ${
+                          prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#2563EB]'
+                        }`}
+                        style={{ width: `${prog.percent}%` }}
+                      />
+                    </div>
+                    <span className="text-[11px] font-mono text-[#111827] tabular-nums">
+                      {prog.percent}%
+                    </span>
+                  </div>
+
+                  <div className="pr-2">
+                    <span
+                      className={`inline-block px-1.5 py-0.5 text-[10px] font-medium border rounded-[2px] whitespace-nowrap ${
+                        STATUS_STYLE[effectiveStatus]
+                      }`}
+                    >
+                      {STATUS_LABEL[effectiveStatus]}
+                    </span>
+                  </div>
+
+                  <div className="pr-2">
+                    <span className={`text-[11px] font-medium ${PRIORITY_COLOR[item.priority]}`}>
+                      {PRIORITY_LABEL[item.priority]}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1 min-w-0 pr-1">
+                    {assignee ? (
+                      <span className="text-[12px] text-[#374151] truncate">
+                        {assignee.name}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-[#9CA3AF]">—</span>
+                    )}
+                    {allowAssume && (
+                      <button
+                        type="button"
+                        onClick={() => onAssumeItem(item.id)}
+                        title="Assumir atividade"
+                        className="p-0.5 text-[#1D4ED8] hover:bg-[#EFF6FF] rounded-[2px] cursor-pointer shrink-0"
+                      >
+                        <UserPlus className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="text-right">
+                    <span
+                      className={`text-[11px] font-mono tabular-nums ${
+                        dueTone === 'overdue'
+                          ? 'text-[#DC2626] font-semibold'
+                          : dueTone === 'soon'
+                            ? 'text-[#D97706] font-medium'
+                            : 'text-[#4B5563]'
+                      }`}
+                    >
+                      {formatShortDate(item.dueDate)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,1329 @@
+import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  Copy,
+  Download,
+  FileText,
+  Printer,
+  X,
+} from 'lucide-react';
+import type {
+  ActivityEntry,
+  ComputedProgress,
+  Project,
+  TaskList,
+  User,
+  WorkItem,
+} from '../types/pm';
+import {
+  buildOverviewReportData,
+  buildOverviewReportMarkdown,
+  formatBRDate,
+  resolveReportPeriod,
+  type OverviewReportData,
+  type OverviewReportType,
+  type ReportPeriodPreset,
+} from '../domain/reports';
+import { addDaysISO, nowTimestamp, STATUS_STYLE } from '../utils/format';
+import { exportOverviewReportPDF } from '../utils/pdfReport';
+
+interface OverviewReportModalProps {
+  onClose: () => void;
+  scopeKind: 'projeto' | 'equipe';
+  scopeTitle: string;
+  scopeSubtitle: string;
+  items: WorkItem[];
+  allItems: WorkItem[];
+  progressMap: Record<string, ComputedProgress>;
+  lists: TaskList[];
+  projects: Project[];
+  usersById: Record<string, User>;
+  activity: ActivityEntry[];
+  referenceDateISO: string;
+  authorName: string;
+}
+
+const REPORT_TYPE_OPTIONS: {
+  id: OverviewReportType;
+  label: string;
+  description: string;
+}[] = [
+  {
+    id: 'cliente',
+    label: 'Relatório do Cliente',
+    description:
+      'Conclusão geral e listas separadas (esperadas, realizadas, adiantadas e atrasadas c/ porquê).',
+  },
+  {
+    id: 'completo',
+    label: 'Completo',
+    description: 'Indicadores gerenciais + cronograma completo e motivos de atraso.',
+  },
+  {
+    id: 'cronograma',
+    label: 'Cronograma',
+    description: 'Atividades previstas, realizadas no período e justificativa de atrasos.',
+  },
+  {
+    id: 'indicadores',
+    label: 'Indicadores',
+    description: 'Métricas de avanço, aderência ao prazo e distribuição por equipe.',
+  },
+];
+
+const PERIOD_PRESETS: { id: ReportPeriodPreset; label: string }[] = [
+  { id: '7d', label: 'Últimos 7 dias' },
+  { id: '15d', label: 'Últimos 15 dias' },
+  { id: '30d', label: 'Últimos 30 dias' },
+  { id: 'month', label: 'Mês específico' },
+  { id: 'custom', label: 'Período X a Y' },
+];
+
+export function OverviewReportModal({
+  onClose,
+  scopeKind,
+  scopeTitle,
+  scopeSubtitle,
+  items,
+  allItems,
+  progressMap,
+  lists,
+  projects,
+  usersById,
+  activity,
+  referenceDateISO,
+  authorName,
+}: OverviewReportModalProps) {
+  const [step, setStep] = useState<'configure' | 'preview'>('configure');
+  const [reportType, setReportType] = useState<OverviewReportType>('completo');
+  const [preset, setPreset] = useState<ReportPeriodPreset>('7d');
+  const [monthISO, setMonthISO] = useState<string>(referenceDateISO.slice(0, 7));
+  const [customStartISO, setCustomStartISO] = useState<string>(
+    addDaysISO(referenceDateISO, -15)
+  );
+  const [customEndISO, setCustomEndISO] = useState<string>(referenceDateISO);
+  const [delayReasons, setDelayReasons] = useState<Record<string, string>>({});
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+  const [generatedReport, setGeneratedReport] = useState<OverviewReportData | null>(
+    null
+  );
+  const [copied, setCopied] = useState(false);
+
+  const resolvedPeriod = useMemo(
+    () =>
+      resolveReportPeriod(
+        { preset, monthISO, customStartISO, customEndISO },
+        referenceDateISO
+      ),
+    [preset, monthISO, customStartISO, customEndISO, referenceDateISO]
+  );
+
+  const previewDraft = useMemo(
+    () =>
+      buildOverviewReportData({
+        reportType,
+        scopeKind,
+        scopeTitle,
+        scopeSubtitle,
+        items,
+        allItems,
+        progressMap,
+        lists,
+        projects,
+        usersById,
+        activity,
+        period: resolvedPeriod,
+        referenceDateISO,
+        generatedAt: nowTimestamp(),
+        authorName,
+        delayReasons,
+      }),
+    [
+      reportType,
+      scopeKind,
+      scopeTitle,
+      scopeSubtitle,
+      items,
+      allItems,
+      progressMap,
+      lists,
+      projects,
+      usersById,
+      activity,
+      resolvedPeriod,
+      referenceDateISO,
+      authorName,
+      delayReasons,
+    ]
+  );
+
+  const requiresDelayReasons =
+    reportType === 'cliente' ||
+    reportType === 'cronograma' ||
+    reportType === 'completo';
+
+  const handleGenerate = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAttemptedSubmit(true);
+
+    if (!resolvedPeriod.isValid) {
+      setValidationError(
+        'Informe um período válido com data inicial menor ou igual à data final.'
+      );
+      return;
+    }
+
+    if (requiresDelayReasons && previewDraft.delayedItems.length > 0) {
+      const missing = previewDraft.delayedItems.filter(
+        (row) => !(delayReasons[row.item.id] ?? '').trim()
+      );
+      if (missing.length > 0) {
+        setValidationError(
+          `Informe o motivo do atraso para ${missing.length === 1 ? 'a atividade vencida' : `todas as ${missing.length} atividades vencidas`} antes de gerar o relatório.`
+        );
+        return;
+      }
+    }
+
+    setValidationError(null);
+    const finalized = buildOverviewReportData({
+      reportType,
+      scopeKind,
+      scopeTitle,
+      scopeSubtitle,
+      items,
+      allItems,
+      progressMap,
+      lists,
+      projects,
+      usersById,
+      activity,
+      period: resolvedPeriod,
+      referenceDateISO,
+      generatedAt: nowTimestamp(),
+      authorName,
+      delayReasons,
+    });
+    setGeneratedReport(finalized);
+    setStep('preview');
+  };
+
+  const handleCopyMarkdown = async () => {
+    if (!generatedReport) return;
+    const text = buildOverviewReportMarkdown(generatedReport);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard fallback ignored cleanly in headless contexts
+    }
+  };
+
+  const handleDownloadMarkdown = () => {
+    if (!generatedReport) return;
+    const content = buildOverviewReportMarkdown(generatedReport);
+    const slug = scopeTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `relatorio_${generatedReport.reportType}_${slug || 'overview'}_${referenceDateISO}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleDownloadPDF = () => {
+    if (!generatedReport) return;
+    exportOverviewReportPDF(generatedReport, referenceDateISO);
+  };
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      data-report-modal="true"
+      aria-label={
+        step === 'configure'
+          ? `Configurar Relatório — ${scopeTitle}`
+          : `Relatório — ${scopeTitle}`
+      }
+      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-2 sm:p-4 print:static print:bg-transparent print:p-0"
+    >
+      {step === 'configure' && (
+        <form
+          onSubmit={handleGenerate}
+          className="w-full max-w-2xl bg-white border border-[#D1D5DB] rounded-[2px] flex flex-col max-h-[92vh]"
+        >
+          {/* Cabeçalho */}
+          <div className="px-4 sm:px-5 py-3.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between gap-2 shrink-0">
+            <div className="min-w-0">
+              <h2 className="text-[14px] sm:text-[15px] font-semibold text-[#111827] truncate">
+                Gerar Relatório — {scopeTitle}
+              </h2>
+              <p className="text-[11px] text-[#6B7280] mt-0.5">
+                {scopeSubtitle} · Selecione o tipo, o período e informe justificativas se houver atrasos.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar gerador de relatório"
+              className="p-1.5 text-[#6B7280] hover:text-[#111827] shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-4 sm:p-5 overflow-y-auto space-y-5">
+            {/* 1. Tipo de Relatório */}
+            <div className="space-y-2">
+              <div className="text-[12px] font-semibold text-[#111827]">
+                1. Tipo de Relatório
+              </div>
+              <div
+                role="radiogroup"
+                aria-label="Tipo de relatório"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+              >
+                {REPORT_TYPE_OPTIONS.map((opt) => {
+                  const selected = reportType === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setReportType(opt.id);
+                        setValidationError(null);
+                      }}
+                      className={`text-left p-3 border rounded-[2px] transition-colors cursor-pointer ${
+                        selected
+                          ? 'border-[#18191C] bg-[#F9FAFB]'
+                          : 'border-[#D1D5DB] bg-white hover:border-[#9CA3AF]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] font-semibold text-[#111827]">
+                          {opt.label}
+                        </span>
+                        <span
+                          className={`w-3 h-3 border rounded-[2px] flex items-center justify-center ${
+                            selected
+                              ? 'border-[#18191C] bg-[#18191C]'
+                              : 'border-[#9CA3AF] bg-white'
+                          }`}
+                        >
+                          {selected && <span className="w-1.5 h-1.5 bg-white" />}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#6B7280] mt-1 leading-snug">
+                        {opt.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Período do Relatório */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[12px] font-semibold text-[#111827]">
+                  2. Período do Relatório
+                </div>
+                <div className="text-[11px] font-mono text-[#4B5563] tabular-nums">
+                  {resolvedPeriod.label}
+                </div>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Predefinições de período"
+                className="flex flex-wrap gap-1.5"
+              >
+                {PERIOD_PRESETS.map((p) => {
+                  const active = preset === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setPreset(p.id);
+                        setValidationError(null);
+                      }}
+                      className={`px-3 py-1.5 text-[11px] font-medium border rounded-[2px] whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[#18191C] text-white border-[#18191C]'
+                          : 'bg-white text-[#374151] border-[#D1D5DB] hover:bg-[#F3F4F6]'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {preset === 'month' && (
+                <div className="pt-1 flex items-center gap-3">
+                  <label
+                    htmlFor="report-month-input"
+                    className="text-[12px] font-medium text-[#374151]"
+                  >
+                    Selecione o mês:
+                  </label>
+                  <input
+                    id="report-month-input"
+                    type="month"
+                    value={monthISO}
+                    onChange={(e) => {
+                      setMonthISO(e.target.value);
+                      setValidationError(null);
+                    }}
+                    className="px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827]"
+                  />
+                </div>
+              )}
+
+              {preset === 'custom' && (
+                <div className="pt-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="report-custom-start"
+                      className="block text-[11px] font-medium text-[#374151] mb-1"
+                    >
+                      Data inicial (De)
+                    </label>
+                    <input
+                      id="report-custom-start"
+                      type="date"
+                      value={customStartISO}
+                      onChange={(e) => {
+                        setCustomStartISO(e.target.value);
+                        setValidationError(null);
+                      }}
+                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="report-custom-end"
+                      className="block text-[11px] font-medium text-[#374151] mb-1"
+                    >
+                      Data final (Até)
+                    </label>
+                    <input
+                      id="report-custom-end"
+                      type="date"
+                      value={customEndISO}
+                      onChange={(e) => {
+                        setCustomEndISO(e.target.value);
+                        setValidationError(null);
+                      }}
+                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Resumo prévio do período */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280]">
+                    Previstas no período
+                  </div>
+                  <div className="text-[16px] font-semibold font-mono text-[#111827] tabular-nums">
+                    {previewDraft.plannedItems.length}
+                  </div>
+                </div>
+                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280]">
+                    Realizadas no período
+                  </div>
+                  <div className="text-[16px] font-semibold font-mono text-[#15803D] tabular-nums">
+                    {previewDraft.completedItems.length}
+                  </div>
+                </div>
+                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280]">
+                    Em atraso no período
+                  </div>
+                  <div
+                    className={`text-[16px] font-semibold font-mono tabular-nums ${
+                      previewDraft.delayedItems.length > 0
+                        ? 'text-[#DC2626]'
+                        : 'text-[#111827]'
+                    }`}
+                  >
+                    {previewDraft.delayedItems.length}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Pergunta dinâmica sobre os atrasos antes de gerar */}
+            {previewDraft.delayedItems.length > 0 ? (
+              <div className="border border-[#FECACA] bg-[#FEF2F2]/60 p-4 rounded-[2px] space-y-3">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
+                  <div>
+                    <h3 className="text-[12px] font-semibold text-[#991B1B]">
+                      3. Atividades em Atraso Detectadas — Qual o motivo?
+                    </h3>
+                    <p className="text-[11px] text-[#7F1D1D] mt-0.5">
+                      Foram encontradas {previewDraft.delayedItems.length} atividade(s) vencida(s) neste período.{' '}
+                      {requiresDelayReasons
+                        ? 'Informe o porquê de cada atraso antes de gerar o relatório.'
+                        : 'Campo opcional no relatório somente de Indicadores.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  {previewDraft.delayedItems.map((row) => {
+                    const reasonVal = delayReasons[row.item.id] ?? '';
+                    const isMissing =
+                      attemptedSubmit && requiresDelayReasons && !reasonVal.trim();
+                    return (
+                      <div
+                        key={row.item.id}
+                        className="bg-white border border-[#E5E7EB] p-3 rounded-[2px] space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-[12px] font-semibold text-[#111827]">
+                            [{row.itemTypeLabel}] {row.item.name}
+                          </div>
+                          <div className="text-[11px] font-mono text-[#DC2626] tabular-nums">
+                            Venceu em {row.dueDateLabel} · {row.daysOverdue} dia(s) de atraso
+                          </div>
+                        </div>
+                        <div className="text-[11px] text-[#6B7280]">
+                          {row.containerName} · Responsável: {row.assigneeName}
+                        </div>
+                        <div>
+                          <label
+                            htmlFor={`delay-reason-${row.item.id}`}
+                            className="block text-[11px] font-medium text-[#374151] mb-1"
+                          >
+                            Motivo do atraso {requiresDelayReasons ? '*' : '(opcional)'}
+                          </label>
+                          <input
+                            id={`delay-reason-${row.item.id}`}
+                            type="text"
+                            value={reasonVal}
+                            onChange={(e) => {
+                              setDelayReasons((prev) => ({
+                                ...prev,
+                                [row.item.id]: e.target.value,
+                              }));
+                              setValidationError(null);
+                            }}
+                            placeholder="Descreva o motivo do atraso desta atividade..."
+                            className={`w-full px-2.5 py-1.5 text-[12px] border rounded-[2px] bg-white text-[#111827] focus:outline-none ${
+                              isMissing
+                                ? 'border-[#DC2626] focus:border-[#DC2626]'
+                                : 'border-[#D1D5DB] focus:border-[#18191C]'
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3.5 py-2.5 rounded-[2px] text-[12px] text-[#4B5563]">
+                Nenhuma atividade em atraso identificada para este período.
+              </div>
+            )}
+
+            {validationError && (
+              <div
+                role="alert"
+                className="px-3 py-2 border border-[#FCA5A5] bg-[#FEF2F2] text-[12px] font-medium text-[#B91C1C] rounded-[2px]"
+              >
+                {validationError}
+              </div>
+            )}
+          </div>
+
+          <div className="px-5 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex items-center justify-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Gerar Relatório</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {step === 'preview' && generatedReport && (
+        <div
+          id="overview-report-printable"
+          className="w-full max-w-4xl bg-white border border-[#D1D5DB] rounded-[2px] flex flex-col max-h-[92vh] print:max-h-none print:border-0 print:w-full print:max-w-none"
+        >
+          {/* Barra superior da pré-visualização */}
+          <div className="px-5 py-3 bg-[#F9FAFB] border-b border-[#E4E6EB] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setStep('configure')}
+                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1 cursor-pointer"
+              >
+                <ArrowLeft className="w-3 h-3" />
+                <span>Ajustar parâmetros</span>
+              </button>
+              <span className="text-[12px] font-semibold text-[#111827]">
+                Visualização do Relatório
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyMarkdown}
+                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+              >
+                {copied ? (
+                  <Check className="w-3 h-3 text-[#16A34A]" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                <span>{copied ? 'Copiado' : 'Copiar texto'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3 h-3" />
+                <span>Imprimir</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadMarkdown}
+                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>Baixar (.md)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadPDF}
+                className="px-3 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>Baixar PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fechar visualização do relatório"
+                className="p-1 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Conteúdo do Documento */}
+          <div className="p-4 sm:p-6 overflow-y-auto space-y-6 bg-white print:overflow-visible print:p-0">
+            {/* Cabeçalho do Relatório */}
+            <div className="border-b border-[#E4E6EB] pb-4 flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="text-[11px] font-medium text-[#6B7280]">
+                  {generatedReport.scopeSubtitle} ·{' '}
+                  {generatedReport.reportType === 'cliente'
+                    ? 'Relatório do Cliente'
+                    : generatedReport.reportType === 'completo'
+                      ? 'Relatório Completo'
+                      : generatedReport.reportType === 'cronograma'
+                        ? 'Relatório de Cronograma'
+                        : 'Relatório de Indicadores'}
+                </div>
+                <h1 className="text-[18px] sm:text-[20px] font-semibold text-[#111827]">
+                  {generatedReport.scopeTitle}
+                </h1>
+                <div className="text-[12px] text-[#374151] font-mono tabular-nums">
+                  Período: {generatedReport.period.label}
+                </div>
+              </div>
+              <div className="sm:text-right text-[11px] text-[#6B7280] font-mono tabular-nums">
+                <div>Emitido por: {generatedReport.authorName}</div>
+                <div>Data/Hora: {generatedReport.generatedAt}</div>
+              </div>
+            </div>
+
+            {/* SEÇÃO DO RELATÓRIO DO CLIENTE (SEPARADO POR LISTA) */}
+            {generatedReport.reportType === 'cliente' && (
+              <section className="space-y-5" data-testid="client-report-preview">
+                <div className="space-y-3">
+                  <h2 className="text-[14px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1.5">
+                    Indicadores Gerais
+                  </h2>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="border border-[#E4E6EB] bg-[#F9FAFB] p-3 rounded-[2px]">
+                      <div className="text-[11px] font-medium text-[#6B7280]">
+                        Porcentagem geral da conclusão
+                      </div>
+                      <div className="text-[24px] font-semibold font-mono text-[#16A34A] tabular-nums leading-tight mt-0.5">
+                        {generatedReport.indicators.overallProgressPercent}%
+                      </div>
+                      <div className="w-full h-1.5 bg-[#E5E7EB] mt-1.5 rounded-[1px] overflow-hidden">
+                        <div
+                          className="h-full bg-[#16A34A]"
+                          style={{
+                            width: `${generatedReport.indicators.overallProgressPercent}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="text-[11px] text-[#6B7280] font-mono tabular-nums mt-1">
+                        {generatedReport.indicators.totalCompletedItems}/
+                        {generatedReport.indicators.totalItems} atividades concluídas
+                      </div>
+                    </div>
+
+                    <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
+                      <div className="text-[11px] text-[#6B7280]">Esperadas no Período</div>
+                      <div className="text-[22px] font-semibold font-mono text-[#111827] tabular-nums mt-0.5">
+                        {generatedReport.indicators.periodPlannedCount}
+                      </div>
+                      <div className="text-[11px] text-[#6B7280] font-mono tabular-nums mt-1">
+                        Aderência: {generatedReport.indicators.periodAdherencePercent}%
+                      </div>
+                    </div>
+
+                    <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
+                      <div className="text-[11px] text-[#6B7280]">Realizadas / Adiantadas</div>
+                      <div className="text-[22px] font-semibold font-mono text-[#2563EB] tabular-nums mt-0.5">
+                        {generatedReport.indicators.periodCompletedCount}{' '}
+                        <span className="text-[14px] text-[#6B7280]">
+                          / {generatedReport.earlyItems.length}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#6B7280] font-mono tabular-nums mt-1">
+                        realizadas / adiantadas no período
+                      </div>
+                    </div>
+
+                    <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
+                      <div className="text-[11px] text-[#6B7280]">Em Atraso no Período</div>
+                      <div
+                        className={`text-[22px] font-semibold font-mono tabular-nums mt-0.5 ${
+                          generatedReport.indicators.periodDelayedCount > 0
+                            ? 'text-[#DC2626]'
+                            : 'text-[#111827]'
+                        }`}
+                      >
+                        {generatedReport.indicators.periodDelayedCount}
+                      </div>
+                      <div className="text-[11px] text-[#6B7280] font-mono tabular-nums mt-1">
+                        {generatedReport.indicators.periodOnTrackPendingCount} no prazo em aberto
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {generatedReport.byListSections.length === 0 ? (
+                  <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-4 py-3 text-[12px] text-[#6B7280] rounded-[2px]">
+                    Nenhuma lista disponível para este escopo.
+                  </div>
+                ) : (
+                  <div className="space-y-5">
+                    {generatedReport.byListSections.map((sec) => {
+                      const headingTitle = sec.projectName
+                        ? `${sec.projectName} · ${sec.listName}`
+                        : sec.listName;
+                      return (
+                        <div
+                          key={sec.listId}
+                          className="border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+                        >
+                          <div className="px-4 py-2.5 bg-[#F3F4F6] border-b border-[#D1D5DB] flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-[13px] font-semibold text-[#111827]">
+                              Lista: {headingTitle}
+                            </h3>
+                            <span className="text-[11px] font-mono font-medium text-[#2563EB] tabular-nums">
+                              {sec.progressPercent}% concluída ({sec.completedTotalCount}/
+                              {sec.totalItems})
+                            </span>
+                          </div>
+
+                          <div className="p-4 space-y-4 bg-white">
+                            {/* 1. Esperadas */}
+                            <div className="space-y-1.5">
+                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                                No período eram esperadas realizar estas atividades:
+                              </h4>
+                              {sec.plannedItems.length === 0 ? (
+                                <p className="text-[12px] text-[#6B7280] bg-[#F9FAFB] border border-[#E4E6EB] px-3 py-2 rounded-[2px]">
+                                  Nenhuma atividade esperada no período nesta lista.
+                                </p>
+                              ) : (
+                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                  <table className="w-full min-w-[480px] text-left border-collapse text-[12px]">
+                                    <thead>
+                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                        <th className="py-1.5 px-3 font-medium">Atividade</th>
+                                        <th className="py-1.5 px-2 font-medium">Responsável</th>
+                                        <th className="py-1.5 px-2 font-medium">Situação</th>
+                                        <th className="py-1.5 px-3 text-right font-medium">Prazo</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {sec.plannedItems.map((row) => (
+                                        <tr
+                                          key={row.item.id}
+                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                        >
+                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#6B7280] mr-1.5">
+                                              {row.itemTypeLabel}
+                                            </span>
+                                            {row.item.name}
+                                          </td>
+                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                            {row.assigneeName}
+                                          </td>
+                                          <td className="py-1.5 px-2">
+                                            <span
+                                              className={`inline-block px-1.5 py-0.5 text-[10px] font-medium border rounded-[2px] whitespace-nowrap ${
+                                                STATUS_STYLE[row.effectiveStatus]
+                                              }`}
+                                            >
+                                              {row.statusLabel}
+                                            </span>
+                                          </td>
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#374151]">
+                                            {row.dueDateLabel}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* 2. Realizadas */}
+                            <div className="space-y-1.5">
+                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                                Foram realizadas estas atividades:
+                              </h4>
+                              {sec.completedItems.length === 0 ? (
+                                <p className="text-[12px] text-[#6B7280] bg-[#F9FAFB] border border-[#E4E6EB] px-3 py-2 rounded-[2px]">
+                                  Nenhuma atividade realizada no período nesta lista.
+                                </p>
+                              ) : (
+                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                  <table className="w-full min-w-[440px] text-left border-collapse text-[12px]">
+                                    <thead>
+                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                        <th className="py-1.5 px-3 font-medium">
+                                          Atividade Concluída
+                                        </th>
+                                        <th className="py-1.5 px-2 font-medium">Responsável</th>
+                                        <th className="py-1.5 px-3 text-right font-medium">
+                                          Conclusão
+                                        </th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {sec.completedItems.map((row) => (
+                                        <tr
+                                          key={row.item.id}
+                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                        >
+                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#15803D] mr-1.5">
+                                              {row.itemTypeLabel}
+                                            </span>
+                                            {row.item.name}
+                                          </td>
+                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                            {row.assigneeName}
+                                          </td>
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#15803D]">
+                                            {formatBRDate(
+                                              row.completionDateISO ?? row.item.dueDate
+                                            )}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* 3. Adiantadas */}
+                            <div className="space-y-1.5">
+                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                                Estas atividades foram adiantadas:
+                              </h4>
+                              {sec.earlyItems.length === 0 ? (
+                                <p className="text-[12px] text-[#6B7280] bg-[#F9FAFB] border border-[#E4E6EB] px-3 py-2 rounded-[2px]">
+                                  Nenhuma atividade adiantada nesta lista no período.
+                                </p>
+                              ) : (
+                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                  <table className="w-full min-w-[480px] text-left border-collapse text-[12px]">
+                                    <thead>
+                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                        <th className="py-1.5 px-3 font-medium">
+                                          Atividade Adiantada
+                                        </th>
+                                        <th className="py-1.5 px-2 font-medium">Responsável</th>
+                                        <th className="py-1.5 px-2 text-right font-medium">
+                                          Previsto
+                                        </th>
+                                        <th className="py-1.5 px-3 text-right font-medium">
+                                          Concluída em
+                                        </th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {sec.earlyItems.map((row) => (
+                                        <tr
+                                          key={row.item.id}
+                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                        >
+                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#2563EB] mr-1.5">
+                                              {row.itemTypeLabel}
+                                            </span>
+                                            {row.item.name}
+                                          </td>
+                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                            {row.assigneeName}
+                                          </td>
+                                          <td className="py-1.5 px-2 text-right font-mono tabular-nums text-[#6B7280]">
+                                            {row.dueDateLabel}
+                                          </td>
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#2563EB]">
+                                            {formatBRDate(row.completionDateISO)}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* 4. Atrasadas e o porquê */}
+                            <div className="space-y-1.5">
+                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                                Estas estão atrasadas e o porquê:
+                              </h4>
+                              {sec.delayedItems.length === 0 ? (
+                                <div className="border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-[12px] text-[#15803D] rounded-[2px]">
+                                  Nenhuma atividade atrasada nesta lista para este período.
+                                </div>
+                              ) : (
+                                <div className="space-y-2">
+                                  {sec.delayedItems.map((row) => (
+                                    <div
+                                      key={row.item.id}
+                                      className="border border-[#FECACA] bg-[#FEF2F2]/60 p-3 rounded-[2px] space-y-1"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="text-[12px] font-semibold text-[#111827]">
+                                          [{row.itemTypeLabel}] {row.item.name}
+                                        </div>
+                                        <div className="text-[11px] font-mono text-[#DC2626] tabular-nums">
+                                          Prazo: {row.dueDateLabel} · {row.daysOverdue} dia(s) de atraso
+                                        </div>
+                                      </div>
+                                      <div className="text-[12px] text-[#7F1D1D]">
+                                        <span className="font-semibold">Por quê:</span>{' '}
+                                        {row.delayReason || 'Motivo não informado.'}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* SEÇÃO DE INDICADORES (Indicadores ou Completo) */}
+            {(generatedReport.reportType === 'indicadores' ||
+              generatedReport.reportType === 'completo') && (
+              <section className="space-y-4">
+                <h2 className="text-[14px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1.5">
+                  Indicadores de Desempenho
+                </h2>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
+                    <div className="text-[11px] text-[#6B7280]">Progresso Geral</div>
+                    <div className="text-[22px] font-semibold font-mono text-[#111827] tabular-nums">
+                      {generatedReport.indicators.overallProgressPercent}%
+                    </div>
+                    <div className="text-[11px] text-[#6B7280] font-mono tabular-nums">
+                      {generatedReport.indicators.totalCompletedItems}/
+                      {generatedReport.indicators.totalItems} itens concluídos
+                    </div>
+                  </div>
+
+                  <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
+                    <div className="text-[11px] text-[#6B7280]">Previstas no Período</div>
+                    <div className="text-[22px] font-semibold font-mono text-[#111827] tabular-nums">
+                      {generatedReport.indicators.periodPlannedCount}
+                    </div>
+                    <div className="text-[11px] text-[#6B7280] font-mono tabular-nums">
+                      Aderência: {generatedReport.indicators.periodAdherencePercent}%
+                    </div>
+                  </div>
+
+                  <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
+                    <div className="text-[11px] text-[#6B7280]">Realizadas no Período</div>
+                    <div className="text-[22px] font-semibold font-mono text-[#15803D] tabular-nums">
+                      {generatedReport.indicators.periodCompletedCount}
+                    </div>
+                    <div className="text-[11px] text-[#6B7280] font-mono tabular-nums">
+                      concluídas no intervalo
+                    </div>
+                  </div>
+
+                  <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
+                    <div className="text-[11px] text-[#6B7280]">Em Atraso no Período</div>
+                    <div
+                      className={`text-[22px] font-semibold font-mono tabular-nums ${
+                        generatedReport.indicators.periodDelayedCount > 0
+                          ? 'text-[#DC2626]'
+                          : 'text-[#111827]'
+                      }`}
+                    >
+                      {generatedReport.indicators.periodDelayedCount}
+                    </div>
+                    <div className="text-[11px] text-[#6B7280] font-mono tabular-nums">
+                      {generatedReport.indicators.periodOnTrackPendingCount} no prazo em aberto
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tabelas de Indicadores */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {/* Distribuição por Hierarquia e Status */}
+                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                    <div className="px-3.5 py-2 bg-[#F9FAFB] border-b border-[#E4E6EB] text-[12px] font-semibold text-[#111827]">
+                      Distribuição por Hierarquia e Status
+                    </div>
+                    <table className="w-full min-w-[360px] text-left border-collapse text-[12px]">
+                      <tbody>
+                        <tr className="border-b border-[#F1F3F5]">
+                          <td className="py-2 px-3.5 text-[#374151]">Etapas</td>
+                          <td className="py-2 px-3.5 text-right font-mono tabular-nums">
+                            {generatedReport.indicators.byType.etapa.completed}/
+                            {generatedReport.indicators.byType.etapa.total} concluídas
+                          </td>
+                        </tr>
+                        <tr className="border-b border-[#F1F3F5]">
+                          <td className="py-2 px-3.5 text-[#374151]">Tarefas</td>
+                          <td className="py-2 px-3.5 text-right font-mono tabular-nums">
+                            {generatedReport.indicators.byType.tarefa.completed}/
+                            {generatedReport.indicators.byType.tarefa.total} concluídas
+                          </td>
+                        </tr>
+                        <tr className="border-b border-[#E4E6EB]">
+                          <td className="py-2 px-3.5 text-[#374151]">Marcos</td>
+                          <td className="py-2 px-3.5 text-right font-mono tabular-nums">
+                            {generatedReport.indicators.byType.marco.completed}/
+                            {generatedReport.indicators.byType.marco.total} atingidos
+                          </td>
+                        </tr>
+                        <tr className="border-b border-[#F1F3F5] bg-[#FAFAFA]">
+                          <td className="py-1.5 px-3.5 text-[11px] text-[#6B7280]">
+                            Pendente / Em andamento / Revisão / Concluído / Encerrado
+                          </td>
+                          <td className="py-1.5 px-3.5 text-right text-[11px] font-mono text-[#111827] tabular-nums">
+                            {generatedReport.indicators.byStatus.pendente} ·{' '}
+                            {generatedReport.indicators.byStatus.em_andamento} ·{' '}
+                            {generatedReport.indicators.byStatus.revisao} ·{' '}
+                            {generatedReport.indicators.byStatus.concluido} ·{' '}
+                            {generatedReport.indicators.byStatus.encerrado ?? 0}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Andamento por Lista / Projeto */}
+                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                    <div className="px-3.5 py-2 bg-[#F9FAFB] border-b border-[#E4E6EB] text-[12px] font-semibold text-[#111827]">
+                      Andamento por {generatedReport.scopeKind === 'projeto' ? 'Lista' : 'Projeto'}
+                    </div>
+                    <table className="w-full min-w-[380px] text-left border-collapse text-[12px]">
+                      <thead>
+                        <tr className="border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                          <th className="py-1.5 px-3.5 font-medium">Nome</th>
+                          <th className="py-1.5 px-2 text-right font-medium">Itens</th>
+                          <th className="py-1.5 px-2 text-right font-medium">Atraso</th>
+                          <th className="py-1.5 px-3.5 text-right font-medium">%</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {generatedReport.indicators.byContainer.map((c) => (
+                          <tr key={c.id} className="border-b border-[#F1F3F5] last:border-b-0">
+                            <td className="py-1.5 px-3.5 text-[#111827] font-medium">
+                              {c.name}
+                            </td>
+                            <td className="py-1.5 px-2 text-right font-mono tabular-nums text-[#4B5563]">
+                              {c.completed}/{c.total}
+                            </td>
+                            <td
+                              className={`py-1.5 px-2 text-right font-mono tabular-nums ${
+                                c.delayed > 0 ? 'text-[#DC2626] font-semibold' : 'text-[#6B7280]'
+                              }`}
+                            >
+                              {c.delayed}
+                            </td>
+                            <td className="py-1.5 px-3.5 text-right font-mono tabular-nums font-medium text-[#111827]">
+                              {c.percent}%
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Distribuição por Responsável (no modo Indicadores ou Completo) */}
+                {generatedReport.indicators.byAssignee.length > 0 && (
+                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                    <div className="px-3.5 py-2 bg-[#F9FAFB] border-b border-[#E4E6EB] text-[12px] font-semibold text-[#111827]">
+                      Carga e Entregas por Responsável
+                    </div>
+                    <table className="w-full min-w-[400px] text-left border-collapse text-[12px]">
+                      <thead>
+                        <tr className="border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                          <th className="py-1.5 px-3.5 font-medium">Responsável</th>
+                          <th className="py-1.5 px-3 text-right font-medium">Total</th>
+                          <th className="py-1.5 px-3 text-right font-medium">Concluídas</th>
+                          <th className="py-1.5 px-3.5 text-right font-medium">Em atraso</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {generatedReport.indicators.byAssignee.map((a) => (
+                          <tr key={a.id} className="border-b border-[#F1F3F5] last:border-b-0">
+                            <td className="py-1.5 px-3.5 text-[#111827]">{a.name}</td>
+                            <td className="py-1.5 px-3 text-right font-mono tabular-nums">
+                              {a.total}
+                            </td>
+                            <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#15803D]">
+                              {a.completed}
+                            </td>
+                            <td
+                              className={`py-1.5 px-3.5 text-right font-mono tabular-nums ${
+                                a.delayed > 0 ? 'text-[#DC2626] font-semibold' : 'text-[#6B7280]'
+                              }`}
+                            >
+                              {a.delayed}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* SEÇÃO DE CRONOGRAMA (Cronograma ou Completo) */}
+            {(generatedReport.reportType === 'cronograma' ||
+              generatedReport.reportType === 'completo') && (
+              <section className="space-y-5">
+                <h2 className="text-[14px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1.5">
+                  Cronograma e Execução do Período
+                </h2>
+
+                {/* 1. Previstas */}
+                <div className="space-y-2">
+                  <p className="text-[13px] font-medium text-[#111827]">
+                    Conforme cronograma, as atividades previstas para o período (
+                    <span className="font-mono tabular-nums">
+                      {formatBRDate(generatedReport.period.startISO)} a{' '}
+                      {formatBRDate(generatedReport.period.endISO)}
+                    </span>
+                    ) eram:
+                  </p>
+                  {generatedReport.plannedItems.length === 0 ? (
+                    <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[12px] text-[#6B7280] rounded-[2px]">
+                      Nenhuma atividade prevista com vencimento neste período.
+                    </div>
+                  ) : (
+                    <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                      <table className="w-full min-w-[540px] text-left border-collapse text-[12px]">
+                        <thead>
+                          <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                            <th className="py-1.5 px-3.5 font-medium">Atividade</th>
+                            <th className="py-1.5 px-2 font-medium">Origem</th>
+                            <th className="py-1.5 px-2 font-medium">Responsável</th>
+                            <th className="py-1.5 px-2 font-medium">Situação</th>
+                            <th className="py-1.5 px-3.5 text-right font-medium">Prazo</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {generatedReport.plannedItems.map((row) => (
+                            <tr
+                              key={row.item.id}
+                              className="border-b border-[#F1F3F5] last:border-b-0"
+                            >
+                              <td className="py-2 px-3.5 text-[#111827] font-medium">
+                                <span className="text-[10px] font-mono uppercase text-[#6B7280] mr-1.5">
+                                  {row.itemTypeLabel}
+                                </span>
+                                {row.item.name}
+                              </td>
+                              <td className="py-2 px-2 text-[#4B5563]">{row.containerName}</td>
+                              <td className="py-2 px-2 text-[#4B5563]">{row.assigneeName}</td>
+                              <td className="py-2 px-2">
+                                <span
+                                  className={`inline-block px-1.5 py-0.5 text-[10px] font-medium border rounded-[2px] whitespace-nowrap ${
+                                    STATUS_STYLE[row.effectiveStatus]
+                                  }`}
+                                >
+                                  {row.statusLabel}
+                                </span>
+                              </td>
+                              <td className="py-2 px-3.5 text-right font-mono tabular-nums text-[#374151]">
+                                {row.dueDateLabel}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Realizadas */}
+                <div className="space-y-2">
+                  <p className="text-[13px] font-medium text-[#111827]">
+                    Foram realizadas estas no período:
+                  </p>
+                  {generatedReport.completedItems.length === 0 ? (
+                    <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[12px] text-[#6B7280] rounded-[2px]">
+                      Nenhuma atividade concluída neste período.
+                    </div>
+                  ) : (
+                    <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                      <table className="w-full min-w-[500px] text-left border-collapse text-[12px]">
+                        <thead>
+                          <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                            <th className="py-1.5 px-3.5 font-medium">Atividade Concluída</th>
+                            <th className="py-1.5 px-2 font-medium">Origem</th>
+                            <th className="py-1.5 px-2 font-medium">Responsável</th>
+                            <th className="py-1.5 px-3.5 text-right font-medium">
+                              Data de Conclusão
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {generatedReport.completedItems.map((row) => (
+                            <tr
+                              key={row.item.id}
+                              className="border-b border-[#F1F3F5] last:border-b-0"
+                            >
+                              <td className="py-2 px-3.5 text-[#111827] font-medium">
+                                <span className="text-[10px] font-mono uppercase text-[#15803D] mr-1.5">
+                                  {row.itemTypeLabel}
+                                </span>
+                                {row.item.name}
+                              </td>
+                              <td className="py-2 px-2 text-[#4B5563]">{row.containerName}</td>
+                              <td className="py-2 px-2 text-[#4B5563]">{row.assigneeName}</td>
+                              <td className="py-2 px-3.5 text-right font-mono tabular-nums text-[#15803D]">
+                                {formatBRDate(row.completionDateISO ?? row.item.dueDate)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Atrasadas e Motivos */}
+                <div className="space-y-2">
+                  <p className="text-[13px] font-medium text-[#111827]">
+                    {generatedReport.delayedItems.length > 0
+                      ? 'Tais atividades estão atrasadas pelos seguintes motivos:'
+                      : 'Situação de atrasos no período:'}
+                  </p>
+                  {generatedReport.delayedItems.length === 0 ? (
+                    <div className="border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-[12px] text-[#15803D] rounded-[2px]">
+                      Nenhuma atividade em atraso identificada para o período selecionado.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {generatedReport.delayedItems.map((row) => (
+                        <div
+                          key={row.item.id}
+                          className="border border-[#FECACA] bg-[#FEF2F2]/50 p-3.5 rounded-[2px] space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-[12px] font-semibold text-[#111827]">
+                              [{row.itemTypeLabel}] {row.item.name}
+                            </div>
+                            <div className="text-[11px] font-mono text-[#DC2626] tabular-nums">
+                              Prazo: {row.dueDateLabel} · {row.daysOverdue} dia(s) de atraso
+                            </div>
+                          </div>
+                          <div className="text-[11px] text-[#6B7280]">
+                            {row.containerName} · Responsável: {row.assigneeName}
+                          </div>
+                          <div className="text-[12px] text-[#7F1D1D] pt-1">
+                            <span className="font-semibold">Motivo:</span>{' '}
+                            {row.delayReason || 'Motivo não informado.'}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return createPortal(modalContent, document.body);
+}

@@ -1,0 +1,224 @@
+import type { Project, Role, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
+
+export interface RoleMetadata {
+  role: Role;
+  label: string;
+  summary: string;
+  capabilities: string[];
+}
+
+export const ROLE_METADATA: Record<Role, RoleMetadata> = {
+  superadmin: {
+    role: 'superadmin',
+    label: 'SuperAdmin',
+    summary:
+      'Administração da plataforma: cria tenants isolados, define limites de usuários, validade de contrato e cadastra gestores.',
+    capabilities: [
+      'Criar e gerenciar tenants (ambientes isolados)',
+      'Definir data de desativação por vencimento de contrato',
+      'Definir limite máximo de usuários de operação e visualização',
+      'Cadastrar usuário Gestor responsável por cada tenant',
+    ],
+  },
+  gestor: {
+    role: 'gestor',
+    label: 'Gestor',
+    summary: 'Controle total sobre equipes, projetos, cronograma, bloqueios, modelos e convites do tenant.',
+    capabilities: [
+      'Criar e editar equipes, projetos e listas',
+      'Convidar usuários respeitando as regras e cotas do tenant',
+      'Finalizar e modificar cronograma com registro de justificativa',
+      'Definir bloqueios/dependências e alterações estruturais do projeto',
+    ],
+  },
+  operador: {
+    role: 'operador',
+    label: 'Operador',
+    summary:
+      'Gestão operacional dos projetos associados: edita planejamento, cronograma e associa responsáveis às atividades.',
+    capabilities: [
+      'Editar planejamento e cronograma dos projetos em que participa',
+      'Associar Gestores, Operadores e Assistentes às atividades dos seus projetos',
+      'Concluir ou reabrir etapas, tarefas e marcos e subir anexos',
+      'Sem permissão para criar/excluir equipes ou projetos ou convidar usuários',
+    ],
+  },
+  visualizador: {
+    role: 'visualizador',
+    label: 'Visualizador',
+    summary: 'Acesso somente leitura aos projetos aos quais está associado.',
+    capabilities: [
+      'Visualizar overview, listas e detalhes dos projetos associados',
+      'Filtrar por projeto, responsável e vencimento',
+      'Sem permissão para editar, concluir ou registrar movimentações',
+    ],
+  },
+  assistente: {
+    role: 'assistente',
+    label: 'Assistente',
+    summary: 'Visualiza exclusivamente suas demandas associadas e a lista de pontos focais.',
+    capabilities: [
+      'Ver exclusivamente ações atribuídas ao próprio usuário',
+      'Consultar a lista de pontos focais dos projetos associados',
+      'Concluir suas atividades, anexar arquivos e registrar movimentações',
+    ],
+  },
+};
+
+export function isListVersioned(list?: Pick<TaskList, 'versioned'> | null): boolean {
+  return list?.versioned !== false;
+}
+
+export function canManageTenants(role: Role): boolean {
+  return role === 'superadmin';
+}
+
+export function canInviteUsers(role: Role): boolean {
+  return role === 'gestor';
+}
+
+export function canManageStructure(role: Role): boolean {
+  return role === 'gestor';
+}
+
+export function canManageProjectLists(role: Role): boolean {
+  return role === 'gestor' || role === 'operador';
+}
+
+export function canManageDependencies(
+  role: Role,
+  scheduleStatus: ScheduleStatus = 'em_planejamento',
+  listVersioned = true
+): boolean {
+  if (role !== 'gestor' && role !== 'operador') return false;
+  if (!listVersioned) return true;
+  return scheduleStatus === 'em_planejamento' || scheduleStatus === 'modificando';
+}
+
+export function canManageScheduleLifecycle(role: Role): boolean {
+  return role === 'gestor' || role === 'operador';
+}
+
+export function canEditScheduleStructure(
+  role: Role,
+  scheduleStatus: ScheduleStatus = 'em_planejamento',
+  listVersioned = true
+): boolean {
+  if (role !== 'gestor' && role !== 'operador') return false;
+  if (!listVersioned) return true;
+  return scheduleStatus === 'em_planejamento' || scheduleStatus === 'modificando';
+}
+
+export function canManageTemplates(role: Role): boolean {
+  return role === 'gestor';
+}
+
+export function canCreateItems(role: Role): boolean {
+  return role === 'gestor' || role === 'operador';
+}
+
+export function canDeleteItems(
+  role: Role,
+  scheduleStatus: ScheduleStatus = 'em_planejamento',
+  listVersioned = true
+): boolean {
+  if (role !== 'gestor' && role !== 'operador') return false;
+  if (!listVersioned) return true;
+  return scheduleStatus === 'em_planejamento' || scheduleStatus === 'modificando';
+}
+
+export function canRenameOrReassignAny(
+  role: Role,
+  scheduleStatus: ScheduleStatus = 'em_planejamento',
+  listVersioned = true
+): boolean {
+  if (role !== 'gestor' && role !== 'operador') return false;
+  if (!listVersioned) return true;
+  return scheduleStatus === 'em_planejamento' || scheduleStatus === 'modificando';
+}
+
+export function canReassignTask(role: Role): boolean {
+  return role === 'gestor' || role === 'operador';
+}
+
+export function canBeAssignedToTask(role: Role): boolean {
+  return role === 'operador' || role === 'gestor' || role === 'assistente';
+}
+
+export function getAssignableUsers(users: User[]): User[] {
+  return users.filter((u) => canBeAssignedToTask(u.role) && u.status !== 'inativo');
+}
+
+export function canToggleCompletion(role: Role, item: WorkItem, userId: string): boolean {
+  if (role === 'gestor' || role === 'operador') return true;
+  if (role === 'assistente') return item.assigneeId === userId;
+  return false;
+}
+
+export function canAssumeItem(role: Role): boolean {
+  return role === 'gestor' || role === 'operador';
+}
+
+export function canEditOperationalFields(role: Role, item: WorkItem, userId: string): boolean {
+  if (role === 'gestor' || role === 'operador') return true;
+  if (role === 'assistente') return item.assigneeId === userId;
+  return false;
+}
+
+export function canAddManualHistory(role: Role, item: WorkItem, userId: string): boolean {
+  if (role === 'visualizador' || role === 'superadmin') return false;
+  if (role === 'gestor' || role === 'operador') return true;
+  if (role === 'assistente') return item.assigneeId === userId;
+  return false;
+}
+
+export function canUploadAttachment(role: Role, item: WorkItem, userId: string): boolean {
+  if (role === 'gestor' || role === 'operador') return true;
+  if (role === 'assistente') return item.assigneeId === userId;
+  return false;
+}
+
+export function canUseScopeToggle(role: Role): boolean {
+  return role !== 'visualizador' && role !== 'superadmin';
+}
+
+export function canEditPlanning(role: Role): boolean {
+  return role === 'gestor' || role === 'operador';
+}
+
+export function canViewOverview(role: Role): boolean {
+  return role !== 'assistente' && role !== 'superadmin';
+}
+
+export function canViewFullPlanning(role: Role): boolean {
+  return role !== 'assistente' && role !== 'superadmin';
+}
+
+export function isProjectVisibleToUser(project: Project, user: User): boolean {
+  if (user.role === 'superadmin') return false;
+  if (!user.tenantId || project.tenantId !== user.tenantId) return false;
+  if (user.role === 'gestor') return true;
+  return project.memberIds.includes(user.id);
+}
+
+export function isItemVisibleToUser(
+  item: WorkItem,
+  user: User,
+  projectsById: Record<string, Project>,
+  allItemsById?: Record<string, WorkItem>
+): boolean {
+  if (user.role === 'superadmin') return false;
+  const project = projectsById[item.projectId];
+  if (!project) return false;
+  if (!user.tenantId || project.tenantId !== user.tenantId) return false;
+
+  if (user.role === 'gestor') return true;
+
+  if (user.role === 'assistente') {
+    return item.assigneeId === user.id;
+  }
+
+  void allItemsById;
+  return project.memberIds.includes(user.id);
+}
+

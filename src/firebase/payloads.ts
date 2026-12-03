@@ -1,0 +1,484 @@
+import type {
+  ActivityEntry,
+  Attachment,
+  DailyDigestConfig,
+  DailyDigestDispatchLog,
+  ListTemplate,
+  PlanningReport,
+  Project,
+  ProjectPlanning,
+  ProjectScheduleGovernance,
+  TaskList,
+  TaskTimeLog,
+  Team,
+  Tenant,
+  User,
+  WorkItem,
+} from '../types/pm';
+import {
+  isSafePersistedAttachmentUrl,
+  MAX_TOTAL_ATTACHMENT_URLS_CHARS,
+} from '../domain/security';
+
+// Constants synchronized verbatim with firebase-blueprint.json
+export const BLUEPRINT_LIMITS = {
+  ID_MAX: 128,
+  ID_PATTERN: /^[a-zA-Z0-9_\-]+$/,
+  SLUG_PATTERN: /^[a-z0-9\-]+$/,
+  EMAIL_MAX: 200,
+  TENANT_NAME_MAX: 120,
+  USER_NAME_MAX: 120,
+  INITIALS_MAX: 4,
+  TITLE_MAX: 120,
+  PROJECT_NAME_MAX: 160,
+  LIST_NAME_MAX: 160,
+  WORK_ITEM_NAME_MAX: 240,
+  SHORT_DESC_MAX: 1000,
+  WORK_ITEM_DESC_MAX: 4000,
+  SCOPE_DECL_MAX: 8000,
+  DATE_MAX: 20,
+  TIMESTAMP_MAX: 40,
+  MEMBER_UIDS_MAX: 25,
+  CHECKLIST_MAX: 50,
+  ATTACHMENTS_MAX: 30,
+  TIME_LOGS_MAX: 80,
+  HISTORY_MAX: 200,
+  BLOCKERS_MAX: 30,
+  TEMPLATE_ITEMS_MAX: 100,
+  PLANNING_ARRAY_MAX: 50,
+  REVISIONS_MAX: 100,
+} as const;
+
+export function sanitizeId(raw: string, fallback = 'id-item'): string {
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_\-]/g, '-').slice(0, BLUEPRINT_LIMITS.ID_MAX);
+  return cleaned.length > 0 && BLUEPRINT_LIMITS.ID_PATTERN.test(cleaned) ? cleaned : fallback;
+}
+
+export function sanitizeSlug(raw: string, fallback = 'tenant'): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, BLUEPRINT_LIMITS.TENANT_NAME_MAX);
+  return cleaned.length >= 2 && BLUEPRINT_LIMITS.SLUG_PATTERN.test(cleaned) ? cleaned : fallback;
+}
+
+export function clampText(raw: string | null | undefined, maxLen: number): string {
+  return (raw ?? '').slice(0, maxLen);
+}
+
+export function clampNonEmpty(raw: string | null | undefined, maxLen: number, fallback: string): string {
+  const trimmed = (raw ?? '').trim().slice(0, maxLen);
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+
+export function sanitizeMemberUids(uids: string[]): string[] {
+  return Array.from(new Set(uids.filter((u) => BLUEPRINT_LIMITS.ID_PATTERN.test(u)))).slice(
+    0,
+    BLUEPRINT_LIMITS.MEMBER_UIDS_MAX
+  );
+}
+
+export function resolveDocumentAccessUids(params: {
+  ownerUid?: string | null;
+  creatorUid?: string | null;
+  memberUids?: string[];
+  cachedOwnerUid?: string | null;
+  cachedMemberUids?: string[];
+}): { ownerUid: string; memberUids: string[] } {
+  const cleanCreator =
+    params.creatorUid && BLUEPRINT_LIMITS.ID_PATTERN.test(params.creatorUid.trim())
+      ? sanitizeId(params.creatorUid)
+      : null;
+  const rawPassedOwner =
+    params.ownerUid && params.ownerUid.trim() && params.ownerUid.trim() !== 'system'
+      ? params.ownerUid.trim()
+      : null;
+  const rawCachedOwner =
+    params.cachedOwnerUid && params.cachedOwnerUid.trim() && params.cachedOwnerUid.trim() !== 'system'
+      ? params.cachedOwnerUid.trim()
+      : null;
+
+  const resolvedOwnerUid = sanitizeId(
+    rawPassedOwner ?? rawCachedOwner ?? cleanCreator ?? 'system',
+    cleanCreator ?? 'system'
+  );
+
+  const resolvedMemberUids = sanitizeMemberUids([
+    ...(resolvedOwnerUid !== 'system' ? [resolvedOwnerUid] : []),
+    ...(cleanCreator ? [cleanCreator] : []),
+    ...(params.memberUids ?? []),
+    ...(params.cachedMemberUids ?? []),
+  ]);
+
+  return {
+    ownerUid: resolvedOwnerUid,
+    memberUids: resolvedMemberUids,
+  };
+}
+
+export function sanitizeAttachmentsForFirestore(attachments: Attachment[]): Attachment[] {
+  let totalUrlChars = 0;
+  return attachments.slice(0, BLUEPRINT_LIMITS.ATTACHMENTS_MAX).map((att) => {
+    const candidate = att.url?.trim();
+    const canKeep =
+      Boolean(candidate) &&
+      isSafePersistedAttachmentUrl(candidate) &&
+      totalUrlChars + (candidate?.length ?? 0) <= MAX_TOTAL_ATTACHMENT_URLS_CHARS;
+    const safeUrl = canKeep ? candidate : undefined;
+    if (safeUrl) {
+      totalUrlChars += safeUrl.length;
+    }
+    const base: Attachment = {
+      id: sanitizeId(att.id, 'att-1'),
+      name: clampNonEmpty(att.name, 200, 'anexo'),
+      fileType: clampNonEmpty(att.fileType, 20, 'FILE'),
+      sizeLabel: clampNonEmpty(att.sizeLabel, 40, '0 KB'),
+      uploadedAt: clampNonEmpty(att.uploadedAt, BLUEPRINT_LIMITS.TIMESTAMP_MAX, ''),
+      uploadedBy: clampNonEmpty(att.uploadedBy, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Usuário'),
+    };
+    if (safeUrl) base.url = safeUrl;
+    return base;
+  });
+}
+
+export function sanitizeTimeLogsForFirestore(timeLogs: TaskTimeLog[]): TaskTimeLog[] {
+  return timeLogs.slice(0, BLUEPRINT_LIMITS.TIME_LOGS_MAX).map((log) => ({
+    id: sanitizeId(log.id, 'tl-1'),
+    userId: sanitizeId(log.userId, 'u-1'),
+    userName: clampNonEmpty(log.userName, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Colaborador'),
+    accumulatedSeconds: Math.max(0, Math.min(315360000, Math.round(Number(log.accumulatedSeconds) || 0))),
+    status:
+      log.status === 'running' || log.status === 'paused' || log.status === 'finalized'
+        ? log.status
+        : 'paused',
+    activeStartedAtMs:
+      typeof log.activeStartedAtMs === 'number' && Number.isFinite(log.activeStartedAtMs)
+        ? Math.round(log.activeStartedAtMs)
+        : null,
+    startedAt: clampNonEmpty(log.startedAt, BLUEPRINT_LIMITS.TIMESTAMP_MAX, ''),
+    updatedAt: clampNonEmpty(log.updatedAt, BLUEPRINT_LIMITS.TIMESTAMP_MAX, ''),
+    endedAt: log.endedAt ? clampText(log.endedAt, BLUEPRINT_LIMITS.TIMESTAMP_MAX) : null,
+  }));
+}
+
+export function sanitizePlanningReportsForFirestore(reports: PlanningReport[]): PlanningReport[] {
+  let totalUrlChars = 0;
+  return reports.slice(0, BLUEPRINT_LIMITS.PLANNING_ARRAY_MAX).map((rep) => {
+    const candidate = rep.url?.trim();
+    const canKeep =
+      Boolean(candidate) &&
+      isSafePersistedAttachmentUrl(candidate) &&
+      totalUrlChars + (candidate?.length ?? 0) <= MAX_TOTAL_ATTACHMENT_URLS_CHARS;
+    const safeUrl = canKeep ? candidate : undefined;
+    if (safeUrl) {
+      totalUrlChars += safeUrl.length;
+    }
+    const out: PlanningReport = {
+      id: sanitizeId(rep.id, 'rep-1'),
+      name: clampNonEmpty(rep.name, 200, 'Relatório'),
+      kind: rep.kind === 'anexado' ? 'anexado' : 'gerado',
+      fileType: clampNonEmpty(rep.fileType, 20, 'MD'),
+      sizeLabel: clampNonEmpty(rep.sizeLabel, 40, '1 KB'),
+      createdAt: clampNonEmpty(rep.createdAt, BLUEPRINT_LIMITS.TIMESTAMP_MAX, ''),
+      createdBy: clampNonEmpty(rep.createdBy, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Usuário'),
+    };
+    if (rep.content !== undefined) {
+      out.content = clampText(rep.content, 20000);
+    }
+    if (safeUrl) {
+      out.url = safeUrl;
+    }
+    return out;
+  });
+}
+
+export function makeInviteDocId(email: string): string {
+  const normalized = email
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '_')
+    .slice(0, 110);
+  return `inv_${normalized || 'user'}`;
+}
+
+export function serializeTenant(tenant: Tenant, ownerUid: string, memberUids: string[]) {
+  return {
+    id: sanitizeId(tenant.id),
+    name: clampNonEmpty(tenant.name, BLUEPRINT_LIMITS.TENANT_NAME_MAX, 'Organização'),
+    slug: sanitizeSlug(tenant.slug, sanitizeId(tenant.id)),
+    expiresAt: tenant.expiresAt ? clampText(tenant.expiresAt, 10) : null,
+    maxOperationUsers: Math.max(1, Math.min(1000, Math.floor(tenant.maxOperationUsers || 1))),
+    maxViewerUsers: Math.max(0, Math.min(1000, Math.floor(tenant.maxViewerUsers || 0))),
+    manuallyDisabled: Boolean(tenant.manuallyDisabled),
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeTenantProfile(
+  user: User,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[],
+  boundUid?: string | null
+) {
+  return {
+    id: sanitizeId(user.id),
+    tenantId: sanitizeId(tenantId),
+    uid: boundUid ? sanitizeId(boundUid) : null,
+    name: clampNonEmpty(user.name, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Usuário'),
+    initials: clampNonEmpty(user.initials, BLUEPRINT_LIMITS.INITIALS_MAX, 'US'),
+    role: user.role === 'superadmin' ? 'gestor' : user.role,
+    title: clampText(user.title, BLUEPRINT_LIMITS.TITLE_MAX),
+    status:
+      user.status === 'inativo'
+        ? ('inativo' as const)
+        : user.status === 'convidado'
+          ? ('convidado' as const)
+          : ('ativo' as const),
+    invitedAt: user.invitedAt ? clampText(user.invitedAt, BLUEPRINT_LIMITS.DATE_MAX) : null,
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeTeam(team: Team, ownerUid: string, memberUids: string[]) {
+  return {
+    id: sanitizeId(team.id),
+    tenantId: sanitizeId(team.tenantId),
+    name: clampNonEmpty(team.name, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Equipe'),
+    code: clampNonEmpty(team.code, BLUEPRINT_LIMITS.INITIALS_MAX, 'E'),
+    color: clampNonEmpty(team.color, 20, '#2563EB'),
+    memberIds: team.memberIds.map((id) => sanitizeId(id)).slice(0, BLUEPRINT_LIMITS.MEMBER_UIDS_MAX),
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeProject(project: Project, ownerUid: string, memberUids: string[]) {
+  return {
+    id: sanitizeId(project.id),
+    tenantId: sanitizeId(project.tenantId),
+    teamId: sanitizeId(project.teamId),
+    name: clampNonEmpty(project.name, BLUEPRINT_LIMITS.PROJECT_NAME_MAX, 'Projeto'),
+    description: clampText(project.description, BLUEPRINT_LIMITS.SHORT_DESC_MAX),
+    memberIds: project.memberIds.map((id) => sanitizeId(id)).slice(0, BLUEPRINT_LIMITS.MEMBER_UIDS_MAX),
+    associatedUids: sanitizeMemberUids(project.associatedUids ?? []),
+    createdDate: clampNonEmpty(project.createdAt, BLUEPRINT_LIMITS.DATE_MAX, '2026-11-26'),
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeTaskList(list: TaskList, ownerUid: string, memberUids: string[]) {
+  return {
+    id: sanitizeId(list.id),
+    tenantId: sanitizeId(list.tenantId),
+    projectId: sanitizeId(list.projectId),
+    name: clampNonEmpty(list.name, BLUEPRINT_LIMITS.LIST_NAME_MAX, 'Lista'),
+    description: clampText(list.description, BLUEPRINT_LIMITS.SHORT_DESC_MAX),
+    order: Math.max(0, Math.min(10000, Number(list.order) || 0)),
+    versioned: list.versioned !== false,
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeWorkItem(
+  item: WorkItem,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  return {
+    id: sanitizeId(item.id),
+    tenantId: sanitizeId(item.tenantId ?? tenantId),
+    listId: sanitizeId(item.listId),
+    projectId: sanitizeId(item.projectId),
+    parentId: item.parentId ? sanitizeId(item.parentId) : null,
+    itemType: item.itemType,
+    name: clampNonEmpty(item.name, BLUEPRINT_LIMITS.WORK_ITEM_NAME_MAX, 'Atividade'),
+    startDate: item.startDate ? clampText(item.startDate, BLUEPRINT_LIMITS.DATE_MAX) : null,
+    dueDate: item.dueDate ? clampText(item.dueDate, BLUEPRINT_LIMITS.DATE_MAX) : null,
+    assigneeId: item.assigneeId ? sanitizeId(item.assigneeId) : null,
+    description: clampText(item.description, BLUEPRINT_LIMITS.WORK_ITEM_DESC_MAX),
+    checklist: (item.checklist ?? []).slice(0, BLUEPRINT_LIMITS.CHECKLIST_MAX).map((c) => ({
+      id: sanitizeId(c.id, 'chk-1'),
+      title: clampNonEmpty(c.title, 200, 'Item'),
+      completed: Boolean(c.completed),
+    })),
+    priority: item.priority,
+    status: item.status,
+    completed: Boolean(item.completed),
+    attachments: sanitizeAttachmentsForFirestore(item.attachments ?? []),
+    timeLogs: sanitizeTimeLogsForFirestore(item.timeLogs ?? []),
+    history: (item.history ?? []).slice(0, BLUEPRINT_LIMITS.HISTORY_MAX).map((h) => ({
+      id: sanitizeId(h.id, 'act-1'),
+      timestamp: clampNonEmpty(h.timestamp, 32, ''),
+      actorId: sanitizeId(h.actorId, 'system'),
+      actorName: clampNonEmpty(h.actorName, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Usuário'),
+      action: clampNonEmpty(h.action, 120, 'Atualização'),
+      detail: clampNonEmpty(h.detail, 1000, '-'),
+    })),
+    order: Math.max(0, Math.min(100000, Number(item.order) || 0)),
+    blockedByIds: (item.blockedByIds ?? [])
+      .map((id) => sanitizeId(id))
+      .slice(0, BLUEPRINT_LIMITS.BLOCKERS_MAX),
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeListTemplate(
+  tpl: ListTemplate,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  return {
+    id: sanitizeId(tpl.id),
+    tenantId: sanitizeId(tpl.tenantId ?? tenantId),
+    name: clampNonEmpty(tpl.name, BLUEPRINT_LIMITS.LIST_NAME_MAX, 'Modelo'),
+    category: clampText(tpl.category, 80),
+    description: clampText(tpl.description, BLUEPRINT_LIMITS.SHORT_DESC_MAX),
+    updatedDate: clampNonEmpty(tpl.updatedAt, BLUEPRINT_LIMITS.DATE_MAX, '2026-11-26'),
+    createdBy: clampText(tpl.createdBy, BLUEPRINT_LIMITS.USER_NAME_MAX),
+    items: (tpl.items ?? []).slice(0, BLUEPRINT_LIMITS.TEMPLATE_ITEMS_MAX),
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeProjectPlanning(
+  planning: ProjectPlanning,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  return {
+    projectId: sanitizeId(planning.projectId),
+    tenantId: sanitizeId(tenantId),
+    escopoDeclaracao: clampText(planning.escopoDeclaracao, BLUEPRINT_LIMITS.SCOPE_DECL_MAX),
+    escopoEntregaveis: (planning.escopoEntregaveis ?? []).slice(0, BLUEPRINT_LIMITS.PLANNING_ARRAY_MAX),
+    escopoExclusoes: (planning.escopoExclusoes ?? []).slice(0, BLUEPRINT_LIMITS.PLANNING_ARRAY_MAX),
+    pessoas: (planning.pessoas ?? []).slice(0, BLUEPRINT_LIMITS.PLANNING_ARRAY_MAX),
+    premissas: (planning.premissas ?? []).slice(0, BLUEPRINT_LIMITS.PLANNING_ARRAY_MAX),
+    restricoes: (planning.restricoes ?? []).slice(0, BLUEPRINT_LIMITS.PLANNING_ARRAY_MAX),
+    riscos: (planning.riscos ?? []).slice(0, BLUEPRINT_LIMITS.PLANNING_ARRAY_MAX),
+    comunicacao: (planning.comunicacao ?? []).slice(0, BLUEPRINT_LIMITS.PLANNING_ARRAY_MAX),
+    qualidade: (planning.qualidade ?? []).slice(0, BLUEPRINT_LIMITS.PLANNING_ARRAY_MAX),
+    relatorios: sanitizePlanningReportsForFirestore(planning.relatorios ?? []),
+    reportReminderEnabled: Boolean(planning.reportReminderEnabled),
+    reportReminderDay: Math.max(1, Math.min(31, Math.floor(planning.reportReminderDay || 30))),
+    reportLastSentMonth: planning.reportLastSentMonth
+      ? clampText(planning.reportLastSentMonth, 10)
+      : null,
+    reportLastSentAt: planning.reportLastSentAt
+      ? clampText(planning.reportLastSentAt, BLUEPRINT_LIMITS.TIMESTAMP_MAX)
+      : null,
+    reportLastSentBy: planning.reportLastSentBy
+      ? clampText(planning.reportLastSentBy, BLUEPRINT_LIMITS.USER_NAME_MAX)
+      : null,
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeScheduleGovernance(
+  gov: ProjectScheduleGovernance,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  return {
+    projectId: sanitizeId(gov.projectId),
+    tenantId: sanitizeId(tenantId),
+    status: gov.status,
+    version: Math.max(0, Math.min(10000, Math.floor(gov.version || 0))),
+    publishedAt: gov.publishedAt ? clampText(gov.publishedAt, BLUEPRINT_LIMITS.TIMESTAMP_MAX) : null,
+    publishedBy: gov.publishedBy ? clampText(gov.publishedBy, BLUEPRINT_LIMITS.USER_NAME_MAX) : null,
+    revisions: (gov.revisions ?? []).slice(0, BLUEPRINT_LIMITS.REVISIONS_MAX),
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeActivityEntry(
+  entry: ActivityEntry,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  return {
+    id: sanitizeId(entry.id),
+    tenantId: sanitizeId(entry.tenantId ?? tenantId),
+    timestamp: clampNonEmpty(entry.timestamp, 32, ''),
+    actorId: sanitizeId(entry.actorId, 'system'),
+    actorName: clampNonEmpty(entry.actorName, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Usuário'),
+    action: clampNonEmpty(entry.action, 120, 'Ação'),
+    detail: clampNonEmpty(entry.detail, BLUEPRINT_LIMITS.SHORT_DESC_MAX, '-'),
+    projectId: entry.projectId ? sanitizeId(entry.projectId) : null,
+    itemId: entry.itemId ? sanitizeId(entry.itemId) : null,
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeDailyDigestConfig(
+  cfg: DailyDigestConfig,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanSendTime = /^([01]\d|2[0-3]):[0-5]\d$/.test((cfg.sendTime ?? '').trim())
+    ? cfg.sendTime.trim()
+    : '08:00';
+  return {
+    id: sanitizeId(cfg.id || cfg.profileId),
+    tenantId: sanitizeId(cfg.tenantId || tenantId),
+    profileId: sanitizeId(cfg.profileId),
+    recipientUid: cfg.recipientUid ? sanitizeId(cfg.recipientUid) : null,
+    recipientName: clampNonEmpty(cfg.recipientName, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Usuário'),
+    enabled: Boolean(cfg.enabled),
+    sendTime: cleanSendTime,
+    timezone: clampNonEmpty(cfg.timezone, 64, 'America/Sao_Paulo'),
+    includeCompleted: Boolean(cfg.includeCompleted),
+    includeNoDueDate: Boolean(cfg.includeNoDueDate),
+    lastSentDate: cfg.lastSentDate ? clampText(cfg.lastSentDate, 10) : null,
+    lastSentAt: cfg.lastSentAt ? clampText(cfg.lastSentAt, BLUEPRINT_LIMITS.TIMESTAMP_MAX) : null,
+    lastStatus: cfg.lastStatus,
+    lastError: cfg.lastError ? clampText(cfg.lastError, 300) : null,
+    lastTaskCount: Math.max(0, Math.min(5000, Math.floor(cfg.lastTaskCount || 0))),
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}
+
+export function serializeDailyDigestLog(
+  log: DailyDigestDispatchLog,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanReportDate =
+    typeof log.reportDate === 'string' && log.reportDate.trim().length === 10
+      ? log.reportDate.trim()
+      : new Date().toISOString().slice(0, 10);
+  return {
+    id: sanitizeId(log.id),
+    tenantId: sanitizeId(log.tenantId || tenantId),
+    profileId: sanitizeId(log.profileId),
+    recipientName: clampNonEmpty(log.recipientName, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Usuário'),
+    triggerMode: log.triggerMode === 'automatico' ? ('automatico' as const) : ('manual' as const),
+    reportDate: cleanReportDate,
+    taskCount: Math.max(0, Math.min(5000, Math.floor(log.taskCount || 0))),
+    status: log.status,
+    error: log.error ? clampText(log.error, 300) : null,
+    sentAt: clampNonEmpty(log.sentAt, BLUEPRINT_LIMITS.TIMESTAMP_MAX, new Date().toISOString()),
+    ownerUid: sanitizeId(ownerUid),
+    memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
+  };
+}

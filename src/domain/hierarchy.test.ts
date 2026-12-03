@@ -1,0 +1,496 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeAllProgress,
+  filterWorkItems,
+  matchesDueFilter,
+  toggleWorkItemCompletion,
+} from './hierarchy';
+import {
+  canManageStructure,
+  canManageTemplates,
+  canToggleCompletion,
+  canUseScopeToggle,
+  isItemVisibleToUser,
+} from './permissions';
+import { INITIAL_ITEMS, INITIAL_PROJECTS, INITIAL_USERS, TODAY_ISO } from '../data/seed';
+import type { FilterState, Project } from '../types/pm';
+
+const projectsById: Record<string, Project> = Object.fromEntries(
+  INITIAL_PROJECTS.map((p) => [p.id, p])
+);
+
+const defaultFilters: FilterState = {
+  projectId: 'all',
+  assigneeId: 'all',
+  dueFilter: 'all',
+  search: '',
+};
+
+test('calculates proportional completion across Etapa -> Tarefa -> Marco', () => {
+  const progress = computeAllProgress(INITIAL_ITEMS);
+  // Etapa 1 has 4 tarefas: 2 completed, 2 pending => 50%
+  assert.equal(progress['et-1'].percent, 50);
+  assert.equal(progress['et-1'].completedUnits, 2);
+  assert.equal(progress['et-1'].totalUnits, 4);
+  assert.equal(progress['et-1'].isCompleted, false);
+
+  // Tarefa t-5 has 2 marcos: 1 completed, 1 pending => 50%
+  assert.equal(progress['t-5'].percent, 50);
+  // Etapa 2 has t-5 (50%) and t-6 (0%) => 25%
+  assert.equal(progress['et-2'].percent, 25);
+});
+
+test('toggling child completion updates parent completion proportionally and auto-completes at 100%', () => {
+  let items = toggleWorkItemCompletion(INITIAL_ITEMS, 't-3', true);
+  let progress = computeAllProgress(items);
+  assert.equal(progress['et-1'].percent, 75);
+  assert.equal(items.find((i) => i.id === 'et-1')?.completed, false);
+
+  items = toggleWorkItemCompletion(items, 't-4', true);
+  progress = computeAllProgress(items);
+  assert.equal(progress['et-1'].percent, 100);
+  assert.equal(items.find((i) => i.id === 'et-1')?.completed, true);
+});
+
+test('marking parent Etapa completed propagates downward consistently to children', () => {
+  const items = toggleWorkItemCompletion(INITIAL_ITEMS, 'et-2', true);
+  const progress = computeAllProgress(items);
+  assert.equal(progress['et-2'].percent, 100);
+  assert.equal(items.find((i) => i.id === 't-5')?.completed, true);
+  assert.equal(items.find((i) => i.id === 'm-2')?.completed, true);
+  assert.equal(items.find((i) => i.id === 't-6')?.completed, true);
+  assert.equal(items.find((i) => i.id === 'm-4')?.completed, true);
+});
+
+test('due-date filters accurately match overdue, today, 7d, 15d, 30d, and no-date', () => {
+  assert.equal(matchesDueFilter(TODAY_ISO, 'today', TODAY_ISO), true);
+  assert.equal(matchesDueFilter('2026-11-26', 'today', TODAY_ISO), false);
+  assert.equal(matchesDueFilter('2026-11-29', '7d', TODAY_ISO), true);
+  assert.equal(matchesDueFilter('2026-12-06', '7d', TODAY_ISO), false);
+  assert.equal(matchesDueFilter('2026-12-06', '15d', TODAY_ISO), true);
+  assert.equal(matchesDueFilter('2026-12-20', '15d', TODAY_ISO), false);
+  assert.equal(matchesDueFilter('2026-12-20', '30d', TODAY_ISO), true);
+  assert.equal(matchesDueFilter('2026-12-30', '30d', TODAY_ISO), false);
+  assert.equal(matchesDueFilter('2026-11-21', 'overdue', TODAY_ISO), true);
+  assert.equal(matchesDueFilter(null, 'no-date', TODAY_ISO), true);
+  assert.equal(matchesDueFilter('2026-11-29', 'no-date', TODAY_ISO), false);
+});
+
+test('filterWorkItems excludes encerrado by default and filters by em_andamento, concluido, encerrado, and all', () => {
+  const gestor = INITIAL_USERS.find((u) => u.role === 'gestor')!;
+  const closedTask = {
+    ...INITIAL_ITEMS.find((i) => i.id === 't-3')!,
+    id: 't-closed-test',
+    status: 'encerrado' as const,
+    completed: false,
+  };
+  const customItems = [...INITIAL_ITEMS, closedTask];
+
+  const defaultResult = filterWorkItems({
+    items: customItems,
+    user: gestor,
+    projectsById,
+    scope: 'projetos_associados',
+    filters: defaultFilters,
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.equal(defaultResult.some((i) => i.id === 't-closed-test'), false);
+
+  const closedOnly = filterWorkItems({
+    items: customItems,
+    user: gestor,
+    projectsById,
+    scope: 'projetos_associados',
+    filters: { ...defaultFilters, statusFilter: 'encerrado' },
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.deepEqual(closedOnly.map((i) => i.id), ['t-closed-test']);
+
+  const allStatuses = filterWorkItems({
+    items: customItems,
+    user: gestor,
+    projectsById,
+    scope: 'projetos_associados',
+    filters: { ...defaultFilters, statusFilter: 'all' },
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.equal(allStatuses.some((i) => i.id === 't-closed-test'), true);
+
+  const completedOnly = filterWorkItems({
+    items: customItems,
+    user: gestor,
+    projectsById,
+    scope: 'projetos_associados',
+    filters: { ...defaultFilters, statusFilter: 'concluido' },
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.ok(completedOnly.length > 0 && completedOnly.every((i) => i.completed && i.status !== 'encerrado'));
+});
+
+test('RBAC permissions enforce 4-role boundaries', () => {
+  const gestor = INITIAL_USERS.find((u) => u.role === 'gestor')!;
+  const operador = INITIAL_USERS.find((u) => u.role === 'operador')!;
+  const visualizador = INITIAL_USERS.find((u) => u.role === 'visualizador')!;
+  const assistente = INITIAL_USERS.find((u) => u.role === 'assistente')!;
+
+  assert.equal(canManageStructure('gestor'), true);
+  assert.equal(canManageTemplates('gestor'), true);
+  assert.equal(canManageStructure('operador'), false);
+  assert.equal(canManageTemplates('operador'), false);
+
+  assert.equal(canUseScopeToggle('gestor'), true);
+  assert.equal(canUseScopeToggle('operador'), true);
+  assert.equal(canUseScopeToggle('assistente'), true);
+  assert.equal(canUseScopeToggle('visualizador'), false);
+
+  const taskOfAssistente = INITIAL_ITEMS.find((i) => i.id === 't-2')!;
+  const taskOfOperador = INITIAL_ITEMS.find((i) => i.id === 't-1')!;
+  assert.equal(canToggleCompletion('visualizador', taskOfOperador, visualizador.id), false);
+  assert.equal(canToggleCompletion('operador', taskOfAssistente, operador.id), true);
+  assert.equal(canToggleCompletion('assistente', taskOfAssistente, assistente.id), true);
+  assert.equal(canToggleCompletion('assistente', taskOfOperador, assistente.id), false);
+
+  // Assistente only sees items assigned to themselves
+  assert.equal(isItemVisibleToUser(taskOfAssistente, assistente, projectsById), true);
+  assert.equal(isItemVisibleToUser(taskOfOperador, assistente, projectsById), false);
+
+  // Visualizador only sees associated projects (not proj-portal)
+  const portalTask = INITIAL_ITEMS.find((i) => i.projectId === 'proj-portal')!;
+  assert.equal(isItemVisibleToUser(portalTask, visualizador, projectsById), false);
+  assert.equal(isItemVisibleToUser(taskOfOperador, visualizador, projectsById), true);
+
+  // Gestor sees all tenant tasks; Operador sees all tasks inside associated projects, but not unassociated projects
+  const unassociatedProject: Project = {
+    ...projectsById['proj-portal'],
+    id: 'proj-unassociated',
+    memberIds: [gestor.id],
+  };
+  const extendedProjectsById = { ...projectsById, [unassociatedProject.id]: unassociatedProject };
+  const unassociatedTask = { ...portalTask, id: 't-unassociated', projectId: unassociatedProject.id };
+  assert.equal(isItemVisibleToUser(taskOfAssistente, gestor, extendedProjectsById), true);
+  assert.equal(isItemVisibleToUser(taskOfAssistente, operador, extendedProjectsById), true);
+  assert.equal(isItemVisibleToUser(unassociatedTask, gestor, extendedProjectsById), true);
+  assert.equal(isItemVisibleToUser(unassociatedTask, operador, extendedProjectsById), false);
+
+  // Scope filter for Gestor: minhas_tarefas vs projetos_associados
+  const gestorMine = filterWorkItems({
+    items: INITIAL_ITEMS,
+    user: gestor,
+    projectsById,
+    scope: 'minhas_tarefas',
+    filters: defaultFilters,
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.ok(gestorMine.every((i) => i.assigneeId === gestor.id));
+});
+
+import {
+  INITIAL_LISTS,
+  INITIAL_PLANNINGS,
+  INITIAL_TEAMS,
+} from '../data/seed';
+import {
+  buildPlanningReportMarkdown,
+  computeMonthlyReportReminderState,
+  computeTeamOverviewStats,
+  createEmptyPlanning,
+} from './planning';
+
+test('computeTeamOverviewStats consolidates demands and respects role visibility', () => {
+  const progressMap = computeAllProgress(INITIAL_ITEMS);
+  const grcTeam = INITIAL_TEAMS.find((t) => t.id === 'team-grc')!;
+  const gestor = INITIAL_USERS.find((u) => u.role === 'gestor')!;
+  const assistente = INITIAL_USERS.find((u) => u.role === 'assistente')!;
+
+  const gestorStats = computeTeamOverviewStats({
+    team: grcTeam,
+    projects: INITIAL_PROJECTS,
+    lists: INITIAL_LISTS,
+    allItems: INITIAL_ITEMS,
+    progressMap,
+    currentUser: gestor,
+    referenceDateISO: TODAY_ISO,
+  });
+
+  assert.equal(gestorStats.totalProjects, 2); // Neoconsig + Auditoria ISO 27001
+  assert.equal(gestorStats.totalEtapas, 4);
+  assert.equal(gestorStats.overdueCount, 1);
+
+  const assistenteStats = computeTeamOverviewStats({
+    team: grcTeam,
+    projects: INITIAL_PROJECTS,
+    lists: INITIAL_LISTS,
+    allItems: INITIAL_ITEMS,
+    progressMap,
+    currentUser: assistente,
+    referenceDateISO: TODAY_ISO,
+  });
+
+  assert.equal(assistenteStats.totalProjects, 1); // Only Neoconsig
+  assert.ok(assistenteStats.visibleItems.every((i) => i.assigneeId === assistente.id));
+});
+
+test('buildPlanningReportMarkdown handles populated and optional empty PMBOK fields', () => {
+  const project = INITIAL_PROJECTS[0];
+  const fullReport = buildPlanningReportMarkdown({
+    project,
+    teamName: 'Equipe de GRC',
+    planning: INITIAL_PLANNINGS['proj-neoconsig'],
+    authorName: 'Guilherme Acosta',
+    generatedAt: '2026-11-25 09:00',
+  });
+  assert.ok(fullReport.includes('Dra. Mariana Vasconcelos'));
+  assert.ok(fullReport.includes('Disponibilidade dos pontos focais'));
+  assert.ok(fullReport.includes('Janela de implantação em sistemas legados'));
+  assert.ok(fullReport.includes('Atraso na assinatura de aditivos'));
+  assert.ok(fullReport.includes('Plano de Comunicação'));
+  assert.ok(fullReport.includes('Gestão de Qualidade'));
+
+  const emptyReport = buildPlanningReportMarkdown({
+    project,
+    teamName: 'Equipe de GRC',
+    planning: createEmptyPlanning(project.id),
+    authorName: 'Guilherme Acosta',
+    generatedAt: '2026-11-25 09:00',
+  });
+  assert.ok(emptyReport.includes('_Declaração de escopo não preenchida._'));
+  assert.ok(emptyReport.includes('_Nenhuma pessoa cadastrada._'));
+});
+
+test('computeMonthlyReportReminderState triggers 5 days before target day and resets monthly', () => {
+  const basePlanning = {
+    reportReminderEnabled: true,
+    reportReminderDay: 30,
+    reportLastSentMonth: null,
+  };
+
+  assert.equal(computeMonthlyReportReminderState(basePlanning, '2026-11-24').shouldRemind, false);
+  const nov25 = computeMonthlyReportReminderState(basePlanning, '2026-11-25');
+  assert.equal(nov25.shouldRemind, true);
+  assert.equal(nov25.daysRemaining, 5);
+  assert.equal(nov25.isOverdue, false);
+
+  const nov30 = computeMonthlyReportReminderState(basePlanning, '2026-11-30');
+  assert.equal(nov30.shouldRemind, true);
+  assert.equal(nov30.daysRemaining, 0);
+
+  // Marked sent in Nov -> hides in Nov, reappears next month starting Dec 25
+  const sentNov = { ...basePlanning, reportLastSentMonth: '2026-11' };
+  assert.equal(computeMonthlyReportReminderState(sentNov, '2026-11-26').shouldRemind, false);
+  assert.equal(computeMonthlyReportReminderState(sentNov, '2026-12-24').shouldRemind, false);
+  assert.equal(computeMonthlyReportReminderState(sentNov, '2026-12-25').shouldRemind, true);
+
+  // Target day 31 clamps cleanly to Feb 28 on non-leap year
+  const feb = computeMonthlyReportReminderState(
+    { reportReminderEnabled: true, reportReminderDay: 31, reportLastSentMonth: null },
+    '2026-02-23'
+  );
+  assert.equal(feb.effectiveTargetDay, 28);
+  assert.equal(feb.daysRemaining, 5);
+  assert.equal(feb.shouldRemind, true);
+});
+
+test('changing itemType and adding title-only child tarefa preserves proportional hierarchy progress', () => {
+  const newChild = {
+    ...INITIAL_ITEMS[1],
+    id: 't-quick-child',
+    parentId: 'et-1',
+    itemType: 'tarefa' as const,
+    name: 'Subtarefa rápida apenas com título',
+    dueDate: null,
+    assigneeId: null,
+    completed: false,
+    status: 'pendente' as const,
+  };
+
+  // et-1 previously had 4 children (2 completed => 50%). Adding 1 incomplete child => 2/5 = 40%
+  const withChild = [...INITIAL_ITEMS, newChild];
+  let progress = computeAllProgress(withChild);
+  assert.equal(progress['et-1'].totalUnits, 5);
+  assert.equal(progress['et-1'].percent, 40);
+
+  // Changing itemType of the child from tarefa -> marco keeps parent math consistent
+  const asMarco = withChild.map((it) =>
+    it.id === 't-quick-child' ? { ...it, itemType: 'marco' as const } : it
+  );
+  const completedMarco = toggleWorkItemCompletion(asMarco, 't-quick-child', true);
+  progress = computeAllProgress(completedMarco);
+  assert.equal(progress['et-1'].completedUnits, 3);
+  assert.equal(progress['et-1'].percent, 60);
+});
+
+test('global search matches task name, description, and assignee name across all visible projects while respecting RBAC', () => {
+  const gestor = INITIAL_USERS.find((u) => u.role === 'gestor')!;
+  const assistente = INITIAL_USERS.find((u) => u.role === 'assistente')!;
+  const operador = INITIAL_USERS.find((u) => u.role === 'operador')!;
+  const usersById = Object.fromEntries(INITIAL_USERS.map((u) => [u.id, u]));
+
+  // 1. Search by assignee name across all projects even when projectId is set
+  const byAssignee = filterWorkItems({
+    items: INITIAL_ITEMS,
+    user: gestor,
+    projectsById,
+    usersById,
+    scope: 'projetos_associados',
+    filters: {
+      ...defaultFilters,
+      projectId: 'proj-neoconsig',
+      globalSearch: true,
+      search: 'camila',
+    },
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.ok(byAssignee.length > 0);
+  assert.ok(
+    byAssignee.every(
+      (i) =>
+        i.assigneeId === operador.id ||
+        `${i.name} ${i.description}`.toLowerCase().includes('camila')
+    )
+  );
+  const matchedProjects = new Set(byAssignee.map((i) => i.projectId));
+  assert.ok(matchedProjects.size >= 2);
+
+  // 2. Accent-insensitive search across description & assignee name (multi-token)
+  const accentedUser = { ...operador, name: 'João Análise' };
+  const accentedUsersById = { ...usersById, [operador.id]: accentedUser };
+  const itemWithDesc = INITIAL_ITEMS.find(
+    (i) => i.assigneeId === operador.id && i.description.trim().length > 10
+  )!;
+  const descWord = itemWithDesc.description.trim().split(/\s+/).find((w) => w.length >= 5)!;
+  const multiTokenMatches = filterWorkItems({
+    items: INITIAL_ITEMS,
+    user: gestor,
+    projectsById,
+    usersById: accentedUsersById,
+    scope: 'projetos_associados',
+    filters: {
+      ...defaultFilters,
+      globalSearch: true,
+      search: `${descWord} joao analise`,
+    },
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.ok(multiTokenMatches.some((i) => i.id === itemWithDesc.id));
+
+  // 3. RBAC enforcement: Assistente searching globally still only sees items assigned to themselves
+  const assistenteGlobal = filterWorkItems({
+    items: INITIAL_ITEMS,
+    user: assistente,
+    projectsById,
+    usersById,
+    scope: 'minhas_tarefas',
+    filters: {
+      ...defaultFilters,
+      globalSearch: true,
+      search: 'camila',
+    },
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.ok(assistenteGlobal.every((i) => i.assigneeId === assistente.id));
+
+  // 4. Without globalSearch, projectId filter stays restricted to the selected project
+  const scopedSingleProject = filterWorkItems({
+    items: INITIAL_ITEMS,
+    user: gestor,
+    projectsById,
+    usersById,
+    scope: 'projetos_associados',
+    filters: {
+      ...defaultFilters,
+      projectId: 'proj-neoconsig',
+      globalSearch: false,
+      search: 'camila',
+    },
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.ok(scopedSingleProject.length > 0);
+  assert.ok(scopedSingleProject.every((i) => i.projectId === 'proj-neoconsig'));
+});
+
+test('consolidated Tarefas view returns all projects for gestor and only associated projects for operador', () => {
+  const gestor = INITIAL_USERS.find((u) => u.role === 'gestor')!;
+  const operador = INITIAL_USERS.find((u) => u.role === 'operador')!;
+  const usersById = Object.fromEntries(INITIAL_USERS.map((u) => [u.id, u]));
+
+  const gestorOnlyProject: Project = {
+    ...INITIAL_PROJECTS[0],
+    id: 'proj-gestor-only',
+    name: 'Projeto Exclusivo do Gestor',
+    memberIds: [], // neither gestor nor operador explicitly listed
+  };
+  const extendedProjectsById = {
+    ...projectsById,
+    [gestorOnlyProject.id]: gestorOnlyProject,
+  };
+  const gestorOnlyItem = {
+    ...INITIAL_ITEMS[1],
+    id: 'item-gestor-only',
+    projectId: gestorOnlyProject.id,
+    name: 'Demanda exclusiva do projeto interno',
+    completed: false,
+    status: 'em_andamento' as const,
+  };
+  const extendedItems = [...INITIAL_ITEMS, gestorOnlyItem];
+
+  const gestorTasks = filterWorkItems({
+    items: extendedItems,
+    user: gestor,
+    projectsById: extendedProjectsById,
+    usersById,
+    scope: 'projetos_associados',
+    filters: { ...defaultFilters, projectId: 'all' },
+    referenceDateISO: TODAY_ISO,
+  });
+  const gestorProjectIds = new Set(gestorTasks.map((i) => i.projectId));
+  assert.equal(gestorTasks.some((i) => i.id === gestorOnlyItem.id), true);
+  assert.ok(gestorProjectIds.has('proj-neoconsig'));
+  assert.ok(gestorProjectIds.has('proj-gestor-only'));
+
+  const operadorTasks = filterWorkItems({
+    items: extendedItems,
+    user: operador,
+    projectsById: extendedProjectsById,
+    usersById,
+    scope: 'projetos_associados',
+    filters: { ...defaultFilters, projectId: 'all' },
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.equal(operadorTasks.some((i) => i.id === gestorOnlyItem.id), false);
+  assert.ok(
+    operadorTasks.length > 0 &&
+      operadorTasks.every((i) => extendedProjectsById[i.projectId]?.memberIds.includes(operador.id))
+  );
+});
+
+test('filterWorkItems filters consolidated tasks by owner teamId', () => {
+  const gestor = INITIAL_USERS.find((u) => u.role === 'gestor')!;
+  const usersById = Object.fromEntries(INITIAL_USERS.map((u) => [u.id, u]));
+
+  const grcTasks = filterWorkItems({
+    items: INITIAL_ITEMS,
+    user: gestor,
+    projectsById,
+    usersById,
+    scope: 'projetos_associados',
+    filters: { ...defaultFilters, teamId: 'team-grc', projectId: 'all' },
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.ok(grcTasks.length > 0);
+  assert.ok(grcTasks.every((i) => projectsById[i.projectId]?.teamId === 'team-grc'));
+
+  const engTasks = filterWorkItems({
+    items: INITIAL_ITEMS,
+    user: gestor,
+    projectsById,
+    usersById,
+    scope: 'projetos_associados',
+    filters: { ...defaultFilters, teamId: 'team-eng', projectId: 'all' },
+    referenceDateISO: TODAY_ISO,
+  });
+  assert.ok(engTasks.length > 0);
+  assert.ok(engTasks.every((i) => projectsById[i.projectId]?.teamId === 'team-eng'));
+});
+
+

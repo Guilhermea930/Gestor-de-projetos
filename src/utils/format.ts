@@ -1,0 +1,93 @@
+import type { ItemStatus, ItemType, Priority } from '../types/pm';
+import { parseDateUTC } from '../domain/hierarchy';
+
+export function formatShortDate(isoDate: string | null): string {
+  if (!isoDate) return 'Sem data';
+  const [, m, d] = isoDate.split('-');
+  const months = [
+    'jan',
+    'fev',
+    'mar',
+    'abr',
+    'mai',
+    'jun',
+    'jul',
+    'ago',
+    'set',
+    'out',
+    'nov',
+    'dez',
+  ];
+  const monthName = months[Number(m) - 1] ?? m;
+  return `${d} ${monthName}`;
+}
+
+export function getDueTone(
+  isoDate: string | null,
+  completed: boolean,
+  referenceDateISO: string
+): 'overdue' | 'soon' | 'normal' | 'none' {
+  if (!isoDate) return 'none';
+  if (completed) return 'normal';
+  const diffDays = Math.round(
+    (parseDateUTC(isoDate) - parseDateUTC(referenceDateISO)) / (1000 * 60 * 60 * 24)
+  );
+  if (diffDays < 0) return 'overdue';
+  if (diffDays <= 7) return 'soon';
+  return 'normal';
+}
+
+export const ITEM_TYPE_LABEL: Record<ItemType, string> = {
+  etapa: 'Etapa',
+  tarefa: 'Tarefa',
+  marco: 'Marco',
+};
+
+export const STATUS_LABEL: Record<ItemStatus, string> = {
+  pendente: 'Pendente',
+  em_andamento: 'Em andamento',
+  revisao: 'Em revisão',
+  concluido: 'Concluído',
+  encerrado: 'Encerrado',
+};
+
+export const STATUS_STYLE: Record<ItemStatus, string> = {
+  pendente: 'text-[#4B5563] border-[#D1D5DB] bg-[#F9FAFB]',
+  em_andamento: 'text-[#1D4ED8] border-[#BFDBFE] bg-[#EFF6FF]',
+  revisao: 'text-[#B45309] border-[#FDE68A] bg-[#FFFBEB]',
+  concluido: 'text-[#15803D] border-[#BBF7D0] bg-[#F0FDF4]',
+  encerrado: 'text-[#334155] border-[#CBD5E1] bg-[#F1F5F9]',
+};
+
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  baixa: 'Baixa',
+  normal: 'Normal',
+  alta: 'Alta',
+  urgente: 'Urgente',
+};
+
+export const PRIORITY_COLOR: Record<Priority, string> = {
+  baixa: 'text-[#6B7280]',
+  normal: 'text-[#374151]',
+  alta: 'text-[#B45309]',
+  urgente: 'text-[#B91C1C]',
+};
+
+export function nowTimestamp(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${d} ${hh}:${mm}`;
+}
+
+export function addDaysISO(baseISO: string, days: number): string {
+  const ms = parseDateUTC(baseISO) + days * 24 * 60 * 60 * 1000;
+  const d = new Date(ms);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}

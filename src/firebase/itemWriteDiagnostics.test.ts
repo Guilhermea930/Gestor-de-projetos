@@ -1,0 +1,183 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildWorkItemPathVariables,
+  evaluateCreateWorkItemRulePreconditions,
+  evaluateMemberUidsConsistency,
+  evaluateUpdateWorkItemRulePreconditions,
+  WORK_ITEM_REQUIRED_FIELDS,
+} from './itemWriteDiagnostics';
+
+test('buildWorkItemPathVariables captures raw vs sanitized IDs and all rule paths', () => {
+  const vars = buildWorkItemPathVariables({
+    rawTenantId: 'tenant-mwzaepq3-jzic',
+    cleanTenantId: 'tenant-mwzaepq3-jzic',
+    rawItemId: 'quick-list-1-2',
+    cleanItemId: 'quick-list-1-2',
+    projectId: 'proj-1',
+    listId: 'list-1',
+    authUid: 'uid-gestor',
+  });
+  assert.equal(vars.documentPath, 'tenants/tenant-mwzaepq3-jzic/items/quick-list-1-2');
+  assert.equal(vars.projectPath, 'tenants/tenant-mwzaepq3-jzic/projects/proj-1');
+  assert.equal(vars.listPath, 'tenants/tenant-mwzaepq3-jzic/lists/list-1');
+  assert.equal(vars.memberPath, 'tenants/tenant-mwzaepq3-jzic/members/uid-gestor');
+  assert.equal(vars.tenantIdChangedBySanitizer, false);
+  assert.equal(vars.itemIdChangedBySanitizer, false);
+});
+
+test('evaluateCreateWorkItemRulePreconditions detects existing document collision on setDoc', () => {
+  const report = evaluateCreateWorkItemRulePreconditions({
+    authUid: 'uid-gestor',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'gestor' } },
+    projectDoc: { readable: true, exists: true },
+    listDoc: { readable: true, exists: true },
+    existingItemDoc: { readable: true, exists: true, data: { id: 'quick-1' } },
+    payload: {
+      id: 'quick-1',
+      tenantId: 'tenant-1',
+      projectId: 'proj-1',
+      listId: 'list-1',
+      ownerUid: 'uid-owner',
+      memberUids: ['uid-owner', 'uid-gestor'],
+    },
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'quick-1',
+  });
+  assert.equal(report.ruleVerdict, 'likely_denied');
+  assert.ok(report.failedChecks.some((c) => c.includes('document_already_exists')));
+});
+
+test('evaluateCreateWorkItemRulePreconditions detects missing project/list or non-operator role', () => {
+  const report = evaluateCreateWorkItemRulePreconditions({
+    authUid: 'uid-assistente',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'assistente' } },
+    projectDoc: { readable: true, exists: false },
+    listDoc: { readable: true, exists: true },
+    existingItemDoc: { readable: true, exists: false },
+    payload: {
+      id: 'item-1',
+      tenantId: 'tenant-1',
+      projectId: 'proj-missing',
+      listId: 'list-1',
+      ownerUid: 'uid-owner',
+      memberUids: ['uid-owner', 'uid-assistente'],
+    },
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-1',
+  });
+  assert.equal(report.ruleVerdict, 'likely_denied');
+  assert.ok(report.failedChecks.some((c) => c.includes('isTenantOperatorOrGestor()')));
+  assert.ok(report.failedChecks.some((c) => c.includes('exists(project)')));
+});
+
+function makeValidExistingItem(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'item-1',
+    tenantId: 'tenant-1',
+    listId: 'list-1',
+    projectId: 'proj-1',
+    parentId: null,
+    itemType: 'tarefa',
+    name: 'Tarefa teste',
+    startDate: null,
+    dueDate: null,
+    assigneeId: null,
+    description: '',
+    checklist: [],
+    priority: 'normal',
+    status: 'pendente',
+    completed: false,
+    attachments: [],
+    history: [],
+    order: 1,
+    ownerUid: 'uid-owner',
+    memberUids: ['uid-owner', 'uid-assist'],
+    createdAt: { seconds: 1700000000 },
+    updatedAt: { seconds: 1700000000 },
+    ...overrides,
+  };
+}
+
+test('evaluateUpdateWorkItemRulePreconditions detects disallowed keys for assistente and missing existing fields', () => {
+  const baseData = makeValidExistingItem({ id: 'item-2' });
+  delete baseData.description;
+
+  const report = evaluateUpdateWorkItemRulePreconditions({
+    authUid: 'uid-assist',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'assistente' } },
+    existingItemDoc: { readable: true, exists: true, data: baseData },
+    patchKeys: ['name', 'completed', 'updatedAt'],
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-2',
+  });
+  assert.equal(report.ruleVerdict, 'likely_denied');
+  assert.deepEqual(report.disallowedKeys, ['name']);
+  assert.deepEqual(report.missingExistingKeys, ['description']);
+  assert.ok(report.failedChecks.some((c) => c.includes('rejects keys: [name]')));
+  assert.ok(report.failedChecks.some((c) => c.includes('description')));
+});
+
+test('evaluateUpdateWorkItemRulePreconditions allows assistente completion even on legacy item missing blockedByIds', () => {
+  const baseData = makeValidExistingItem({ id: 'item-legacy' });
+
+  const report = evaluateUpdateWorkItemRulePreconditions({
+    authUid: 'uid-assist',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'assistente' } },
+    existingItemDoc: { readable: true, exists: true, data: baseData },
+    patchKeys: ['status', 'completed', 'timeLogs', 'history', 'updatedAt'],
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-legacy',
+  });
+  assert.equal(report.ruleVerdict, 'likely_allowed');
+  assert.deepEqual(report.failedChecks, []);
+});
+
+test('evaluateMemberUidsConsistency flags missing current user in Firestore or local memberUids', () => {
+  const missingRemote = evaluateMemberUidsConsistency({
+    currentUid: 'uid-nicole',
+    isSuperAdmin: false,
+    localOwnerUid: 'uid-owner',
+    localMemberUids: ['uid-owner', 'uid-nicole'],
+    remoteOwnerUid: 'uid-owner',
+    remoteMemberUids: ['uid-owner'],
+    memberDocActive: true,
+  });
+  assert.equal(missingRemote.isConsistent, false);
+  assert.equal(missingRemote.userMissingInRemoteTenant, true);
+  assert.ok(missingRemote.warningMessage?.includes('Firestore'));
+
+  const missingLocal = evaluateMemberUidsConsistency({
+    currentUid: 'uid-nicole',
+    isSuperAdmin: false,
+    localOwnerUid: 'uid-owner',
+    localMemberUids: ['uid-owner'],
+    remoteOwnerUid: 'uid-owner',
+    remoteMemberUids: ['uid-owner', 'uid-nicole'],
+    memberDocActive: true,
+  });
+  assert.equal(missingLocal.isConsistent, false);
+  assert.equal(missingLocal.userMissingInLocalTenant, true);
+  assert.deepEqual(missingLocal.divergentUids, ['uid-nicole']);
+
+  const ok = evaluateMemberUidsConsistency({
+    currentUid: 'uid-nicole',
+    isSuperAdmin: false,
+    localOwnerUid: 'uid-owner',
+    localMemberUids: ['uid-owner', 'uid-nicole'],
+    remoteOwnerUid: 'uid-owner',
+    remoteMemberUids: ['uid-owner', 'uid-nicole'],
+    memberDocActive: true,
+  });
+  assert.equal(ok.isConsistent, true);
+  assert.equal(ok.warningMessage, null);
+});
+

@@ -1,0 +1,1257 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Marks a verified platform SuperAdmin UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserPrivateAccount": {
+      "title": "UserPrivateAccount",
+      "description": "Private PII and active workspace pointer owned strictly by the user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "activeTenantId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "role": {
+          "type": "string",
+          "enum": ["superadmin", "gestor", "operador", "visualizador", "assistente"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Tenant": {
+      "title": "Tenant",
+      "description": "Isolated organization workspace with contract expiration and user quotas.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "maxOperationUsers": {
+          "type": "number"
+        },
+        "maxViewerUsers": {
+          "type": "number"
+        },
+        "manuallyDisabled": {
+          "type": "boolean"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "slug",
+        "maxOperationUsers",
+        "maxViewerUsers",
+        "manuallyDisabled",
+        "ownerUid",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TenantMember": {
+      "title": "TenantMember",
+      "description": "Authoritative tenant membership and role binding keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["gestor", "operador", "visualizador", "assistente"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ativo", "suspenso"]
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "tenantId", "role", "status", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "TenantProfile": {
+      "title": "TenantProfile",
+      "description": "Non-PII workspace directory profile displayed in task assignments and team views.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "initials": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "role": {
+          "type": "string",
+          "enum": ["gestor", "operador", "visualizador", "assistente"]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ativo", "convidado", "inativo"]
+        },
+        "invitedAt": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "name",
+        "initials",
+        "role",
+        "title",
+        "status",
+        "ownerUid",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TenantInvite": {
+      "title": "TenantInvite",
+      "description": "Email-addressed invitation record isolated to tenant manager and verified invitee.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["gestor", "operador", "visualizador", "assistente"]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pendente", "aceito", "inativo"]
+        },
+        "acceptedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "emailDeliveryStatus": {
+          "type": "string",
+          "enum": ["pendente", "enviado", "falha"]
+        },
+        "emailSentAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "emailDeliveryError": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "gestorUids": {
+          "type": "array"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "profileId",
+        "email",
+        "name",
+        "role",
+        "title",
+        "status",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Workspace team grouping projects and members inside a tenant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "color": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "memberIds": {
+          "type": "array"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "name",
+        "code",
+        "color",
+        "memberIds",
+        "ownerUid",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Tenant-scoped project container.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "memberIds": {
+          "type": "array"
+        },
+        "associatedUids": {
+          "type": "array"
+        },
+        "createdDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "teamId",
+        "name",
+        "description",
+        "memberIds",
+        "createdDate",
+        "ownerUid",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TaskList": {
+      "title": "TaskList",
+      "description": "Task list inside a project.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "order": {
+          "type": "number"
+        },
+        "versioned": {
+          "type": "boolean"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "projectId",
+        "name",
+        "description",
+        "order",
+        "ownerUid",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkItem": {
+      "title": "WorkItem",
+      "description": "Hierarchical schedule item (Etapa, Tarefa, Marco) inside a task list.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["etapa", "tarefa", "marco"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "assigneeId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "checklist": {
+          "type": "array"
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["baixa", "normal", "alta", "urgente"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pendente", "em_andamento", "revisao", "concluido", "encerrado"]
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "attachments": {
+          "type": "array"
+        },
+        "timeLogs": {
+          "type": "array"
+        },
+        "history": {
+          "type": "array"
+        },
+        "order": {
+          "type": "number"
+        },
+        "blockedByIds": {
+          "type": "array"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "listId",
+        "projectId",
+        "itemType",
+        "name",
+        "description",
+        "checklist",
+        "priority",
+        "status",
+        "completed",
+        "attachments",
+        "history",
+        "order",
+        "ownerUid",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ListTemplate": {
+      "title": "ListTemplate",
+      "description": "Reusable task list blueprint inside a tenant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "updatedDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "items": {
+          "type": "array"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "name",
+        "category",
+        "description",
+        "updatedDate",
+        "createdBy",
+        "items",
+        "ownerUid",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectPlanning": {
+      "title": "ProjectPlanning",
+      "description": "PMBOK planning document (scope, stakeholders, assumptions, risks, reports) per project.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "escopoDeclaracao": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "escopoEntregaveis": {
+          "type": "array"
+        },
+        "escopoExclusoes": {
+          "type": "array"
+        },
+        "pessoas": {
+          "type": "array"
+        },
+        "premissas": {
+          "type": "array"
+        },
+        "restricoes": {
+          "type": "array"
+        },
+        "riscos": {
+          "type": "array"
+        },
+        "comunicacao": {
+          "type": "array"
+        },
+        "qualidade": {
+          "type": "array"
+        },
+        "relatorios": {
+          "type": "array"
+        },
+        "reportReminderEnabled": {
+          "type": "boolean"
+        },
+        "reportReminderDay": {
+          "type": "number"
+        },
+        "reportLastSentMonth": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "reportLastSentAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "reportLastSentBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "projectId",
+        "tenantId",
+        "escopoDeclaracao",
+        "escopoEntregaveis",
+        "escopoExclusoes",
+        "pessoas",
+        "premissas",
+        "riscos",
+        "relatorios",
+        "ownerUid",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectScheduleGovernance": {
+      "title": "ProjectScheduleGovernance",
+      "description": "Baseline lock and revision log for a project schedule.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["em_planejamento", "em_vigor", "modificando"]
+        },
+        "version": {
+          "type": "number"
+        },
+        "publishedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "publishedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "revisions": {
+          "type": "array"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "projectId",
+        "tenantId",
+        "status",
+        "version",
+        "revisions",
+        "ownerUid",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityEntry": {
+      "title": "ActivityEntry",
+      "description": "Audit trail event inside a tenant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "itemId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "timestamp",
+        "actorId",
+        "actorName",
+        "action",
+        "detail",
+        "ownerUid",
+        "memberUids",
+        "createdAt"
+      ]
+    },
+    "DailyDigestConfig": {
+      "title": "DailyDigestConfig",
+      "description": "Per-member daily task email digest configuration and last dispatch metadata (no PII email stored).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "sendTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "includeCompleted": {
+          "type": "boolean"
+        },
+        "includeNoDueDate": {
+          "type": "boolean"
+        },
+        "lastSentDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "lastSentAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastStatus": {
+          "type": "string",
+          "enum": ["pendente", "enviado", "falha", "sem_provedor"]
+        },
+        "lastError": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "lastTaskCount": {
+          "type": "number"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "profileId",
+        "recipientName",
+        "enabled",
+        "sendTime",
+        "timezone",
+        "includeCompleted",
+        "includeNoDueDate",
+        "lastStatus",
+        "lastTaskCount",
+        "ownerUid",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyDigestLog": {
+      "title": "DailyDigestLog",
+      "description": "Append-only dispatch audit entry for daily task email reports.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "triggerMode": {
+          "type": "string",
+          "enum": ["manual", "automatico"]
+        },
+        "reportDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "taskCount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["enviado", "falha", "sem_provedor"]
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "sentAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "profileId",
+        "recipientName",
+        "triggerMode",
+        "reportDate",
+        "taskCount",
+        "status",
+        "sentAt",
+        "ownerUid",
+        "memberUids",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Platform SuperAdmin markers."
+    },
+    "/users/{userUid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateAccount" },
+      "description": "Private user account PII isolated strictly per authenticated user."
+    },
+    "/tenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/Tenant" },
+      "description": "Isolated tenant workspaces and contract quotas."
+    },
+    "/tenants/{tenantId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/TenantMember" },
+      "description": "Authoritative tenant RBAC memberships keyed by Firebase Auth UID."
+    },
+    "/tenants/{tenantId}/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/TenantProfile" },
+      "description": "Non-PII workspace user roster."
+    },
+    "/tenants/{tenantId}/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/TenantInvite" },
+      "description": "Email-addressed tenant invitations."
+    },
+    "/tenants/{tenantId}/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Tenant teams."
+    },
+    "/tenants/{tenantId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Tenant projects."
+    },
+    "/tenants/{tenantId}/lists/{listId}": {
+      "schema": { "$ref": "#/entities/TaskList" },
+      "description": "Task lists within tenant projects."
+    },
+    "/tenants/{tenantId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/WorkItem" },
+      "description": "Hierarchical work items (etapa, tarefa, marco)."
+    },
+    "/tenants/{tenantId}/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/ListTemplate" },
+      "description": "Reusable list templates."
+    },
+    "/tenants/{tenantId}/plannings/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectPlanning" },
+      "description": "Project PMBOK planning records."
+    },
+    "/tenants/{tenantId}/governances/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectScheduleGovernance" },
+      "description": "Project schedule baseline governance."
+    },
+    "/tenants/{tenantId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityEntry" },
+      "description": "Tenant activity audit log."
+    },
+    "/tenants/{tenantId}/digestConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/DailyDigestConfig" },
+      "description": "Daily task email digest preferences per workspace member."
+    },
+    "/tenants/{tenantId}/digestLogs/{logId}": {
+      "schema": { "$ref": "#/entities/DailyDigestLog" },
+      "description": "Append-only daily email digest dispatch history."
+    }
+  }
+}

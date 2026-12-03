@@ -1,0 +1,2662 @@
+import {
+  arrayUnion,
+  collection,
+  collectionGroup,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import {
+  sendSignInLinkToEmail,
+  type User as FirebaseUser,
+} from 'firebase/auth';
+import {
+  auth,
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  OperationType,
+  db,
+  handleFirestoreError,
+} from './config';
+import {
+  makeInviteDocId,
+  resolveDocumentAccessUids,
+  sanitizeId,
+  sanitizeMemberUids,
+  serializeActivityEntry,
+  serializeDailyDigestConfig,
+  serializeDailyDigestLog,
+  serializeListTemplate,
+  serializeProject,
+  serializeProjectPlanning,
+  serializeScheduleGovernance,
+  serializeTaskList,
+  serializeTeam,
+  serializeTenant,
+  serializeTenantProfile,
+  serializeWorkItem,
+} from './payloads';
+import {
+  buildWorkItemPathVariables,
+  evaluateCreateWorkItemRulePreconditions,
+  evaluateUpdateWorkItemRulePreconditions,
+  type InspectedDocResult,
+} from './itemWriteDiagnostics';
+import type {
+  ActivityEntry,
+  DailyDigestConfig,
+  DailyDigestDispatchLog,
+  ListTemplate,
+  Project,
+  ProjectPlanning,
+  ProjectScheduleGovernance,
+  Role,
+  TaskList,
+  Team,
+  Tenant,
+  User,
+  WorkItem,
+} from '../types/pm';
+import { buildInviteAccessUrl } from '../domain/inviteLink';
+
+const TEST_SEED_TENANT_IDS = ['tenant-alpha', 'tenant-beta'];
+
+const TENANT_SUBCOLLECTIONS = [
+  'items',
+  'activities',
+  'digestConfigs',
+  'digestLogs',
+  'lists',
+  'plannings',
+  'governances',
+  'projects',
+  'teams',
+  'templates',
+  'invites',
+  'profiles',
+  'members',
+] as const;
+
+export type InviteEmailDeliveryStatus = 'pendente' | 'enviado' | 'falha';
+
+export interface TenantInviteRecord {
+  id: string;
+  tenantId: string;
+  profileId: string;
+  email: string;
+  name: string;
+  role: Exclude<Role, 'superadmin'>;
+  title: string;
+  status: 'pendente' | 'aceito' | 'inativo';
+  acceptedUid?: string | null;
+  emailDeliveryStatus?: InviteEmailDeliveryStatus;
+  emailSentAt?: string | null;
+  emailDeliveryError?: string | null;
+  gestorUids?: string[];
+  ownerUid: string;
+}
+
+export interface EmailInviteDispatchResult {
+  sent: boolean;
+  sentAt: string | null;
+  error: string | null;
+}
+
+export interface BootstrapResult {
+  isBootstrappedAdmin: boolean;
+  isSuperAdmin: boolean;
+  activeTenantId: string | null;
+  tenantsCount: number;
+}
+
+const tenantAccessCache = new Map<string, { ownerUid: string; memberUids: string[] }>();
+
+function cacheTenantAccess(tenantId: string, ownerUid: string, memberUids: string[]) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const resolved = resolveDocumentAccessUids({
+    ownerUid,
+    memberUids,
+  });
+  tenantAccessCache.set(cleanTenantId, resolved);
+}
+
+function resolveAccessForTenantWrite(
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[],
+  explicitCreatorUid?: string | null
+): { ownerUid: string; memberUids: string[] } {
+  const cleanTenantId = sanitizeId(tenantId);
+  const cached = tenantAccessCache.get(cleanTenantId);
+  return resolveDocumentAccessUids({
+    ownerUid,
+    creatorUid: explicitCreatorUid ?? auth.currentUser?.uid ?? null,
+    memberUids,
+    cachedOwnerUid: cached?.ownerUid,
+    cachedMemberUids: cached?.memberUids,
+  });
+}
+
+function mapDateDoc<T>(raw: Record<string, unknown>, key: keyof T, sourceKey: string): T {
+  const copy = { ...raw };
+  if (sourceKey in copy) {
+    copy[key as string] = copy[sourceKey];
+  }
+  return copy as T;
+}
+
+export async function ensureOwnTenantMembership(
+  tenantId: string,
+  uid: string,
+  inv: Pick<TenantInviteRecord, 'id' | 'role' | 'status' | 'acceptedUid' | 'ownerUid'>
+) {
+  if (inv.status === 'inativo') {
+    return;
+  }
+  const cleanTenantId = sanitizeId(tenantId);
+  const cleanInviteId = sanitizeId(inv.id);
+  const memberRef = doc(db, 'tenants', cleanTenantId, 'members', uid);
+  const memberSnap = await getDoc(memberRef);
+  if (memberSnap.exists()) {
+    const existingMemberData = memberSnap.data() as Record<string, unknown>;
+    if (existingMemberData.status === 'suspenso') {
+      return;
+    }
+  }
+  if (inv.status !== 'aceito' || inv.acceptedUid !== uid) {
+    await updateDoc(doc(db, 'tenants', cleanTenantId, 'invites', cleanInviteId), {
+      status: 'aceito',
+      acceptedUid: uid,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  if (!memberSnap.exists()) {
+    await setDoc(memberRef, {
+      uid,
+      tenantId: cleanTenantId,
+      role: inv.role,
+      status: 'ativo',
+      ownerUid: sanitizeId(inv.ownerUid),
+      inviteId: cleanInviteId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    const mData = memberSnap.data() as Record<string, unknown>;
+    if (
+      mData.role !== inv.role ||
+      mData.status !== 'ativo' ||
+      mData.inviteId !== cleanInviteId
+    ) {
+      await updateDoc(memberRef, {
+        role: inv.role,
+        status: 'ativo',
+        inviteId: cleanInviteId,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+  const tenantRef = doc(db, 'tenants', cleanTenantId);
+  const tenantSnap = await getDoc(tenantRef);
+  const currentMemberUids = tenantSnap.exists() && Array.isArray(tenantSnap.data().memberUids)
+    ? (tenantSnap.data().memberUids as string[])
+    : [];
+  const tenantOwnerUid =
+    tenantSnap.exists() && typeof tenantSnap.data().ownerUid === 'string'
+      ? String(tenantSnap.data().ownerUid)
+      : sanitizeId(inv.ownerUid);
+  if (!currentMemberUids.includes(uid)) {
+    await updateDoc(tenantRef, {
+      memberUids: arrayUnion(uid),
+      updatedAt: serverTimestamp(),
+    });
+    cacheTenantAccess(cleanTenantId, tenantOwnerUid, [...currentMemberUids, uid]);
+  } else {
+    cacheTenantAccess(cleanTenantId, tenantOwnerUid, currentMemberUids);
+  }
+}
+
+export interface TenantAuthorizationSnapshot {
+  tenantDocReadable: boolean;
+  tenantDocExists: boolean;
+  remoteOwnerUid: string | null;
+  remoteMemberUids: string[];
+  memberDocExists: boolean;
+  memberDocActive: boolean;
+  readError?: string;
+}
+
+export async function fetchTenantAuthorizationSnapshot(
+  tenantId: string,
+  uid: string
+): Promise<TenantAuthorizationSnapshot> {
+  const cleanTenantId = sanitizeId(tenantId);
+  const cleanUid = sanitizeId(uid);
+  const tenantRef = doc(db, 'tenants', cleanTenantId);
+  const memberRef = doc(db, 'tenants', cleanTenantId, 'members', cleanUid);
+
+  const readDocPreferServer = async (ref: ReturnType<typeof doc>) => {
+    try {
+      return await getDocFromServer(ref);
+    } catch {
+      return await getDoc(ref);
+    }
+  };
+
+  try {
+    const [tenantSnap, memberSnap] = await Promise.all([
+      readDocPreferServer(tenantRef),
+      readDocPreferServer(memberRef),
+    ]);
+    const tData = tenantSnap.exists()
+      ? (tenantSnap.data() as Record<string, unknown>)
+      : undefined;
+    const mData = memberSnap.exists()
+      ? (memberSnap.data() as Record<string, unknown>)
+      : undefined;
+    const remoteOwnerUid =
+      tData && typeof tData.ownerUid === 'string' ? tData.ownerUid : null;
+    const remoteMemberUids =
+      tData && Array.isArray(tData.memberUids)
+        ? (tData.memberUids as string[])
+        : [];
+    if (tenantSnap.exists() && remoteOwnerUid) {
+      cacheTenantAccess(cleanTenantId, remoteOwnerUid, remoteMemberUids);
+    }
+    return {
+      tenantDocReadable: true,
+      tenantDocExists: tenantSnap.exists(),
+      remoteOwnerUid,
+      remoteMemberUids,
+      memberDocExists: memberSnap.exists(),
+      memberDocActive: Boolean(mData && mData.status === 'ativo'),
+    };
+  } catch (err) {
+    return {
+      tenantDocReadable: false,
+      tenantDocExists: false,
+      remoteOwnerUid: null,
+      remoteMemberUids: [],
+      memberDocExists: false,
+      memberDocActive: false,
+      readError: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+export async function bootstrapWorkspaceForUser(
+  firebaseUser: FirebaseUser
+): Promise<BootstrapResult> {
+  const uid = firebaseUser.uid;
+  const email = (firebaseUser.email || '').trim().toLowerCase();
+  const displayName =
+    firebaseUser.displayName?.trim() || email.split('@')[0] || 'Usuário';
+  const isBootstrappedAdmin =
+    email === BOOTSTRAPPED_ADMIN_EMAIL && firebaseUser.emailVerified === true;
+
+  // 1. Ensure /admins/{uid} marker for bootstrapped admin
+  if (isBootstrappedAdmin) {
+    const adminPath = `admins/${uid}`;
+    try {
+      const adminSnap = await getDoc(doc(db, 'admins', uid));
+      if (!adminSnap.exists()) {
+        await setDoc(doc(db, 'admins', uid), {
+          uid,
+          email,
+          createdAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, adminPath);
+    }
+  }
+
+  // 2. Ensure private PII account doc /users/{uid}/private/account
+  const accountPath = `users/${uid}/private/account`;
+  let activeTenantId: string | null = null;
+  try {
+    const accSnap = await getDoc(doc(db, 'users', uid, 'private', 'account'));
+    if (!accSnap.exists()) {
+      await setDoc(doc(db, 'users', uid, 'private', 'account'), {
+        uid,
+        email,
+        displayName: displayName.slice(0, 120),
+        activeTenantId: null,
+        role: isBootstrappedAdmin ? 'superadmin' : 'operador',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const data = accSnap.data();
+      activeTenantId = typeof data.activeTenantId === 'string' ? data.activeTenantId : null;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, accountPath);
+  }
+
+  // 3. Claim pending email invitations (and ensure incomplete claims are repaired idempotently)
+  try {
+    const invQ = query(
+      collectionGroup(db, 'invites'),
+      where('email', '==', email)
+    );
+    const invSnap = await getDocs(invQ);
+    for (const d of invSnap.docs) {
+      const inv = d.data() as TenantInviteRecord;
+      if (inv.status === 'inativo') {
+        continue;
+      }
+      await ensureOwnTenantMembership(inv.tenantId, uid, {
+        ...inv,
+        id: inv.id || d.id,
+      });
+      if (!activeTenantId) {
+        activeTenantId = inv.tenantId;
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'invites');
+  }
+
+  // 4. Purge legacy seeded test tenants when SuperAdmin logs in
+  if (isBootstrappedAdmin) {
+    for (const seedTenantId of TEST_SEED_TENANT_IDS) {
+      const seedSnap = await getDoc(doc(db, 'tenants', seedTenantId));
+      if (seedSnap.exists()) {
+        await deleteTenantCascadeInFirestore(seedTenantId);
+      }
+    }
+    if (activeTenantId && TEST_SEED_TENANT_IDS.includes(activeTenantId)) {
+      activeTenantId = null;
+      await saveActiveTenantPreference(uid, null);
+    }
+  }
+
+  // 5. Query visible tenants (never seed test tenants/users/projects)
+  let tenantsSnap;
+  try {
+    const tQ = isBootstrappedAdmin
+      ? query(collection(db, 'tenants'))
+      : query(
+          collection(db, 'tenants'),
+          where('memberUids', 'array-contains', uid)
+        );
+    tenantsSnap = await getDocs(tQ);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'tenants');
+  }
+
+  const firstTenantId = tenantsSnap.docs[0]?.id ?? null;
+  const resolvedTenantId =
+    activeTenantId && tenantsSnap.docs.some((d) => d.id === activeTenantId)
+      ? activeTenantId
+      : firstTenantId;
+
+  return {
+    isBootstrappedAdmin,
+    isSuperAdmin: isBootstrappedAdmin,
+    activeTenantId: resolvedTenantId,
+    tenantsCount: tenantsSnap.size,
+  };
+}
+
+function nowInviteStamp(): string {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+}
+
+export function buildInviteAccessLink(
+  email: string,
+  tenantId: string,
+  tenantName?: string
+): string {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://mainproject.app';
+  const configuredPublicOrigin = (
+    import.meta as { env?: Record<string, string | undefined> }
+  ).env?.VITE_PUBLIC_APP_URL;
+  return buildInviteAccessUrl({
+    origin,
+    email,
+    tenantId: sanitizeId(tenantId),
+    tenantName,
+    configuredPublicOrigin,
+  });
+}
+
+export function buildMailtoInviteHref(
+  email: string,
+  tenantId: string,
+  tenantName?: string
+): string {
+  const cleanEmail = email.trim().toLowerCase();
+  const link = buildInviteAccessLink(cleanEmail, tenantId, tenantName);
+  const org = tenantName ? ` (${tenantName})` : '';
+  const subject = encodeURIComponent(`Convite de acesso ao MainProject${org}`);
+  const body = encodeURIComponent(
+    `Olá!\n\nVocê foi convidado(a) para acessar o ambiente MainProject${org}.\n\nAbra o link abaixo para aceitar o convite com o e-mail ${cleanEmail} (defina sua senha de acesso ou entre diretamente pela tela de aceite):\n${link}\n`
+  );
+  return `mailto:${encodeURIComponent(cleanEmail)}?subject=${subject}&body=${body}`;
+}
+
+export async function dispatchInviteEmail(
+  email: string,
+  tenantId: string,
+  tenantName?: string
+): Promise<EmailInviteDispatchResult> {
+  const cleanEmail = email.trim().toLowerCase();
+  const actionUrl = buildInviteAccessLink(cleanEmail, tenantId, tenantName);
+  const hostname =
+    typeof window !== 'undefined' && window.location?.hostname
+      ? window.location.hostname
+      : '';
+  try {
+    await sendSignInLinkToEmail(auth, cleanEmail, {
+      url: actionUrl,
+      handleCodeInApp: true,
+    });
+    return {
+      sent: true,
+      sentAt: nowInviteStamp(),
+      error: null,
+    };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    console.error('[MainProject] Erro ao enviar convite por e-mail:', code || '(sem código)', rawMsg);
+    let friendly = rawMsg || 'Falha ao enviar o e-mail de convite.';
+    if (
+      code === 'auth/operation-not-allowed' ||
+      code === 'auth/admin-restricted-operation' ||
+      rawMsg.includes('operation-not-allowed')
+    ) {
+      friendly =
+        'Ative "Link de e-mail (login sem senha)" em Authentication > Sign-in method > E-mail/senha no Console do Firebase.';
+    } else if (
+      code === 'auth/unauthorized-continue-uri' ||
+      code === 'auth/unauthorized-domain' ||
+      rawMsg.includes('unauthorized-continue-uri') ||
+      rawMsg.includes('unauthorized-domain')
+    ) {
+      friendly = hostname
+        ? `Adicione o domínio "${hostname}" em Authentication > Settings > Authorized domains no Console do Firebase.`
+        : 'Domínio atual não autorizado no Firebase Auth (Authentication > Settings > Authorized domains).';
+    } else if (
+      code === 'auth/invalid-continue-uri' ||
+      code === 'auth/missing-continue-uri' ||
+      rawMsg.includes('continue-uri')
+    ) {
+      friendly = `URL de retorno inválida para envio (${actionUrl.slice(0, 120)}).`;
+    } else if (
+      code === 'auth/quota-exceeded' ||
+      code === 'auth/too-many-requests' ||
+      rawMsg.includes('quota-exceeded')
+    ) {
+      friendly =
+        'Cota diária de envio de e-mails do Firebase atingida. Use "Copiar link" ou "Enviar por e-mail".';
+    } else if (code && !friendly.includes(code)) {
+      friendly = `[${code}] ${friendly}`;
+    }
+    return {
+      sent: false,
+      sentAt: null,
+      error: friendly.slice(0, 290),
+    };
+  }
+}
+
+export async function deleteTenantCascadeInFirestore(tenantId: string): Promise<void> {
+  const cleanTenantId = sanitizeId(tenantId);
+  const path = `tenants/${cleanTenantId}`;
+  try {
+    for (const subcol of TENANT_SUBCOLLECTIONS) {
+      const snap = await getDocs(collection(db, 'tenants', cleanTenantId, subcol));
+      const docs = snap.docs;
+      for (let i = 0; i < docs.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const d of docs.slice(i, i + 400)) {
+          batch.delete(d.ref);
+        }
+        await batch.commit();
+      }
+    }
+    await deleteDoc(doc(db, 'tenants', cleanTenantId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function purgeAllTenantsInFirestore(uid: string): Promise<void> {
+  try {
+    const tQ = query(collection(db, 'tenants'));
+    const snap = await getDocs(tQ);
+    for (const d of snap.docs) {
+      await deleteTenantCascadeInFirestore(d.id);
+    }
+    await saveActiveTenantPreference(uid, null);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'tenants');
+  }
+}
+
+export interface TenantSnapshotCallbacks {
+  onTenants: (tenants: Tenant[], ownerMap: Record<string, { ownerUid: string; memberUids: string[] }>) => void;
+  onProfiles: (profiles: User[]) => void;
+  onInvites: (invites: TenantInviteRecord[]) => void;
+  onTeams: (teams: Team[]) => void;
+  onProjects: (projects: Project[]) => void;
+  onLists: (lists: TaskList[]) => void;
+  onItems: (items: WorkItem[]) => void;
+  onTemplates: (templates: ListTemplate[]) => void;
+  onPlannings: (plannings: Record<string, ProjectPlanning>) => void;
+  onGovernances: (governances: Record<string, ProjectScheduleGovernance>) => void;
+  onActivities: (activities: ActivityEntry[]) => void;
+  onDigestConfigs?: (configs: Record<string, DailyDigestConfig>) => void;
+  onDigestLogs?: (logs: DailyDigestDispatchLog[]) => void;
+}
+
+export function subscribeTenantsForUser(
+  uid: string,
+  onTenants: TenantSnapshotCallbacks['onTenants'],
+  isSuperAdmin = false
+): Unsubscribe {
+  const q = isSuperAdmin
+    ? query(collection(db, 'tenants'))
+    : query(collection(db, 'tenants'), where('memberUids', 'array-contains', uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: Tenant[] = [];
+      const ownerMap: Record<string, { ownerUid: string; memberUids: string[] }> = {};
+      for (const d of snap.docs) {
+        const raw = d.data();
+        list.push({
+          id: raw.id ?? d.id,
+          name: String(raw.name ?? ''),
+          slug: String(raw.slug ?? ''),
+          expiresAt: typeof raw.expiresAt === 'string' ? raw.expiresAt : null,
+          maxOperationUsers: Number(raw.maxOperationUsers ?? 1),
+          maxViewerUsers: Number(raw.maxViewerUsers ?? 0),
+          manuallyDisabled: Boolean(raw.manuallyDisabled),
+          createdAt: typeof raw.expiresAt === 'string' ? raw.expiresAt : '2026-11-26',
+        });
+        const resolvedMeta = {
+          ownerUid: String(raw.ownerUid ?? uid),
+          memberUids: Array.isArray(raw.memberUids) ? (raw.memberUids as string[]) : [uid],
+        };
+        ownerMap[d.id] = resolvedMeta;
+        cacheTenantAccess(d.id, resolvedMeta.ownerUid, resolvedMeta.memberUids);
+      }
+      onTenants(list, ownerMap);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, 'tenants')
+  );
+}
+
+export interface TenantMemberRoleInfo {
+  role: Role;
+  status: string;
+  inviteId?: string | null;
+}
+
+export function subscribeAllTenantRosters(
+  tenantIds: string[],
+  uid: string,
+  userEmail: string,
+  onRosters: (
+    profiles: User[],
+    invites: TenantInviteRecord[],
+    memberRolesByTenant: Record<string, TenantMemberRoleInfo>,
+    ready: boolean
+  ) => void,
+  isSuperAdmin = false
+): Unsubscribe {
+  if (tenantIds.length === 0) {
+    onRosters([], [], {}, true);
+    return () => {};
+  }
+
+  const cleanEmail = userEmail.trim().toLowerCase();
+  const profilesByTenant: Record<string, User[]> = {};
+  const adminInvitesByTenant: Record<string, TenantInviteRecord[]> = {};
+  const ownInvitesByTenant: Record<string, TenantInviteRecord[]> = {};
+  const managedInvitesByTenant: Record<string, TenantInviteRecord[]> = {};
+  const memberRolesByTenant: Record<string, TenantMemberRoleInfo> = {};
+  const readyMap: Record<string, boolean> = {};
+  const unsubs: Unsubscribe[] = [];
+
+  const requiredKeys = tenantIds.flatMap((tid) =>
+    isSuperAdmin
+      ? [`${tid}:profiles`, `${tid}:adminInvites`]
+      : [`${tid}:profiles`, `${tid}:ownInvites`, `${tid}:member`]
+  );
+
+  const emit = () => {
+    const mergedInvites: TenantInviteRecord[] = [];
+    for (const tid of tenantIds) {
+      if (isSuperAdmin) {
+        mergedInvites.push(...(adminInvitesByTenant[tid] ?? []));
+      } else {
+        const byId = new Map<string, TenantInviteRecord>();
+        for (const inv of managedInvitesByTenant[tid] ?? []) {
+          byId.set(inv.id, inv);
+        }
+        for (const inv of ownInvitesByTenant[tid] ?? []) {
+          byId.set(inv.id, inv);
+        }
+        mergedInvites.push(...byId.values());
+      }
+    }
+    const ready = requiredKeys.every((k) => readyMap[k] === true);
+    onRosters(
+      Object.values(profilesByTenant).flat(),
+      mergedInvites,
+      { ...memberRolesByTenant },
+      ready
+    );
+  };
+
+  for (const tenantId of tenantIds) {
+    const pPath = `tenants/${tenantId}/profiles`;
+    const pQ = isSuperAdmin
+      ? query(collection(db, 'tenants', tenantId, 'profiles'))
+      : query(
+          collection(db, 'tenants', tenantId, 'profiles'),
+          where('memberUids', 'array-contains', uid)
+        );
+    unsubs.push(
+      onSnapshot(
+        pQ,
+        (snap) => {
+          profilesByTenant[tenantId] = snap.docs.map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            return {
+              id: String(data.id),
+              uid: typeof data.uid === 'string' ? data.uid : null,
+              tenantId: String(data.tenantId),
+              name: String(data.name),
+              initials: String(data.initials),
+              role: data.role as Role,
+              title: String(data.title ?? ''),
+              email: '',
+              status:
+                data.status === 'inativo'
+                  ? 'inativo'
+                  : data.status === 'convidado'
+                    ? 'convidado'
+                    : 'ativo',
+              invitedAt: typeof data.invitedAt === 'string' ? data.invitedAt : undefined,
+            };
+          });
+          readyMap[`${tenantId}:profiles`] = true;
+          emit();
+        },
+        (error) => {
+          readyMap[`${tenantId}:profiles`] = true;
+          emit();
+          handleFirestoreError(error, OperationType.LIST, pPath);
+        }
+      )
+    );
+
+    const iPath = `tenants/${tenantId}/invites`;
+    if (isSuperAdmin) {
+      const iQ = query(collection(db, 'tenants', tenantId, 'invites'));
+      unsubs.push(
+        onSnapshot(
+          iQ,
+          (snap) => {
+            adminInvitesByTenant[tenantId] = snap.docs.map(
+              (d) => d.data() as TenantInviteRecord
+            );
+            readyMap[`${tenantId}:adminInvites`] = true;
+            emit();
+          },
+          (error) => {
+            readyMap[`${tenantId}:adminInvites`] = true;
+            emit();
+            const msg = error instanceof Error ? error.message : '';
+            if (
+              !msg.includes('Missing or insufficient permissions') &&
+              !msg.includes('permission-denied')
+            ) {
+              handleFirestoreError(error, OperationType.LIST, iPath);
+            }
+          }
+        )
+      );
+    } else {
+      if (cleanEmail) {
+        const ownInvQ = query(
+          collection(db, 'tenants', tenantId, 'invites'),
+          where('email', '==', cleanEmail)
+        );
+        unsubs.push(
+          onSnapshot(
+            ownInvQ,
+            (snap) => {
+              ownInvitesByTenant[tenantId] = snap.docs.map(
+                (d) => d.data() as TenantInviteRecord
+              );
+              readyMap[`${tenantId}:ownInvites`] = true;
+              emit();
+            },
+            (error) => {
+              readyMap[`${tenantId}:ownInvites`] = true;
+              emit();
+              const msg = error instanceof Error ? error.message : '';
+              if (
+                !msg.includes('Missing or insufficient permissions') &&
+                !msg.includes('permission-denied')
+              ) {
+                handleFirestoreError(error, OperationType.LIST, iPath);
+              }
+            }
+          )
+        );
+      } else {
+        readyMap[`${tenantId}:ownInvites`] = true;
+      }
+
+      const managedInvQ = query(
+        collection(db, 'tenants', tenantId, 'invites'),
+        where('gestorUids', 'array-contains', uid)
+      );
+      unsubs.push(
+        onSnapshot(
+          managedInvQ,
+          (snap) => {
+            managedInvitesByTenant[tenantId] = snap.docs.map(
+              (d) => d.data() as TenantInviteRecord
+            );
+            emit();
+          },
+          (error) => {
+            const msg = error instanceof Error ? error.message : '';
+            if (
+              !msg.includes('Missing or insufficient permissions') &&
+              !msg.includes('permission-denied')
+            ) {
+              handleFirestoreError(error, OperationType.LIST, iPath);
+            }
+          }
+        )
+      );
+
+      const memberDocRef = doc(db, 'tenants', tenantId, 'members', uid);
+      unsubs.push(
+        onSnapshot(
+          memberDocRef,
+          (snap) => {
+            if (snap.exists()) {
+              const data = snap.data() as Record<string, unknown>;
+              memberRolesByTenant[tenantId] = {
+                role: data.role as Role,
+                status: String(data.status ?? 'ativo'),
+                inviteId: typeof data.inviteId === 'string' ? data.inviteId : null,
+              };
+            } else {
+              delete memberRolesByTenant[tenantId];
+            }
+            readyMap[`${tenantId}:member`] = true;
+            emit();
+          },
+          (error) => {
+            readyMap[`${tenantId}:member`] = true;
+            emit();
+            const msg = error instanceof Error ? error.message : '';
+            if (
+              !msg.includes('Missing or insufficient permissions') &&
+              !msg.includes('permission-denied')
+            ) {
+              handleFirestoreError(error, OperationType.GET, `tenants/${tenantId}/members/${uid}`);
+            }
+          }
+        )
+      );
+    }
+  }
+
+  return () => {
+    for (const u of unsubs) u();
+  };
+}
+
+export function subscribeTenantWorkspace(
+  tenantId: string,
+  uid: string,
+  callbacks: Omit<TenantSnapshotCallbacks, 'onTenants'>,
+  isSuperAdmin = false
+): Unsubscribe {
+  const unsubs: Unsubscribe[] = [];
+  let disposed = false;
+
+  const sub = (
+    subCol: string,
+    handler: (docs: { id: string; data: Record<string, unknown> }[]) => void
+  ) => {
+    const path = `tenants/${tenantId}/${subCol}`;
+    const q = isSuperAdmin
+      ? query(collection(db, 'tenants', tenantId, subCol))
+      : query(
+          collection(db, 'tenants', tenantId, subCol),
+          where('memberUids', 'array-contains', uid)
+        );
+    unsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          if (disposed) return;
+          handler(snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> })));
+        },
+        (error) => {
+          if (disposed) return;
+          handleFirestoreError(error, OperationType.LIST, path);
+        }
+      )
+    );
+  };
+
+  sub('profiles', (docs) => {
+    callbacks.onProfiles(
+      docs.map(({ data }) => ({
+        id: String(data.id),
+        uid: typeof data.uid === 'string' ? data.uid : null,
+        tenantId: String(data.tenantId),
+        name: String(data.name),
+        initials: String(data.initials),
+        role: data.role as Role,
+        title: String(data.title ?? ''),
+        email: '',
+        status:
+          data.status === 'inativo'
+            ? 'inativo'
+            : data.status === 'convidado'
+              ? 'convidado'
+              : 'ativo',
+        invitedAt: typeof data.invitedAt === 'string' ? data.invitedAt : undefined,
+      }))
+    );
+  });
+
+  // Invites subscription (for Gestor/Owner or matching email)
+  {
+    const path = `tenants/${tenantId}/invites`;
+    const invQ = query(collection(db, 'tenants', tenantId, 'invites'));
+    unsubs.push(
+      onSnapshot(
+        invQ,
+        (snap) => {
+          if (disposed) return;
+          callbacks.onInvites(
+            snap.docs.map((d) => d.data() as TenantInviteRecord)
+          );
+        },
+        // Non-gestor roles may not have list permission on all invites; ignore permission-denied cleanly
+        (error) => {
+          if (disposed) return;
+          const msg = error instanceof Error ? error.message : '';
+          if (!msg.includes('Missing or insufficient permissions') && !msg.includes('permission-denied')) {
+            handleFirestoreError(error, OperationType.LIST, path);
+          }
+        }
+      )
+    );
+  }
+
+  sub('teams', (docs) => {
+    callbacks.onTeams(
+      docs.map(({ data }) => ({
+        id: String(data.id),
+        tenantId: String(data.tenantId),
+        name: String(data.name),
+        code: String(data.code),
+        color: String(data.color),
+        memberIds: Array.isArray(data.memberIds) ? (data.memberIds as string[]) : [],
+      }))
+    );
+  });
+
+  sub('projects', (docs) => {
+    callbacks.onProjects(
+      docs.map(({ data }) => {
+        const mapped = mapDateDoc<Project & { createdDate?: string }>(
+          data,
+          'createdAt',
+          'createdDate'
+        );
+        return {
+          id: String(mapped.id),
+          tenantId: String(mapped.tenantId),
+          teamId: String(mapped.teamId),
+          name: String(mapped.name),
+          description: String(mapped.description ?? ''),
+          memberIds: Array.isArray(mapped.memberIds) ? mapped.memberIds : [],
+          associatedUids: Array.isArray(mapped.associatedUids)
+            ? (mapped.associatedUids as string[])
+            : undefined,
+          createdAt: String(mapped.createdAt ?? '2026-11-26'),
+        };
+      })
+    );
+  });
+
+  sub('lists', (docs) => {
+    callbacks.onLists(
+      docs.map(({ data }) => ({
+        id: String(data.id),
+        tenantId: String(data.tenantId),
+        projectId: String(data.projectId),
+        name: String(data.name),
+        description: String(data.description ?? ''),
+        order: Number(data.order ?? 0),
+        versioned: typeof data.versioned === 'boolean' ? data.versioned : true,
+      }))
+    );
+  });
+
+  sub('items', (docs) => {
+    callbacks.onItems(
+      docs.map(({ data }) => ({
+        id: String(data.id),
+        tenantId: String(data.tenantId),
+        listId: String(data.listId),
+        projectId: String(data.projectId),
+        parentId: typeof data.parentId === 'string' ? data.parentId : null,
+        itemType: data.itemType as WorkItem['itemType'],
+        name: String(data.name),
+        startDate: typeof data.startDate === 'string' ? data.startDate : null,
+        dueDate: typeof data.dueDate === 'string' ? data.dueDate : null,
+        assigneeId: typeof data.assigneeId === 'string' ? data.assigneeId : null,
+        description: String(data.description ?? ''),
+        checklist: Array.isArray(data.checklist) ? (data.checklist as WorkItem['checklist']) : [],
+        priority: data.priority as WorkItem['priority'],
+        status: data.status as WorkItem['status'],
+        completed: Boolean(data.completed),
+        attachments: Array.isArray(data.attachments)
+          ? (data.attachments as WorkItem['attachments'])
+          : [],
+        timeLogs: Array.isArray(data.timeLogs)
+          ? (data.timeLogs as WorkItem['timeLogs'])
+          : [],
+        history: Array.isArray(data.history) ? (data.history as WorkItem['history']) : [],
+        order: Number(data.order ?? 0),
+        blockedByIds: Array.isArray(data.blockedByIds) ? (data.blockedByIds as string[]) : [],
+      }))
+    );
+  });
+
+  sub('templates', (docs) => {
+    callbacks.onTemplates(
+      docs.map(({ data }) => {
+        const mapped = mapDateDoc<ListTemplate & { updatedDate?: string }>(
+          data,
+          'updatedAt',
+          'updatedDate'
+        );
+        return {
+          id: String(mapped.id),
+          tenantId: String(mapped.tenantId),
+          name: String(mapped.name),
+          category: String(mapped.category ?? ''),
+          description: String(mapped.description ?? ''),
+          updatedAt: String(mapped.updatedAt ?? '2026-11-26'),
+          createdBy: String(mapped.createdBy ?? ''),
+          items: Array.isArray(mapped.items) ? mapped.items : [],
+        };
+      })
+    );
+  });
+
+  sub('plannings', (docs) => {
+    const map: Record<string, ProjectPlanning> = {};
+    for (const { data } of docs) {
+      const pid = String(data.projectId);
+      map[pid] = {
+        projectId: pid,
+        escopoDeclaracao: String(data.escopoDeclaracao ?? ''),
+        escopoEntregaveis: Array.isArray(data.escopoEntregaveis)
+          ? (data.escopoEntregaveis as ProjectPlanning['escopoEntregaveis'])
+          : [],
+        escopoExclusoes: Array.isArray(data.escopoExclusoes)
+          ? (data.escopoExclusoes as ProjectPlanning['escopoExclusoes'])
+          : [],
+        pessoas: Array.isArray(data.pessoas)
+          ? (data.pessoas as ProjectPlanning['pessoas'])
+          : [],
+        premissas: Array.isArray(data.premissas)
+          ? (data.premissas as ProjectPlanning['premissas'])
+          : [],
+        restricoes: Array.isArray(data.restricoes)
+          ? (data.restricoes as ProjectPlanning['restricoes'])
+          : [],
+        riscos: Array.isArray(data.riscos)
+          ? (data.riscos as ProjectPlanning['riscos'])
+          : [],
+        comunicacao: Array.isArray(data.comunicacao)
+          ? (data.comunicacao as ProjectPlanning['comunicacao'])
+          : [],
+        qualidade: Array.isArray(data.qualidade)
+          ? (data.qualidade as ProjectPlanning['qualidade'])
+          : [],
+        relatorios: Array.isArray(data.relatorios)
+          ? (data.relatorios as ProjectPlanning['relatorios'])
+          : [],
+        reportReminderEnabled: Boolean(data.reportReminderEnabled),
+        reportReminderDay:
+          typeof data.reportReminderDay === 'number' ? data.reportReminderDay : 30,
+        reportLastSentMonth:
+          typeof data.reportLastSentMonth === 'string' ? data.reportLastSentMonth : null,
+        reportLastSentAt:
+          typeof data.reportLastSentAt === 'string' ? data.reportLastSentAt : null,
+        reportLastSentBy:
+          typeof data.reportLastSentBy === 'string' ? data.reportLastSentBy : null,
+      };
+    }
+    callbacks.onPlannings(map);
+  });
+
+  sub('governances', (docs) => {
+    const map: Record<string, ProjectScheduleGovernance> = {};
+    for (const { data } of docs) {
+      const pid = String(data.projectId);
+      map[pid] = {
+        projectId: pid,
+        status: data.status as ProjectScheduleGovernance['status'],
+        version: Number(data.version ?? 0),
+        publishedAt: typeof data.publishedAt === 'string' ? data.publishedAt : null,
+        publishedBy: typeof data.publishedBy === 'string' ? data.publishedBy : null,
+        revisions: Array.isArray(data.revisions)
+          ? (data.revisions as ProjectScheduleGovernance['revisions'])
+          : [],
+      };
+    }
+    callbacks.onGovernances(map);
+  });
+
+  sub('activities', (docs) => {
+    const list: ActivityEntry[] = docs.map(({ data }) => ({
+      id: String(data.id),
+      tenantId: String(data.tenantId),
+      timestamp: String(data.timestamp),
+      actorId: String(data.actorId),
+      actorName: String(data.actorName),
+      action: String(data.action),
+      detail: String(data.detail),
+      projectId: typeof data.projectId === 'string' ? data.projectId : undefined,
+      itemId: typeof data.itemId === 'string' ? data.itemId : undefined,
+    }));
+    list.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    callbacks.onActivities(list);
+  });
+
+  sub('digestConfigs', (docs) => {
+    if (!callbacks.onDigestConfigs) return;
+    const map: Record<string, DailyDigestConfig> = {};
+    for (const { data } of docs) {
+      const profileId = String(data.profileId ?? data.id);
+      map[profileId] = {
+        id: String(data.id ?? profileId),
+        tenantId: String(data.tenantId ?? tenantId),
+        profileId,
+        recipientUid: typeof data.recipientUid === 'string' ? data.recipientUid : null,
+        recipientName: String(data.recipientName ?? 'Usuário'),
+        enabled: Boolean(data.enabled),
+        sendTime: typeof data.sendTime === 'string' ? data.sendTime : '08:00',
+        timezone: typeof data.timezone === 'string' ? data.timezone : 'America/Sao_Paulo',
+        includeCompleted: Boolean(data.includeCompleted),
+        includeNoDueDate: data.includeNoDueDate !== false,
+        lastSentDate: typeof data.lastSentDate === 'string' ? data.lastSentDate : null,
+        lastSentAt: typeof data.lastSentAt === 'string' ? data.lastSentAt : null,
+        lastStatus: (data.lastStatus as DailyDigestConfig['lastStatus']) ?? 'pendente',
+        lastError: typeof data.lastError === 'string' ? data.lastError : null,
+        lastTaskCount: Number(data.lastTaskCount ?? 0),
+      };
+    }
+    callbacks.onDigestConfigs(map);
+  });
+
+  sub('digestLogs', (docs) => {
+    if (!callbacks.onDigestLogs) return;
+    const list: DailyDigestDispatchLog[] = docs.map(({ data }) => ({
+      id: String(data.id),
+      tenantId: String(data.tenantId ?? tenantId),
+      profileId: String(data.profileId),
+      recipientName: String(data.recipientName ?? 'Usuário'),
+      triggerMode: data.triggerMode === 'automatico' ? 'automatico' : 'manual',
+      reportDate: String(data.reportDate ?? ''),
+      taskCount: Number(data.taskCount ?? 0),
+      status: (data.status as DailyDigestDispatchLog['status']) ?? 'falha',
+      error: typeof data.error === 'string' ? data.error : null,
+      sentAt: String(data.sentAt ?? ''),
+    }));
+    list.sort((a, b) => b.sentAt.localeCompare(a.sentAt));
+    callbacks.onDigestLogs(list);
+  });
+
+  return () => {
+    disposed = true;
+    for (const u of unsubs) u();
+  };
+}
+
+// =========================================================================
+// Firestore Persistence Writers
+// =========================================================================
+
+export async function createTenantInFirestore(
+  tenant: Tenant,
+  gestorUser: User,
+  ownerUid: string
+): Promise<EmailInviteDispatchResult> {
+  const { ownerUid: resolvedOwnerUid, memberUids } = resolveDocumentAccessUids({
+    ownerUid,
+    creatorUid: auth.currentUser?.uid ?? ownerUid,
+    memberUids: [ownerUid],
+  });
+  const tenantId = sanitizeId(tenant.id);
+  const invId = makeInviteDocId(gestorUser.email);
+  cacheTenantAccess(tenantId, resolvedOwnerUid, memberUids);
+  try {
+    await setDoc(doc(db, 'tenants', tenantId), {
+      ...serializeTenant(tenant, resolvedOwnerUid, memberUids),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'tenants', tenantId, 'members', resolvedOwnerUid), {
+      uid: resolvedOwnerUid,
+      tenantId,
+      role: 'gestor',
+      status: 'ativo',
+      ownerUid: resolvedOwnerUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'tenants', tenantId, 'profiles', sanitizeId(gestorUser.id)), {
+      ...serializeTenantProfile(gestorUser, tenantId, resolvedOwnerUid, memberUids, null),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'tenants', tenantId, 'invites', invId), {
+      id: invId,
+      tenantId,
+      profileId: sanitizeId(gestorUser.id),
+      email: gestorUser.email.trim().toLowerCase(),
+      name: gestorUser.name.trim().slice(0, 120),
+      role: 'gestor',
+      title: gestorUser.title.slice(0, 120),
+      status: 'pendente',
+      acceptedUid: null,
+      emailDeliveryStatus: 'pendente',
+      emailSentAt: null,
+      emailDeliveryError: null,
+      gestorUids: memberUids,
+      ownerUid: resolvedOwnerUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    const dispatch = await dispatchInviteEmail(gestorUser.email, tenantId, tenant.name);
+    await updateDoc(doc(db, 'tenants', tenantId, 'invites', invId), {
+      emailDeliveryStatus: dispatch.sent ? 'enviado' : 'falha',
+      emailSentAt: dispatch.sentAt,
+      emailDeliveryError: dispatch.error,
+      updatedAt: serverTimestamp(),
+    });
+    return dispatch;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `tenants/${tenantId}`);
+  }
+}
+
+export async function updateTenantRulesInFirestore(
+  tenantId: string,
+  patch: Partial<
+    Pick<
+      Tenant,
+      'name' | 'slug' | 'expiresAt' | 'maxOperationUsers' | 'maxViewerUsers' | 'manuallyDisabled'
+    >
+  >
+) {
+  const path = `tenants/${tenantId}`;
+  try {
+    const clean: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (patch.name !== undefined) clean.name = patch.name.trim().slice(0, 120);
+    if (patch.slug !== undefined) clean.slug = patch.slug.trim().toLowerCase().slice(0, 120);
+    if (patch.expiresAt !== undefined) clean.expiresAt = patch.expiresAt;
+    if (patch.maxOperationUsers !== undefined)
+      clean.maxOperationUsers = Math.min(1000, Math.max(1, Math.floor(patch.maxOperationUsers)));
+    if (patch.maxViewerUsers !== undefined)
+      clean.maxViewerUsers = Math.min(1000, Math.max(0, Math.floor(patch.maxViewerUsers)));
+    if (patch.manuallyDisabled !== undefined) clean.manuallyDisabled = patch.manuallyDisabled;
+    await updateDoc(doc(db, 'tenants', tenantId), clean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function createProfileAndInviteInFirestore(
+  tenantId: string,
+  user: User,
+  ownerUid: string,
+  memberUids: string[],
+  actorUid?: string,
+  tenantName?: string
+): Promise<EmailInviteDispatchResult> {
+  const cleanTenantId = sanitizeId(tenantId);
+  const path = `tenants/${cleanTenantId}/profiles/${user.id}`;
+  const invId = makeInviteDocId(user.email);
+  const invRef = doc(db, 'tenants', cleanTenantId, 'invites', invId);
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids, actorUid);
+  const gestorUids = sanitizeMemberUids([
+    access.ownerUid,
+    ...(actorUid ? [actorUid] : []),
+    ...(auth.currentUser?.uid ? [auth.currentUser.uid] : []),
+  ]);
+  try {
+    const existingInv = await getDoc(invRef);
+    if (existingInv.exists()) {
+      await deleteDoc(invRef);
+    }
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'tenants', cleanTenantId, 'profiles', sanitizeId(user.id)), {
+      ...serializeTenantProfile(
+        user,
+        cleanTenantId,
+        access.ownerUid,
+        access.memberUids,
+        null
+      ),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(invRef, {
+      id: invId,
+      tenantId: cleanTenantId,
+      profileId: sanitizeId(user.id),
+      email: user.email.trim().toLowerCase(),
+      name: user.name.trim().slice(0, 120),
+      role: user.role === 'superadmin' ? 'gestor' : user.role,
+      title: user.title.slice(0, 120),
+      status: 'pendente',
+      acceptedUid: null,
+      emailDeliveryStatus: 'pendente',
+      emailSentAt: null,
+      emailDeliveryError: null,
+      gestorUids,
+      ownerUid: access.ownerUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    let resolvedTenantName = tenantName?.trim();
+    if (!resolvedTenantName) {
+      const tenantSnap = await safeInspectDoc(doc(db, 'tenants', cleanTenantId));
+      if (tenantSnap.exists && typeof tenantSnap.data?.name === 'string') {
+        resolvedTenantName = tenantSnap.data.name.trim();
+      }
+    }
+
+    const dispatch = await dispatchInviteEmail(user.email, cleanTenantId, resolvedTenantName);
+    await updateDoc(invRef, {
+      emailDeliveryStatus: dispatch.sent ? 'enviado' : 'falha',
+      emailSentAt: dispatch.sentAt,
+      emailDeliveryError: dispatch.error,
+      updatedAt: serverTimestamp(),
+    });
+    return dispatch;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function resendInviteEmailInFirestore(
+  tenantId: string,
+  inviteId: string,
+  email: string,
+  actorUid?: string,
+  tenantName?: string
+): Promise<EmailInviteDispatchResult> {
+  const cleanTenantId = sanitizeId(tenantId);
+  const cleanInviteId = sanitizeId(inviteId);
+  const path = `tenants/${cleanTenantId}/invites/${cleanInviteId}`;
+  try {
+    let resolvedTenantName = tenantName?.trim();
+    if (!resolvedTenantName) {
+      const tenantSnap = await safeInspectDoc(doc(db, 'tenants', cleanTenantId));
+      if (tenantSnap.exists && typeof tenantSnap.data?.name === 'string') {
+        resolvedTenantName = tenantSnap.data.name.trim();
+      }
+    }
+
+    const dispatch = await dispatchInviteEmail(email, cleanTenantId, resolvedTenantName);
+    const patch: Record<string, unknown> = {
+      emailDeliveryStatus: dispatch.sent ? 'enviado' : 'falha',
+      emailSentAt: dispatch.sentAt,
+      emailDeliveryError: dispatch.error,
+      updatedAt: serverTimestamp(),
+    };
+    if (actorUid) {
+      patch.gestorUids = arrayUnion(sanitizeId(actorUid));
+    }
+    await updateDoc(doc(db, 'tenants', cleanTenantId, 'invites', cleanInviteId), patch);
+    return dispatch;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+async function resolveTargetUserDocs(params: {
+  cleanTenantId: string;
+  cleanProfileId: string;
+  boundUid?: string | null;
+  inviteId?: string | null;
+  actorUid?: string;
+  isSuperAdmin?: boolean;
+}) {
+  const { cleanTenantId, cleanProfileId, boundUid, inviteId, actorUid, isSuperAdmin } = params;
+  const profRef = doc(db, 'tenants', cleanTenantId, 'profiles', cleanProfileId);
+  const profSnap = await getDoc(profRef);
+  const profData = profSnap.exists() ? (profSnap.data() as Record<string, unknown>) : null;
+
+  let invRef: ReturnType<typeof doc> | null = null;
+  let invData: TenantInviteRecord | null = null;
+
+  if (inviteId) {
+    const candidateRef = doc(db, 'tenants', cleanTenantId, 'invites', sanitizeId(inviteId));
+    const candidateSnap = await getDoc(candidateRef);
+    if (candidateSnap.exists()) {
+      invRef = candidateRef;
+      invData = candidateSnap.data() as TenantInviteRecord;
+    }
+  }
+
+  if (!invRef) {
+    const invQ =
+      isSuperAdmin || !actorUid
+        ? query(collection(db, 'tenants', cleanTenantId, 'invites'))
+        : query(
+            collection(db, 'tenants', cleanTenantId, 'invites'),
+            where('gestorUids', 'array-contains', actorUid)
+          );
+    try {
+      const invSnap = await getDocs(invQ);
+      const matched = invSnap.docs.find((d) => {
+        const dData = d.data() as Record<string, unknown>;
+        return String(dData.profileId ?? '') === cleanProfileId;
+      });
+      if (matched) {
+        invRef = matched.ref;
+        invData = matched.data() as TenantInviteRecord;
+      }
+    } catch {
+      // Fallback safely if gestorUids didn't match; inviteId passed by caller covers direct lookup
+    }
+  }
+
+  const rawUid =
+    (typeof boundUid === 'string' && boundUid.trim()) ||
+    (profData && typeof profData.uid === 'string' && profData.uid.trim()) ||
+    (invData && typeof invData.acceptedUid === 'string' && invData.acceptedUid.trim()) ||
+    '';
+
+  const resolvedUid = rawUid ? sanitizeId(rawUid) : null;
+  let memberRef: ReturnType<typeof doc> | null = null;
+  if (resolvedUid) {
+    const candidateMemberRef = doc(db, 'tenants', cleanTenantId, 'members', resolvedUid);
+    const memberSnap = await getDoc(candidateMemberRef);
+    if (memberSnap.exists()) {
+      memberRef = candidateMemberRef;
+    }
+  }
+
+  return { profRef, profSnap, profData, invRef, invData, resolvedUid, memberRef };
+}
+
+export async function updateTenantUserStatusInFirestore(params: {
+  tenantId: string;
+  profileId: string;
+  nextActive: boolean;
+  boundUid?: string | null;
+  inviteId?: string | null;
+  actorUid?: string;
+  isSuperAdmin?: boolean;
+}): Promise<void> {
+  const cleanTenantId = sanitizeId(params.tenantId);
+  const cleanProfileId = sanitizeId(params.profileId);
+  const path = `tenants/${cleanTenantId}/profiles/${cleanProfileId}`;
+  try {
+    const { profRef, profSnap, invRef, resolvedUid, memberRef } = await resolveTargetUserDocs({
+      cleanTenantId,
+      cleanProfileId,
+      boundUid: params.boundUid,
+      inviteId: params.inviteId,
+      actorUid: params.actorUid,
+      isSuperAdmin: params.isSuperAdmin,
+    });
+
+    const batch = writeBatch(db);
+    let ops = 0;
+
+    if (!params.nextActive) {
+      if (profSnap.exists()) {
+        batch.update(profRef, {
+          status: 'inativo',
+          updatedAt: serverTimestamp(),
+        });
+        ops++;
+      }
+      if (invRef) {
+        batch.update(invRef, {
+          status: 'inativo',
+          updatedAt: serverTimestamp(),
+        });
+        ops++;
+      }
+      if (memberRef) {
+        batch.update(memberRef, {
+          status: 'suspenso',
+          updatedAt: serverTimestamp(),
+        });
+        ops++;
+      }
+    } else {
+      const hasBoundIdentity = Boolean(resolvedUid);
+      if (profSnap.exists()) {
+        batch.update(profRef, {
+          status: hasBoundIdentity ? 'ativo' : 'convidado',
+          updatedAt: serverTimestamp(),
+        });
+        ops++;
+      }
+      if (invRef) {
+        batch.update(invRef, {
+          status: hasBoundIdentity ? 'aceito' : 'pendente',
+          updatedAt: serverTimestamp(),
+        });
+        ops++;
+      }
+      if (memberRef) {
+        batch.update(memberRef, {
+          status: 'ativo',
+          updatedAt: serverTimestamp(),
+        });
+        ops++;
+      }
+    }
+
+    if (ops > 0) {
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateTenantUserRoleInFirestore(params: {
+  tenantId: string;
+  profileId: string;
+  nextRole: Exclude<Role, 'superadmin'>;
+  boundUid?: string | null;
+  inviteId?: string | null;
+  actorUid?: string;
+  isSuperAdmin?: boolean;
+}): Promise<void> {
+  const cleanTenantId = sanitizeId(params.tenantId);
+  const cleanProfileId = sanitizeId(params.profileId);
+  const path = `tenants/${cleanTenantId}/profiles/${cleanProfileId}`;
+  try {
+    const { profRef, profSnap, invRef, resolvedUid, memberRef } = await resolveTargetUserDocs({
+      cleanTenantId,
+      cleanProfileId,
+      boundUid: params.boundUid,
+      inviteId: params.inviteId,
+      actorUid: params.actorUid,
+      isSuperAdmin: params.isSuperAdmin,
+    });
+
+    const batch = writeBatch(db);
+    let ops = 0;
+
+    if (profSnap.exists()) {
+      batch.update(profRef, {
+        role: params.nextRole,
+        updatedAt: serverTimestamp(),
+      });
+      ops++;
+    }
+    if (invRef) {
+      batch.update(invRef, {
+        role: params.nextRole,
+        updatedAt: serverTimestamp(),
+      });
+      ops++;
+    }
+    if (memberRef) {
+      batch.update(memberRef, {
+        role: params.nextRole,
+        updatedAt: serverTimestamp(),
+      });
+      ops++;
+    }
+
+    if (ops > 0) {
+      await batch.commit();
+    }
+
+    if (params.nextRole === 'gestor' && resolvedUid) {
+      try {
+        const allInvQ =
+          params.isSuperAdmin || !params.actorUid
+            ? query(collection(db, 'tenants', cleanTenantId, 'invites'))
+            : query(
+                collection(db, 'tenants', cleanTenantId, 'invites'),
+                where('gestorUids', 'array-contains', params.actorUid)
+              );
+        const allInvSnap = await getDocs(allInvQ);
+        if (!allInvSnap.empty) {
+          const invBatch = writeBatch(db);
+          let invOps = 0;
+          for (const d of allInvSnap.docs) {
+            const currentGestors = Array.isArray(d.data().gestorUids)
+              ? (d.data().gestorUids as string[])
+              : [];
+            if (!currentGestors.includes(resolvedUid)) {
+              invBatch.update(d.ref, {
+                gestorUids: sanitizeMemberUids([...currentGestors, resolvedUid]),
+                updatedAt: serverTimestamp(),
+              });
+              invOps++;
+            }
+          }
+          if (invOps > 0) {
+            await invBatch.commit();
+          }
+        }
+      } catch {
+        // Ignore if actor doesn't have list rights on invites
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function createTeamInFirestore(
+  team: Team,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(team.tenantId);
+  const cleanTeamId = sanitizeId(team.id);
+  const path = `tenants/${cleanTenantId}/teams/${cleanTeamId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  try {
+    await setDoc(doc(db, 'tenants', cleanTenantId, 'teams', cleanTeamId), {
+      ...serializeTeam({ ...team, tenantId: cleanTenantId }, access.ownerUid, access.memberUids),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateTeamInFirestore(
+  team: Team,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(team.tenantId);
+  const cleanTeamId = sanitizeId(team.id);
+  const path = `tenants/${cleanTenantId}/teams/${cleanTeamId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  try {
+    const serialized = serializeTeam(
+      { ...team, tenantId: cleanTenantId },
+      access.ownerUid,
+      access.memberUids
+    );
+    await updateDoc(doc(db, 'tenants', cleanTenantId, 'teams', cleanTeamId), {
+      name: serialized.name,
+      code: serialized.code,
+      color: serialized.color,
+      memberIds: serialized.memberIds,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function createProjectWithDefaultsInFirestore(
+  project: Project,
+  planning: ProjectPlanning,
+  governance: ProjectScheduleGovernance,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const tenantId = sanitizeId(project.tenantId);
+  const projectId = sanitizeId(project.id);
+  const path = `tenants/${tenantId}/projects/${projectId}`;
+  const access = resolveAccessForTenantWrite(tenantId, ownerUid, memberUids);
+  try {
+    await setDoc(doc(db, 'tenants', tenantId, 'projects', projectId), {
+      ...serializeProject({ ...project, tenantId }, access.ownerUid, access.memberUids),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'tenants', tenantId, 'plannings', projectId), {
+      ...serializeProjectPlanning(planning, tenantId, access.ownerUid, access.memberUids),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'tenants', tenantId, 'governances', projectId), {
+      ...serializeScheduleGovernance(governance, tenantId, access.ownerUid, access.memberUids),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateProjectInFirestore(
+  project: Project,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(project.tenantId);
+  const cleanProjectId = sanitizeId(project.id);
+  const path = `tenants/${cleanTenantId}/projects/${cleanProjectId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  try {
+    const serialized = serializeProject(
+      { ...project, tenantId: cleanTenantId },
+      access.ownerUid,
+      access.memberUids
+    );
+    await updateDoc(doc(db, 'tenants', cleanTenantId, 'projects', cleanProjectId), {
+      teamId: serialized.teamId,
+      name: serialized.name,
+      description: serialized.description,
+      memberIds: serialized.memberIds,
+      associatedUids: serialized.associatedUids,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteProjectCascadeInFirestore(params: {
+  tenantId: string;
+  projectId: string;
+  actorUid?: string | null;
+  isSuperAdmin?: boolean;
+  knownListIds?: string[];
+  knownItemIds?: string[];
+  knownActivityIds?: string[];
+}): Promise<void> {
+  const cleanTenantId = sanitizeId(params.tenantId);
+  const cleanProjectId = sanitizeId(params.projectId);
+  const path = `tenants/${cleanTenantId}/projects/${cleanProjectId}`;
+  const actorUid = params.actorUid ?? auth.currentUser?.uid ?? null;
+  const isSuperAdmin = Boolean(params.isSuperAdmin);
+
+  try {
+    const deleteRefsForSubcol = async (
+      subcol: 'items' | 'lists' | 'activities',
+      knownIds: string[]
+    ) => {
+      const idSet = new Set(knownIds.map((id) => sanitizeId(id)).filter(Boolean));
+      if (isSuperAdmin || actorUid) {
+        const q = isSuperAdmin
+          ? query(collection(db, 'tenants', cleanTenantId, subcol))
+          : query(
+              collection(db, 'tenants', cleanTenantId, subcol),
+              where('memberUids', 'array-contains', actorUid!)
+            );
+        const snap = await getDocs(q);
+        for (const d of snap.docs) {
+          const data = d.data() as Record<string, unknown>;
+          if (data.projectId === cleanProjectId) {
+            idSet.add(d.id);
+          }
+        }
+      }
+      const allIds = Array.from(idSet);
+      for (let i = 0; i < allIds.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const docId of allIds.slice(i, i + 400)) {
+          batch.delete(doc(db, 'tenants', cleanTenantId, subcol, docId));
+        }
+        await batch.commit();
+      }
+    };
+
+    await deleteRefsForSubcol('items', params.knownItemIds ?? []);
+    await deleteRefsForSubcol('lists', params.knownListIds ?? []);
+    await deleteRefsForSubcol('activities', params.knownActivityIds ?? []);
+
+    const rootBatch = writeBatch(db);
+    rootBatch.delete(doc(db, 'tenants', cleanTenantId, 'plannings', cleanProjectId));
+    rootBatch.delete(doc(db, 'tenants', cleanTenantId, 'governances', cleanProjectId));
+    rootBatch.delete(doc(db, 'tenants', cleanTenantId, 'projects', cleanProjectId));
+    await rootBatch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function createTaskListInFirestore(
+  list: TaskList,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(list.tenantId);
+  const cleanListId = sanitizeId(list.id);
+  const path = `tenants/${cleanTenantId}/lists/${cleanListId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  try {
+    await setDoc(doc(db, 'tenants', cleanTenantId, 'lists', cleanListId), {
+      ...serializeTaskList({ ...list, tenantId: cleanTenantId }, access.ownerUid, access.memberUids),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateTaskListInFirestore(
+  list: TaskList,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(list.tenantId);
+  const cleanListId = sanitizeId(list.id);
+  const path = `tenants/${cleanTenantId}/lists/${cleanListId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  try {
+    const serialized = serializeTaskList(
+      { ...list, tenantId: cleanTenantId },
+      access.ownerUid,
+      access.memberUids
+    );
+    await updateDoc(doc(db, 'tenants', cleanTenantId, 'lists', cleanListId), {
+      name: serialized.name,
+      description: serialized.description,
+      order: serialized.order,
+      versioned: serialized.versioned,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+const inFlightItemCreates = new Map<string, Promise<void>>();
+
+async function safeInspectDoc(
+  docRef: ReturnType<typeof doc>
+): Promise<InspectedDocResult> {
+  try {
+    const snap = await getDoc(docRef);
+    return {
+      readable: true,
+      exists: snap.exists(),
+      data: snap.exists() ? (snap.data() as Record<string, unknown>) : undefined,
+    };
+  } catch (err) {
+    return {
+      readable: false,
+      exists: false,
+      readError: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+async function isCurrentUserAdminMarker(authUid: string | null): Promise<boolean> {
+  const email = (auth.currentUser?.email ?? '').trim().toLowerCase();
+  if (email === BOOTSTRAPPED_ADMIN_EMAIL && auth.currentUser?.emailVerified === true) {
+    return true;
+  }
+  if (!authUid) return false;
+  const adminSnap = await safeInspectDoc(doc(db, 'admins', sanitizeId(authUid)));
+  return adminSnap.readable && adminSnap.exists;
+}
+
+export async function createWorkItemInFirestore(
+  item: WorkItem,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const cleanItemId = sanitizeId(item.id);
+  const key = `${cleanTenantId}/${cleanItemId}`;
+  const path = `tenants/${cleanTenantId}/items/${cleanItemId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  const serialized = serializeWorkItem(item, cleanTenantId, access.ownerUid, access.memberUids);
+  const authUid = auth.currentUser?.uid ?? null;
+  const pathVars = buildWorkItemPathVariables({
+    rawTenantId: tenantId,
+    cleanTenantId,
+    rawItemId: item.id,
+    cleanItemId,
+    projectId: serialized.projectId,
+    listId: serialized.listId,
+    authUid,
+  });
+
+  console.info('[MainProject][Firestore][createWorkItem] Preparando criação:', {
+    pathVars,
+    authContext: {
+      uid: authUid,
+      email: auth.currentUser?.email ?? null,
+      emailVerified: auth.currentUser?.emailVerified ?? false,
+    },
+    payloadSummary: {
+      id: serialized.id,
+      tenantId: serialized.tenantId,
+      projectId: serialized.projectId,
+      listId: serialized.listId,
+      parentId: serialized.parentId,
+      itemType: serialized.itemType,
+      nameLength: serialized.name.length,
+      order: serialized.order,
+      ownerUid: serialized.ownerUid,
+      memberUids: serialized.memberUids,
+      memberUidsCount: serialized.memberUids.length,
+      memberUidsIncludesActor: authUid ? serialized.memberUids.includes(authUid) : false,
+      payloadKeys: [...Object.keys(serialized), 'createdAt', 'updatedAt'],
+    },
+  });
+
+  const op = (async () => {
+    try {
+      await setDoc(doc(db, 'tenants', cleanTenantId, 'items', cleanItemId), {
+        ...serialized,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      const [isAdmin, memberDoc, projectDoc, listDoc, existingItemDoc] = await Promise.all([
+        isCurrentUserAdminMarker(authUid),
+        authUid
+          ? safeInspectDoc(doc(db, 'tenants', cleanTenantId, 'members', sanitizeId(authUid)))
+          : Promise.resolve<InspectedDocResult>({ readable: false, exists: false, readError: 'no-auth-uid' }),
+        safeInspectDoc(doc(db, 'tenants', cleanTenantId, 'projects', serialized.projectId)),
+        safeInspectDoc(doc(db, 'tenants', cleanTenantId, 'lists', serialized.listId)),
+        safeInspectDoc(doc(db, 'tenants', cleanTenantId, 'items', cleanItemId)),
+      ]);
+
+      const ruleEvaluation = evaluateCreateWorkItemRulePreconditions({
+        authUid,
+        emailVerified: auth.currentUser?.emailVerified === true,
+        isAdmin,
+        memberDoc,
+        projectDoc,
+        listDoc,
+        existingItemDoc,
+        payload: serialized as unknown as Record<string, unknown>,
+        cleanTenantId,
+        cleanItemId,
+      });
+
+      console.error('[MainProject][Firestore][createWorkItem] Falha na avaliação das regras:', {
+        error: error instanceof Error ? error.message : String(error),
+        pathVars,
+        ruleEvaluation,
+        inspectedDocs: {
+          memberDoc: memberDoc.readable
+            ? { exists: memberDoc.exists, role: memberDoc.data?.role, status: memberDoc.data?.status, ownerUid: memberDoc.data?.ownerUid }
+            : memberDoc,
+          projectDoc: { readable: projectDoc.readable, exists: projectDoc.exists, readError: projectDoc.readError },
+          listDoc: { readable: listDoc.readable, exists: listDoc.exists, readError: listDoc.readError },
+          existingItemDoc: existingItemDoc.readable
+            ? {
+                exists: existingItemDoc.exists,
+                ownerUid: existingItemDoc.data?.ownerUid,
+                tenantId: existingItemDoc.data?.tenantId,
+                hasCreatedAt: existingItemDoc.data ? 'createdAt' in existingItemDoc.data : false,
+              }
+            : existingItemDoc,
+        },
+      });
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  })();
+  inFlightItemCreates.set(key, op);
+  try {
+    await op;
+  } finally {
+    if (inFlightItemCreates.get(key) === op) {
+      inFlightItemCreates.delete(key);
+    }
+  }
+}
+
+export async function createWorkItemsBatchInFirestore(
+  items: WorkItem[],
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  if (items.length === 0) return;
+  const cleanTenantId = sanitizeId(tenantId);
+  const path = `tenants/${cleanTenantId}/items`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  const op = (async () => {
+    try {
+      const batch = writeBatch(db);
+      for (const item of items) {
+        const cleanItemId = sanitizeId(item.id);
+        batch.set(doc(db, 'tenants', cleanTenantId, 'items', cleanItemId), {
+          ...serializeWorkItem(item, cleanTenantId, access.ownerUid, access.memberUids),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  })();
+  for (const item of items) {
+    inFlightItemCreates.set(`${cleanTenantId}/${sanitizeId(item.id)}`, op);
+  }
+  try {
+    await op;
+  } finally {
+    for (const item of items) {
+      const key = `${cleanTenantId}/${sanitizeId(item.id)}`;
+      if (inFlightItemCreates.get(key) === op) {
+        inFlightItemCreates.delete(key);
+      }
+    }
+  }
+}
+
+export async function updateWorkItemInFirestore(
+  tenantId: string,
+  updatedItem: WorkItem,
+  changedKeys: (keyof WorkItem)[],
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const itemId = sanitizeId(updatedItem.id);
+  const path = `tenants/${cleanTenantId}/items/${itemId}`;
+  const pendingCreate = inFlightItemCreates.get(`${cleanTenantId}/${itemId}`);
+  if (pendingCreate) {
+    await pendingCreate.catch(() => {});
+  }
+  try {
+    const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+    const serialized = serializeWorkItem(
+      updatedItem,
+      cleanTenantId,
+      access.ownerUid,
+      access.memberUids
+    );
+    const patchPayload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    for (const k of changedKeys) {
+      if (k in serialized) {
+        patchPayload[k] = (serialized as Record<string, unknown>)[k];
+      }
+    }
+    await updateDoc(doc(db, 'tenants', cleanTenantId, 'items', itemId), patchPayload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateWorkItemsBatchInFirestore(
+  tenantId: string,
+  updates: { item: WorkItem; changedKeys: (keyof WorkItem)[] }[],
+  ownerUid: string,
+  memberUids: string[]
+) {
+  if (updates.length === 0) return;
+  const cleanTenantId = sanitizeId(tenantId);
+  const path =
+    updates.length === 1
+      ? `tenants/${cleanTenantId}/items/${sanitizeId(updates[0].item.id)}`
+      : `tenants/${cleanTenantId}/items`;
+  const authUid = auth.currentUser?.uid ?? null;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  await Promise.all(
+    updates.map(({ item }) => {
+      const pending = inFlightItemCreates.get(`${cleanTenantId}/${sanitizeId(item.id)}`);
+      return pending ? pending.catch(() => {}) : Promise.resolve();
+    })
+  );
+
+  const preparedUpdates = updates.map(({ item, changedKeys }) => {
+    const itemId = sanitizeId(item.id);
+    const serialized = serializeWorkItem(item, cleanTenantId, access.ownerUid, access.memberUids);
+    const patchPayload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    for (const k of changedKeys) {
+      if (k in serialized) {
+        patchPayload[k] = (serialized as Record<string, unknown>)[k];
+      }
+    }
+    const pathVars = buildWorkItemPathVariables({
+      rawTenantId: tenantId,
+      cleanTenantId,
+      rawItemId: item.id,
+      cleanItemId: itemId,
+      projectId: serialized.projectId,
+      listId: serialized.listId,
+      authUid,
+    });
+    return {
+      itemId,
+      changedKeys,
+      patchPayload,
+      patchKeys: Object.keys(patchPayload),
+      serialized,
+      pathVars,
+    };
+  });
+
+  console.info('[MainProject][Firestore][updateWorkItemsBatch] Preparando atualização em lote:', {
+    rawTenantId: tenantId,
+    cleanTenantId,
+    targetPath: path,
+    updatesCount: preparedUpdates.length,
+    authContext: {
+      uid: authUid,
+      email: auth.currentUser?.email ?? null,
+      emailVerified: auth.currentUser?.emailVerified ?? false,
+    },
+    items: preparedUpdates.map((u) => ({
+      pathVars: u.pathVars,
+      changedKeys: u.changedKeys,
+      patchKeys: u.patchKeys,
+      ownerUid: u.serialized.ownerUid,
+      memberUidsCount: u.serialized.memberUids.length,
+      memberUidsIncludesActor: authUid ? u.serialized.memberUids.includes(authUid) : false,
+    })),
+  });
+
+  try {
+    const batch = writeBatch(db);
+    for (const u of preparedUpdates) {
+      batch.update(doc(db, 'tenants', cleanTenantId, 'items', u.itemId), u.patchPayload);
+    }
+    await batch.commit();
+  } catch (error) {
+    const [isAdmin, memberDoc, ...existingDocs] = await Promise.all([
+      isCurrentUserAdminMarker(authUid),
+      authUid
+        ? safeInspectDoc(doc(db, 'tenants', cleanTenantId, 'members', sanitizeId(authUid)))
+        : Promise.resolve<InspectedDocResult>({ readable: false, exists: false, readError: 'no-auth-uid' }),
+      ...preparedUpdates
+        .slice(0, 10)
+        .map((u) => safeInspectDoc(doc(db, 'tenants', cleanTenantId, 'items', u.itemId))),
+    ]);
+
+    const itemEvaluations = preparedUpdates.slice(0, 10).map((u, idx) => {
+      const existingItemDoc = existingDocs[idx] ?? { readable: false, exists: false };
+      return {
+        pathVars: u.pathVars,
+        changedKeys: u.changedKeys,
+        patchKeys: u.patchKeys,
+        ruleEvaluation: evaluateUpdateWorkItemRulePreconditions({
+          authUid,
+          emailVerified: auth.currentUser?.emailVerified === true,
+          isAdmin,
+          memberDoc,
+          existingItemDoc,
+          patchKeys: u.patchKeys,
+          patchPayload: u.patchPayload,
+          cleanTenantId,
+          cleanItemId: u.itemId,
+        }),
+        existingDocSummary: existingItemDoc.readable
+          ? {
+              exists: existingItemDoc.exists,
+              id: existingItemDoc.data?.id,
+              tenantId: existingItemDoc.data?.tenantId,
+              projectId: existingItemDoc.data?.projectId,
+              listId: existingItemDoc.data?.listId,
+              ownerUid: existingItemDoc.data?.ownerUid,
+              memberUidsCount: Array.isArray(existingItemDoc.data?.memberUids)
+                ? existingItemDoc.data.memberUids.length
+                : null,
+              hasCreatedAt: existingItemDoc.data ? 'createdAt' in existingItemDoc.data : false,
+              existingKeys: existingItemDoc.data ? Object.keys(existingItemDoc.data) : [],
+            }
+          : existingItemDoc,
+      };
+    });
+
+    console.error(
+      '[MainProject][Firestore][updateWorkItemsBatch] Falha na avaliação das regras:',
+      JSON.stringify({
+        error: error instanceof Error ? error.message : String(error),
+        rawTenantId: tenantId,
+        cleanTenantId,
+        targetPath: path,
+        memberDoc: memberDoc.readable
+          ? {
+              exists: memberDoc.exists,
+              role: memberDoc.data?.role,
+              status: memberDoc.data?.status,
+              ownerUid: memberDoc.data?.ownerUid,
+              inviteId: memberDoc.data?.inviteId,
+            }
+          : memberDoc,
+        itemEvaluations,
+      })
+    );
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteWorkItemsBatchInFirestore(
+  tenantId: string,
+  itemIds: string[]
+) {
+  if (itemIds.length === 0) return;
+  const cleanTenantId = sanitizeId(tenantId);
+  const path = `tenants/${cleanTenantId}/items`;
+  try {
+    const batch = writeBatch(db);
+    for (const id of itemIds) {
+      batch.delete(doc(db, 'tenants', cleanTenantId, 'items', sanitizeId(id)));
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function createTemplateInFirestore(
+  tpl: ListTemplate,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const cleanTplId = sanitizeId(tpl.id);
+  const path = `tenants/${cleanTenantId}/templates/${cleanTplId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  try {
+    await setDoc(doc(db, 'tenants', cleanTenantId, 'templates', cleanTplId), {
+      ...serializeListTemplate(tpl, cleanTenantId, access.ownerUid, access.memberUids),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteTemplateInFirestore(tenantId: string, templateId: string) {
+  const path = `tenants/${tenantId}/templates/${templateId}`;
+  try {
+    await deleteDoc(doc(db, 'tenants', tenantId, 'templates', sanitizeId(templateId)));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function syncTenantSubcollectionMemberUids(
+  tenantId: string,
+  memberUids: string[],
+  actorUid?: string,
+  isSuperAdmin = false
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const cleanUids = sanitizeMemberUids(memberUids);
+  if (cleanUids.length === 0) return;
+  const subcols = [
+    'profiles',
+    'teams',
+    'projects',
+    'lists',
+    'items',
+    'templates',
+    'plannings',
+    'governances',
+    'digestConfigs',
+  ];
+  try {
+    const invQ = isSuperAdmin || !actorUid
+      ? query(collection(db, 'tenants', cleanTenantId, 'invites'))
+      : query(
+          collection(db, 'tenants', cleanTenantId, 'invites'),
+          where('gestorUids', 'array-contains', actorUid)
+        );
+    const invSnap = await getDocs(invQ);
+    const invites = invSnap.docs.map((d) => ({
+      ref: d.ref,
+      data: d.data() as TenantInviteRecord,
+    }));
+    const acceptedUidByProfileId = new Map<string, string>();
+    const acceptedGestorUids: string[] = [];
+
+    // Step 1: Repair missing/stale members/{uid} docs independently so subcollection issues never block membership
+    let memberBatch = writeBatch(db);
+    let memberOps = 0;
+    for (const { data: inv } of invites) {
+      if (inv.status === 'aceito' && typeof inv.acceptedUid === 'string' && inv.acceptedUid) {
+        if (inv.profileId) {
+          acceptedUidByProfileId.set(inv.profileId, inv.acceptedUid);
+        }
+        if (inv.role === 'gestor') {
+          acceptedGestorUids.push(inv.acceptedUid);
+        }
+
+        const cleanAcceptedUid = sanitizeId(inv.acceptedUid);
+        const memberRef = doc(db, 'tenants', cleanTenantId, 'members', cleanAcceptedUid);
+        const memberSnap = await getDoc(memberRef);
+        const targetRole = inv.role;
+        if (!memberSnap.exists()) {
+          memberBatch.set(memberRef, {
+            uid: cleanAcceptedUid,
+            tenantId: cleanTenantId,
+            role: targetRole,
+            status: 'ativo',
+            ownerUid: sanitizeId(inv.ownerUid),
+            inviteId: sanitizeId(inv.id),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          memberOps++;
+        } else {
+          const mData = memberSnap.data() as Record<string, unknown>;
+          const isSuspended = mData.status === 'suspenso';
+          if (
+            !isSuspended &&
+            (mData.role !== targetRole ||
+              mData.status !== 'ativo' ||
+              mData.inviteId !== sanitizeId(inv.id))
+          ) {
+            memberBatch.update(memberRef, {
+              role: targetRole,
+              status: 'ativo',
+              inviteId: sanitizeId(inv.id),
+              updatedAt: serverTimestamp(),
+            });
+            memberOps++;
+          }
+        }
+      }
+    }
+    if (memberOps > 0) {
+      await memberBatch.commit();
+    }
+
+    // Step 2: Backfill memberUids, profile uid binding, and schema array defaults
+    let batch = writeBatch(db);
+    let pendingOps = 0;
+
+    const flushIfNeeded = async () => {
+      if (pendingOps >= 400) {
+        await batch.commit();
+        batch = writeBatch(db);
+        pendingOps = 0;
+      }
+    };
+
+    const profileUidById = new Map<string, string>(acceptedUidByProfileId);
+
+    for (const subcol of subcols) {
+      const subQ = isSuperAdmin || !actorUid
+        ? query(collection(db, 'tenants', cleanTenantId, subcol))
+        : query(
+            collection(db, 'tenants', cleanTenantId, subcol),
+            where('memberUids', 'array-contains', actorUid)
+          );
+      const snap = await getDocs(subQ);
+      for (const d of snap.docs) {
+        const data = d.data();
+        const current = Array.isArray(data.memberUids)
+          ? (data.memberUids as string[])
+          : [];
+        const patch: Record<string, unknown> = {};
+        const docOwner = typeof data.ownerUid === 'string' ? [data.ownerUid] : [];
+        if (cleanUids.some((u) => !current.includes(u)) && current.length < 25) {
+          patch.memberUids = sanitizeMemberUids([...docOwner, ...current, ...cleanUids]);
+        }
+        if (subcol === 'profiles') {
+          const profId = String(data.id ?? d.id);
+          const boundUid = acceptedUidByProfileId.get(profId);
+          if (typeof data.uid === 'string' && data.uid) {
+            profileUidById.set(profId, data.uid);
+          }
+          if (boundUid && data.status !== 'inativo' && (data.uid !== boundUid || data.status !== 'ativo')) {
+            patch.uid = boundUid;
+            patch.status = 'ativo';
+            profileUidById.set(profId, boundUid);
+          }
+        }
+        if (subcol === 'projects') {
+          const memberIds = Array.isArray(data.memberIds) ? (data.memberIds as string[]) : [];
+          const resolvedAssociated = sanitizeMemberUids(
+            memberIds
+              .map((pid) => profileUidById.get(pid))
+              .filter((u): u is string => typeof u === 'string' && u.length > 0)
+          );
+          const existingAssociated = Array.isArray(data.associatedUids)
+            ? (data.associatedUids as string[])
+            : null;
+          if (
+            existingAssociated === null ||
+            existingAssociated.length !== resolvedAssociated.length ||
+            resolvedAssociated.some((u, idx) => existingAssociated[idx] !== u)
+          ) {
+            patch.associatedUids = resolvedAssociated;
+          }
+        }
+        if (subcol === 'items') {
+          if (typeof data.description !== 'string') patch.description = '';
+          if (!Array.isArray(data.checklist)) patch.checklist = [];
+          if (!Array.isArray(data.attachments)) patch.attachments = [];
+          if (!Array.isArray(data.history)) patch.history = [];
+          if (!Array.isArray(data.blockedByIds)) patch.blockedByIds = [];
+        }
+        if (Object.keys(patch).length > 0) {
+          patch.updatedAt = serverTimestamp();
+          batch.update(d.ref, patch);
+          pendingOps++;
+          await flushIfNeeded();
+        }
+      }
+    }
+
+    if (acceptedGestorUids.length > 0) {
+      for (const { ref, data } of invites) {
+        const currentGestors = Array.isArray(data.gestorUids)
+          ? (data.gestorUids as string[])
+          : [];
+        if (acceptedGestorUids.some((g) => !currentGestors.includes(g))) {
+          batch.update(ref, {
+            gestorUids: sanitizeMemberUids([...currentGestors, ...acceptedGestorUids]),
+            updatedAt: serverTimestamp(),
+          });
+          pendingOps++;
+          await flushIfNeeded();
+        }
+      }
+    }
+
+    if (pendingOps > 0) {
+      await batch.commit();
+    }
+  } catch (error) {
+    console.warn('[MainProject] Aviso ao sincronizar subcoleções do tenant:', cleanTenantId, error);
+  }
+}
+
+export async function resetTenantUserBindingsInFirestore(
+  tenantId: string,
+  ownerUid: string,
+  currentActorUid: string,
+  isSuperAdmin: boolean
+): Promise<number> {
+  const cleanTenantId = sanitizeId(tenantId);
+  const path = `tenants/${cleanTenantId}/invites`;
+  try {
+    const invQ = isSuperAdmin
+      ? query(collection(db, 'tenants', cleanTenantId, 'invites'))
+      : query(
+          collection(db, 'tenants', cleanTenantId, 'invites'),
+          where('gestorUids', 'array-contains', currentActorUid)
+        );
+    const invSnap = await getDocs(invQ);
+    let resetCount = 0;
+    const uidsToDelete = new Set<string>();
+    let batch = writeBatch(db);
+    let pendingOps = 0;
+
+    for (const d of invSnap.docs) {
+      const inv = d.data() as TenantInviteRecord;
+      const acceptedUid = typeof inv.acceptedUid === 'string' ? inv.acceptedUid : null;
+      // Preserve tenant owner's and current acting gestor's own membership
+      if (acceptedUid && (acceptedUid === ownerUid || acceptedUid === currentActorUid)) {
+        continue;
+      }
+      if (acceptedUid) {
+        uidsToDelete.add(sanitizeId(acceptedUid));
+      }
+      if (inv.status !== 'pendente' || inv.acceptedUid !== null) {
+        batch.update(d.ref, {
+          status: 'pendente',
+          acceptedUid: null,
+          updatedAt: serverTimestamp(),
+        });
+        pendingOps++;
+        resetCount++;
+      }
+      if (inv.profileId) {
+        const profRef = doc(db, 'tenants', cleanTenantId, 'profiles', sanitizeId(inv.profileId));
+        const profSnap = await getDoc(profRef);
+        if (profSnap.exists()) {
+          batch.update(profRef, {
+            uid: null,
+            status: 'convidado',
+            updatedAt: serverTimestamp(),
+          });
+          pendingOps++;
+        }
+      }
+      if (pendingOps >= 380) {
+        await batch.commit();
+        batch = writeBatch(db);
+        pendingOps = 0;
+      }
+    }
+
+    for (const uid of uidsToDelete) {
+      batch.delete(doc(db, 'tenants', cleanTenantId, 'members', uid));
+      pendingOps++;
+      if (pendingOps >= 380) {
+        await batch.commit();
+        batch = writeBatch(db);
+        pendingOps = 0;
+      }
+    }
+
+    if (isSuperAdmin) {
+      batch.update(doc(db, 'tenants', cleanTenantId), {
+        memberUids: sanitizeMemberUids([ownerUid, currentActorUid]),
+        updatedAt: serverTimestamp(),
+      });
+      pendingOps++;
+    }
+
+    if (pendingOps > 0) {
+      await batch.commit();
+    }
+    return resetCount;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updatePlanningInFirestore(
+  tenantId: string,
+  planning: ProjectPlanning,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const projectId = sanitizeId(planning.projectId);
+  const path = `tenants/${tenantId}/plannings/${projectId}`;
+  try {
+    const serialized = serializeProjectPlanning(planning, tenantId, ownerUid, memberUids);
+    await updateDoc(doc(db, 'tenants', tenantId, 'plannings', projectId), {
+      escopoDeclaracao: serialized.escopoDeclaracao,
+      escopoEntregaveis: serialized.escopoEntregaveis,
+      escopoExclusoes: serialized.escopoExclusoes,
+      pessoas: serialized.pessoas,
+      premissas: serialized.premissas,
+      restricoes: serialized.restricoes,
+      riscos: serialized.riscos,
+      comunicacao: serialized.comunicacao,
+      qualidade: serialized.qualidade,
+      relatorios: serialized.relatorios,
+      reportReminderEnabled: serialized.reportReminderEnabled,
+      reportReminderDay: serialized.reportReminderDay,
+      reportLastSentMonth: serialized.reportLastSentMonth,
+      reportLastSentAt: serialized.reportLastSentAt,
+      reportLastSentBy: serialized.reportLastSentBy,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateGovernanceInFirestore(
+  tenantId: string,
+  gov: ProjectScheduleGovernance,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const projectId = sanitizeId(gov.projectId);
+  const path = `tenants/${tenantId}/governances/${projectId}`;
+  try {
+    const serialized = serializeScheduleGovernance(gov, tenantId, ownerUid, memberUids);
+    await updateDoc(doc(db, 'tenants', tenantId, 'governances', projectId), {
+      status: serialized.status,
+      version: serialized.version,
+      publishedAt: serialized.publishedAt,
+      publishedBy: serialized.publishedBy,
+      revisions: serialized.revisions,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function createActivityInFirestore(
+  entry: ActivityEntry,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const actId = sanitizeId(entry.id);
+  const path = `tenants/${cleanTenantId}/activities/${actId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  try {
+    await setDoc(doc(db, 'tenants', cleanTenantId, 'activities', actId), {
+      ...serializeActivityEntry(entry, cleanTenantId, access.ownerUid, access.memberUids),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function saveDailyDigestConfigInFirestore(
+  cfg: DailyDigestConfig,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const configId = sanitizeId(cfg.id || cfg.profileId);
+  const path = `tenants/${cleanTenantId}/digestConfigs/${configId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  const serialized = serializeDailyDigestConfig(
+    cfg,
+    cleanTenantId,
+    access.ownerUid,
+    access.memberUids
+  );
+  const ref = doc(db, 'tenants', cleanTenantId, 'digestConfigs', configId);
+  try {
+    const existingSnap = await getDoc(ref);
+    if (!existingSnap.exists()) {
+      await setDoc(ref, {
+        ...serialized,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        recipientUid: serialized.recipientUid,
+        recipientName: serialized.recipientName,
+        enabled: serialized.enabled,
+        sendTime: serialized.sendTime,
+        timezone: serialized.timezone,
+        includeCompleted: serialized.includeCompleted,
+        includeNoDueDate: serialized.includeNoDueDate,
+        lastSentDate: serialized.lastSentDate,
+        lastSentAt: serialized.lastSentAt,
+        lastStatus: serialized.lastStatus,
+        lastError: serialized.lastError,
+        lastTaskCount: serialized.lastTaskCount,
+        memberUids: serialized.memberUids,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function createDailyDigestLogInFirestore(
+  entry: DailyDigestDispatchLog,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const logId = sanitizeId(entry.id);
+  const path = `tenants/${cleanTenantId}/digestLogs/${logId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  try {
+    await setDoc(doc(db, 'tenants', cleanTenantId, 'digestLogs', logId), {
+      ...serializeDailyDigestLog(entry, cleanTenantId, access.ownerUid, access.memberUids),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function saveActiveTenantPreference(uid: string, tenantId: string | null) {
+  const path = `users/${uid}/private/account`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'private', 'account'), {
+      activeTenantId: tenantId,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}

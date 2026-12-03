@@ -1,0 +1,1121 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Pillar 4.1)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive & Identity Helpers
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isAuthed() {
+      return isSignedIn() && isVerified();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalId(val) {
+      return val == null || isValidId(val);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 200 && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 120 && slug.matches('^[a-z0-9\\-]+$');
+    }
+
+    function isStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isMapList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isOwner(uid) {
+      return isAuthed() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isAuthed() && request.auth.token.email == 'guilhermeacosta.pf@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isAuthed() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasTenantRoleIn(tenantId, roles) {
+      return isAuthed() &&
+        exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.status == 'ativo' &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.role in roles;
+    }
+
+    function isTenantActiveMember(tenantId) {
+      return isAdmin() || hasTenantRoleIn(tenantId, ['gestor', 'operador', 'visualizador', 'assistente']);
+    }
+
+    function isTenantGestor(tenantId) {
+      return isAdmin() || hasTenantRoleIn(tenantId, ['gestor']);
+    }
+
+    function isProjectAssociatedOperator(tenantId, projectId) {
+      return isAuthed() &&
+        hasTenantRoleIn(tenantId, ['operador']) &&
+        exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId)) &&
+        'associatedUids' in get(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId)).data &&
+        request.auth.uid in get(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId)).data.associatedUids;
+    }
+
+    function isTenantOperationalWriter(tenantId) {
+      return isAdmin() || hasTenantRoleIn(tenantId, ['gestor', 'operador', 'assistente']);
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // =========================================================================
+    function isValidAdminMarker(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && data.uid == adminUid
+        && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserPrivateAccount(data, userUid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'activeTenantId', 'role', 'createdAt', 'updatedAt'])
+        && data.uid == userUid
+        && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('activeTenantId' in data) || isValidOptionalId(data.activeTenantId))
+        && data.role in ['superadmin', 'gestor', 'operador', 'visualizador', 'assistente']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenant(data, tenantId) {
+      return data.keys().hasAll([
+          'id', 'name', 'slug', 'maxOperationUsers', 'maxViewerUsers',
+          'manuallyDisabled', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'slug', 'expiresAt', 'maxOperationUsers', 'maxViewerUsers',
+          'manuallyDisabled', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.id == tenantId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isValidSlug(data.slug)
+        && (!('expiresAt' in data) || data.expiresAt == null || (data.expiresAt is string && data.expiresAt.size() <= 10))
+        && data.maxOperationUsers is number && data.maxOperationUsers >= 1 && data.maxOperationUsers <= 1000
+        && data.maxViewerUsers is number && data.maxViewerUsers >= 0 && data.maxViewerUsers <= 1000
+        && data.manuallyDisabled is bool
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenantMember(data, tenantId, memberUid) {
+      return data.keys().hasAll(['uid', 'tenantId', 'role', 'status', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'tenantId', 'role', 'status', 'ownerUid', 'inviteId', 'createdAt', 'updatedAt'])
+        && data.uid == memberUid
+        && isValidId(data.uid)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && data.role in ['gestor', 'operador', 'visualizador', 'assistente']
+        && data.status in ['ativo', 'suspenso']
+        && isValidId(data.ownerUid)
+        && (!('inviteId' in data) || isValidOptionalId(data.inviteId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenantProfile(data, tenantId, profileId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'name', 'initials', 'role', 'title',
+          'status', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'uid', 'name', 'initials', 'role', 'title',
+          'status', 'invitedAt', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.id == profileId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && (!('uid' in data) || isValidOptionalId(data.uid))
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.initials is string && data.initials.size() >= 1 && data.initials.size() <= 4
+        && data.role in ['gestor', 'operador', 'visualizador', 'assistente']
+        && data.title is string && data.title.size() <= 120
+        && data.status in ['ativo', 'convidado', 'inativo']
+        && (!('invitedAt' in data) || data.invitedAt == null || (data.invitedAt is string && data.invitedAt.size() <= 20))
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenantInvite(data, tenantId, inviteId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'profileId', 'email', 'name', 'role',
+          'title', 'status', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'profileId', 'email', 'name', 'role',
+          'title', 'status', 'acceptedUid', 'emailDeliveryStatus',
+          'emailSentAt', 'emailDeliveryError', 'gestorUids',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.id == inviteId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && isValidId(data.profileId)
+        && isValidEmail(data.email)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['gestor', 'operador', 'visualizador', 'assistente']
+        && data.title is string && data.title.size() <= 120
+        && data.status in ['pendente', 'aceito', 'inativo']
+        && (!('acceptedUid' in data) || isValidOptionalId(data.acceptedUid))
+        && (!('emailDeliveryStatus' in data) || data.emailDeliveryStatus in ['pendente', 'enviado', 'falha'])
+        && (!('emailSentAt' in data) || data.emailSentAt == null || (data.emailSentAt is string && data.emailSentAt.size() <= 40))
+        && (!('emailDeliveryError' in data) || data.emailDeliveryError == null || (data.emailDeliveryError is string && data.emailDeliveryError.size() <= 300))
+        && (!('gestorUids' in data) || isStringList(data.gestorUids, 25))
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeam(data, tenantId, teamId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'name', 'code', 'color', 'memberIds',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'name', 'code', 'color', 'memberIds',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.id == teamId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 4
+        && data.color is string && data.color.size() >= 4 && data.color.size() <= 20
+        && isStringList(data.memberIds, 25)
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, tenantId, projectId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'teamId', 'name', 'description', 'memberIds',
+          'createdDate', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'teamId', 'name', 'description', 'memberIds',
+          'associatedUids', 'createdDate', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.id == projectId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && isValidId(data.teamId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.description is string && data.description.size() <= 1000
+        && isStringList(data.memberIds, 25)
+        && (!('associatedUids' in data) || isStringList(data.associatedUids, 25))
+        && data.createdDate is string && data.createdDate.size() <= 20
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskList(data, tenantId, listId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'projectId', 'name', 'description', 'order',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'projectId', 'name', 'description', 'order',
+          'versioned', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.id == listId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && isValidId(data.projectId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.description is string && data.description.size() <= 1000
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && (!('versioned' in data) || data.versioned is bool)
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkItem(data, tenantId, itemId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'listId', 'projectId', 'itemType', 'name',
+          'description', 'checklist', 'priority', 'status', 'completed',
+          'attachments', 'history', 'order',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'listId', 'projectId', 'parentId', 'itemType', 'name',
+          'startDate', 'dueDate', 'assigneeId', 'description', 'checklist', 'priority',
+          'status', 'completed', 'attachments', 'timeLogs', 'history', 'order', 'blockedByIds',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.id == itemId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && isValidId(data.listId)
+        && isValidId(data.projectId)
+        && (!('parentId' in data) || isValidOptionalId(data.parentId))
+        && data.itemType in ['etapa', 'tarefa', 'marco']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 240
+        && (!('startDate' in data) || data.startDate == null || (data.startDate is string && data.startDate.size() <= 20))
+        && (!('dueDate' in data) || data.dueDate == null || (data.dueDate is string && data.dueDate.size() <= 20))
+        && (!('assigneeId' in data) || isValidOptionalId(data.assigneeId))
+        && data.description is string && data.description.size() <= 4000
+        && isMapList(data.checklist, 50)
+        && data.priority in ['baixa', 'normal', 'alta', 'urgente']
+        && data.status in ['pendente', 'em_andamento', 'revisao', 'concluido', 'encerrado']
+        && data.completed is bool
+        && isMapList(data.attachments, 30)
+        && (!('timeLogs' in data) || isMapList(data.timeLogs, 80))
+        && isMapList(data.history, 200)
+        && data.order is number && data.order >= 0 && data.order <= 100000
+        && (!('blockedByIds' in data) || isStringList(data.blockedByIds, 30))
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidListTemplate(data, tenantId, templateId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'name', 'category', 'description', 'updatedDate',
+          'createdBy', 'items', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'name', 'category', 'description', 'updatedDate',
+          'createdBy', 'items', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.id == templateId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.category is string && data.category.size() <= 80
+        && data.description is string && data.description.size() <= 1000
+        && data.updatedDate is string && data.updatedDate.size() <= 20
+        && data.createdBy is string && data.createdBy.size() <= 120
+        && isMapList(data.items, 100)
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectPlanning(data, tenantId, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'tenantId', 'escopoDeclaracao', 'escopoEntregaveis',
+          'escopoExclusoes', 'pessoas', 'premissas', 'riscos', 'relatorios',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'tenantId', 'escopoDeclaracao', 'escopoEntregaveis',
+          'escopoExclusoes', 'pessoas', 'premissas', 'restricoes', 'riscos',
+          'comunicacao', 'qualidade', 'relatorios',
+          'reportReminderEnabled', 'reportReminderDay',
+          'reportLastSentMonth', 'reportLastSentAt', 'reportLastSentBy',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.projectId == projectId
+        && isValidId(data.projectId)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && data.escopoDeclaracao is string && data.escopoDeclaracao.size() <= 8000
+        && isMapList(data.escopoEntregaveis, 50)
+        && isMapList(data.escopoExclusoes, 50)
+        && isMapList(data.pessoas, 50)
+        && isMapList(data.premissas, 50)
+        && (!('restricoes' in data) || isMapList(data.restricoes, 50))
+        && isMapList(data.riscos, 50)
+        && (!('comunicacao' in data) || isMapList(data.comunicacao, 50))
+        && (!('qualidade' in data) || isMapList(data.qualidade, 50))
+        && isMapList(data.relatorios, 50)
+        && (!('reportReminderEnabled' in data) || data.reportReminderEnabled is bool)
+        && (!('reportReminderDay' in data) || (data.reportReminderDay is number && data.reportReminderDay >= 1 && data.reportReminderDay <= 31))
+        && (!('reportLastSentMonth' in data) || data.reportLastSentMonth == null || (data.reportLastSentMonth is string && data.reportLastSentMonth.size() <= 10))
+        && (!('reportLastSentAt' in data) || data.reportLastSentAt == null || (data.reportLastSentAt is string && data.reportLastSentAt.size() <= 40))
+        && (!('reportLastSentBy' in data) || data.reportLastSentBy == null || (data.reportLastSentBy is string && data.reportLastSentBy.size() <= 120))
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScheduleGovernance(data, tenantId, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'tenantId', 'status', 'version', 'revisions',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'tenantId', 'status', 'version', 'publishedAt',
+          'publishedBy', 'revisions', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.projectId == projectId
+        && isValidId(data.projectId)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && data.status in ['em_planejamento', 'em_vigor', 'modificando']
+        && data.version is number && data.version >= 0 && data.version <= 10000
+        && (!('publishedAt' in data) || data.publishedAt == null || (data.publishedAt is string && data.publishedAt.size() <= 40))
+        && (!('publishedBy' in data) || data.publishedBy == null || (data.publishedBy is string && data.publishedBy.size() <= 120))
+        && isMapList(data.revisions, 100)
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityEntry(data, tenantId, activityId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'timestamp', 'actorId', 'actorName',
+          'action', 'detail', 'ownerUid', 'memberUids', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'timestamp', 'actorId', 'actorName',
+          'action', 'detail', 'projectId', 'itemId', 'ownerUid', 'memberUids', 'createdAt'
+        ])
+        && data.id == activityId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 32
+        && isValidId(data.actorId)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 1000
+        && (!('projectId' in data) || isValidOptionalId(data.projectId))
+        && (!('itemId' in data) || isValidOptionalId(data.itemId))
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDailyDigestConfig(data, tenantId, configId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'profileId', 'recipientName', 'enabled',
+          'sendTime', 'timezone', 'includeCompleted', 'includeNoDueDate',
+          'lastStatus', 'lastTaskCount', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'profileId', 'recipientUid', 'recipientName', 'enabled',
+          'sendTime', 'timezone', 'includeCompleted', 'includeNoDueDate',
+          'lastSentDate', 'lastSentAt', 'lastStatus', 'lastError', 'lastTaskCount',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.id == configId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && isValidId(data.profileId)
+        && (!('recipientUid' in data) || isValidOptionalId(data.recipientUid))
+        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 120
+        && data.enabled is bool
+        && data.sendTime is string && data.sendTime.size() == 5 && data.sendTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+        && data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 64
+        && data.includeCompleted is bool
+        && data.includeNoDueDate is bool
+        && (!('lastSentDate' in data) || data.lastSentDate == null || (data.lastSentDate is string && data.lastSentDate.size() <= 10))
+        && (!('lastSentAt' in data) || data.lastSentAt == null || (data.lastSentAt is string && data.lastSentAt.size() <= 40))
+        && data.lastStatus in ['pendente', 'enviado', 'falha', 'sem_provedor']
+        && (!('lastError' in data) || data.lastError == null || (data.lastError is string && data.lastError.size() <= 300))
+        && data.lastTaskCount is number && data.lastTaskCount >= 0 && data.lastTaskCount <= 5000
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyDigestLog(data, tenantId, logId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'profileId', 'recipientName', 'triggerMode',
+          'reportDate', 'taskCount', 'status', 'sentAt', 'ownerUid', 'memberUids', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'profileId', 'recipientName', 'triggerMode',
+          'reportDate', 'taskCount', 'status', 'error', 'sentAt', 'ownerUid', 'memberUids', 'createdAt'
+        ])
+        && data.id == logId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && isValidId(data.profileId)
+        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 120
+        && data.triggerMode in ['manual', 'automatico']
+        && data.reportDate is string && data.reportDate.size() == 10
+        && data.taskCount is number && data.taskCount >= 0 && data.taskCount <= 5000
+        && data.status in ['enviado', 'falha', 'sem_provedor']
+        && (!('error' in data) || data.error == null || (data.error is string && data.error.size() <= 300))
+        && data.sentAt is string && data.sentAt.size() >= 1 && data.sentAt.size() <= 40
+        && isValidId(data.ownerUid)
+        && isStringList(data.memberUids, 25)
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // Health Check Document
+    // =========================================================================
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // =========================================================================
+    // Platform SuperAdmin Markers
+    // =========================================================================
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(adminUid)
+        && isOwner(adminUid)
+        && isBootstrappedAdmin()
+        && isValidAdminMarker(incoming(), adminUid)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // Private PII User Account (Pillar 6: Strict Owner/Admin Isolation)
+    // =========================================================================
+    match /users/{userUid}/private/{docId} {
+      allow get: if isValidId(userUid) && isValidId(docId) && (isOwner(userUid) || isAdmin());
+      allow list: if isOwner(userUid) || isBootstrappedAdmin();
+      allow create: if isValidId(userUid)
+        && isValidId(docId)
+        && isOwner(userUid)
+        && isValidUserPrivateAccount(incoming(), userUid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role != 'superadmin' || isBootstrappedAdmin());
+      allow update: if isValidId(userUid)
+        && isValidId(docId)
+        && (isOwner(userUid) || isAdmin())
+        && isValidUserPrivateAccount(incoming(), userUid)
+        && incoming().createdAt == existing().createdAt
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeTenantId', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userUid) && isValidId(docId) && isAdmin();
+    }
+
+    // =========================================================================
+    // CollectionGroup Invite Lookup (Strictly scoped to verified invitee email)
+    // =========================================================================
+    match /{path=**}/invites/{inviteId} {
+      allow get: if isAuthed() && 'email' in request.auth.token && existing().email.lower() == request.auth.token.email.lower();
+      allow list: if isAuthed() && 'email' in request.auth.token && existing().email == request.auth.token.email;
+    }
+
+    // =========================================================================
+    // Tenants & Tenant Subcollections
+    // =========================================================================
+    match /tenants/{tenantId} {
+      allow get: if isValidId(tenantId) && isAuthed() && (
+        isAdmin() ||
+        existing().ownerUid == request.auth.uid ||
+        request.auth.uid in existing().memberUids ||
+        isTenantActiveMember(tenantId)
+      );
+      allow list: if isAuthed() && (
+        isBootstrappedAdmin() ||
+        existing().ownerUid == request.auth.uid ||
+        request.auth.uid in existing().memberUids
+      );
+      allow create: if isValidId(tenantId)
+        && isAuthed()
+        && isAdmin()
+        && isValidTenant(incoming(), tenantId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(tenantId)
+        && isAuthed()
+        && isValidTenant(incoming(), tenantId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'slug', 'expiresAt', 'maxOperationUsers',
+              'maxViewerUsers', 'manuallyDisabled', 'memberUids', 'updatedAt'
+            ])
+          ) ||
+          (
+            isTenantActiveMember(tenantId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+            && incoming().memberUids.hasAll(existing().memberUids)
+            && incoming().memberUids.size() <= existing().memberUids.size() + 1
+            && request.auth.uid in incoming().memberUids
+          )
+        );
+      allow delete: if isValidId(tenantId) && isAdmin();
+
+      // Authoritative Membership & Role Binding
+      match /members/{memberUid} {
+        allow get: if isValidId(tenantId) && isValidId(memberUid) && (
+          isOwner(memberUid) || isTenantGestor(tenantId)
+        );
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          existing().uid == request.auth.uid
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(memberUid)
+          && isAuthed()
+          && isValidTenantMember(incoming(), tenantId, memberUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && (
+            isTenantGestor(tenantId) ||
+            (
+              isOwner(memberUid) &&
+              'inviteId' in incoming() &&
+              isValidId(incoming().inviteId) &&
+              'email' in request.auth.token &&
+              exists(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)) &&
+              get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.email.lower() == request.auth.token.email.lower() &&
+              (
+                get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.status == 'pendente' ||
+                (
+                  get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.status == 'aceito' &&
+                  (
+                    !('acceptedUid' in get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data) ||
+                    get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.acceptedUid == null ||
+                    get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.acceptedUid == request.auth.uid ||
+                    get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.email.lower() == request.auth.token.email.lower()
+                  )
+                )
+              ) &&
+              get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.role == incoming().role &&
+              incoming().status == 'ativo'
+            )
+          );
+        allow update: if isValidId(tenantId)
+          && isValidId(memberUid)
+          && isAuthed()
+          && isValidTenantMember(incoming(), tenantId, memberUid)
+          && incoming().uid == existing().uid
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'inviteId', 'updatedAt'])
+          && (
+            isTenantGestor(tenantId) ||
+            (
+              isOwner(memberUid) &&
+              existing().status == 'ativo' &&
+              'inviteId' in incoming() &&
+              isValidId(incoming().inviteId) &&
+              'email' in request.auth.token &&
+              exists(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)) &&
+              get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.email.lower() == request.auth.token.email.lower() &&
+              (
+                get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.status == 'pendente' ||
+                (
+                  get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.status == 'aceito' &&
+                  (
+                    !('acceptedUid' in get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data) ||
+                    get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.acceptedUid == null ||
+                    get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.acceptedUid == request.auth.uid ||
+                    get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.email.lower() == request.auth.token.email.lower()
+                  )
+                )
+              ) &&
+              get(/databases/$(database)/documents/tenants/$(tenantId)/invites/$(incoming().inviteId)).data.role == incoming().role &&
+              incoming().status == 'ativo'
+            )
+          );
+        allow delete: if isValidId(tenantId) && isValidId(memberUid) && isTenantGestor(tenantId);
+      }
+
+      // Non-PII Workspace Profiles
+      match /profiles/{profileId} {
+        allow get: if isValidId(tenantId) && isValidId(profileId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(profileId)
+          && isAuthed()
+          && isTenantGestor(tenantId)
+          && isValidTenantProfile(incoming(), tenantId, profileId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(profileId)
+          && isAuthed()
+          && isTenantGestor(tenantId)
+          && isValidTenantProfile(incoming(), tenantId, profileId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'uid', 'name', 'initials', 'role', 'title', 'status', 'invitedAt', 'memberUids', 'updatedAt'
+          ]);
+        allow delete: if isValidId(tenantId) && isValidId(profileId) && isTenantGestor(tenantId);
+      }
+
+      // Email-Addressed Invitations (Pillar 6: Restricted to Gestor/Admin/Invitee)
+      match /invites/{inviteId} {
+        allow get: if isValidId(tenantId) && isValidId(inviteId) && isAuthed() && (
+          isTenantGestor(tenantId) || ('email' in request.auth.token && existing().email.lower() == request.auth.token.email.lower())
+        );
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          ('email' in request.auth.token && existing().email == request.auth.token.email) ||
+          ('gestorUids' in existing() && request.auth.uid in existing().gestorUids)
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(inviteId)
+          && isAuthed()
+          && isTenantGestor(tenantId)
+          && isValidTenantInvite(incoming(), tenantId, inviteId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(inviteId)
+          && isAuthed()
+          && isValidTenantInvite(incoming(), tenantId, inviteId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().profileId == existing().profileId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isTenantGestor(tenantId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'title', 'name', 'acceptedUid', 'emailDeliveryStatus', 'emailSentAt', 'emailDeliveryError', 'gestorUids', 'updatedAt'])) ||
+            ('email' in request.auth.token && existing().email.lower() == request.auth.token.email.lower() && existing().status in ['pendente', 'aceito'] && (existing().status == 'pendente' || !('acceptedUid' in existing()) || existing().acceptedUid == null || existing().acceptedUid != request.auth.uid) && incoming().status == 'aceito' && incoming().acceptedUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedUid', 'updatedAt']))
+          );
+        allow delete: if isValidId(tenantId) && isValidId(inviteId) && isTenantGestor(tenantId);
+      }
+
+      // Teams
+      match /teams/{teamId} {
+        allow get: if isValidId(tenantId) && isValidId(teamId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(teamId)
+          && isAuthed()
+          && isTenantGestor(tenantId)
+          && isValidTeam(incoming(), tenantId, teamId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(teamId)
+          && isAuthed()
+          && isTenantGestor(tenantId)
+          && isValidTeam(incoming(), tenantId, teamId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'code', 'color', 'memberIds', 'memberUids', 'updatedAt'
+          ]);
+        allow delete: if isValidId(tenantId) && isValidId(teamId) && isTenantGestor(tenantId);
+      }
+
+      // Projects
+      match /projects/{projectId} {
+        allow get: if isValidId(tenantId) && isValidId(projectId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(projectId)
+          && isAuthed()
+          && isTenantGestor(tenantId)
+          && isValidProject(incoming(), tenantId, projectId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/teams/$(incoming().teamId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(projectId)
+          && isAuthed()
+          && isValidProject(incoming(), tenantId, projectId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'teamId', 'name', 'description', 'memberIds', 'associatedUids', 'memberUids', 'updatedAt'
+          ])
+          && isTenantGestor(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/teams/$(incoming().teamId));
+        allow delete: if isValidId(tenantId) && isValidId(projectId) && isTenantGestor(tenantId);
+      }
+
+      // Task Lists
+      match /lists/{listId} {
+        allow get: if isValidId(tenantId) && isValidId(listId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(listId)
+          && isAuthed()
+          && isValidTaskList(incoming(), tenantId, listId)
+          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, incoming().projectId))
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(incoming().projectId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(listId)
+          && isAuthed()
+          && isValidTaskList(incoming(), tenantId, listId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().projectId == existing().projectId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'order', 'versioned', 'memberUids', 'updatedAt'
+          ])
+          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, existing().projectId));
+        allow delete: if isValidId(tenantId) && isValidId(listId) && isTenantGestor(tenantId);
+      }
+
+      // Work Items (Tiered Identity Logic + Action-Based Updates)
+      match /items/{itemId} {
+        allow get: if isValidId(tenantId) && isValidId(itemId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(itemId)
+          && isAuthed()
+          && isValidWorkItem(incoming(), tenantId, itemId)
+          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, incoming().projectId))
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(incoming().projectId))
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(incoming().listId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(itemId)
+          && isAuthed()
+          && isValidWorkItem(incoming(), tenantId, itemId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().projectId == existing().projectId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isBootstrappedAdmin() ||
+            // Tier 2b: Assistente (and Operador/Gestor) execution & movement log
+            (
+              incoming().listId == existing().listId &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'description', 'checklist', 'priority', 'status', 'completed',
+                'attachments', 'timeLogs', 'history', 'updatedAt'
+              ]) &&
+              hasTenantRoleIn(tenantId, ['gestor', 'operador', 'assistente'])
+            ) ||
+            // Tier 1b: Project-associated Operador full schedule & assignee edit (within same project)
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'listId', 'parentId', 'itemType', 'name', 'startDate', 'dueDate', 'assigneeId',
+                'description', 'checklist', 'priority', 'status', 'completed',
+                'attachments', 'timeLogs', 'history', 'order', 'blockedByIds', 'memberUids', 'updatedAt'
+              ]) &&
+              (
+                incoming().listId == existing().listId ||
+                (
+                  exists(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(incoming().listId)) &&
+                  get(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(incoming().listId)).data.projectId == existing().projectId
+                )
+              ) &&
+              isProjectAssociatedOperator(tenantId, existing().projectId)
+            ) ||
+            // Tier 1: Gestor full edit (including moving across lists within the same project)
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'listId', 'parentId', 'itemType', 'name', 'startDate', 'dueDate', 'assigneeId',
+                'description', 'checklist', 'priority', 'status', 'completed',
+                'attachments', 'timeLogs', 'history', 'order', 'blockedByIds', 'memberUids', 'updatedAt'
+              ]) &&
+              (
+                incoming().listId == existing().listId ||
+                (
+                  exists(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(incoming().listId)) &&
+                  get(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(incoming().listId)).data.projectId == existing().projectId
+                )
+              ) &&
+              hasTenantRoleIn(tenantId, ['gestor'])
+            ) ||
+            isAdmin()
+          );
+        allow delete: if isValidId(tenantId) && isValidId(itemId) && (
+          isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, existing().projectId)
+        );
+      }
+
+      // List Templates
+      match /templates/{templateId} {
+        allow get: if isValidId(tenantId) && isValidId(templateId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(templateId)
+          && isAuthed()
+          && isTenantGestor(tenantId)
+          && isValidListTemplate(incoming(), tenantId, templateId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(templateId)
+          && isAuthed()
+          && isTenantGestor(tenantId)
+          && isValidListTemplate(incoming(), tenantId, templateId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'description', 'updatedDate', 'items', 'memberUids', 'updatedAt'
+          ]);
+        allow delete: if isValidId(tenantId) && isValidId(templateId) && isTenantGestor(tenantId);
+      }
+
+      // Project Plannings
+      match /plannings/{projectId} {
+        allow get: if isValidId(tenantId) && isValidId(projectId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(projectId)
+          && isAuthed()
+          && isValidProjectPlanning(incoming(), tenantId, projectId)
+          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, projectId))
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(projectId)
+          && isAuthed()
+          && isValidProjectPlanning(incoming(), tenantId, projectId)
+          && incoming().projectId == existing().projectId
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'escopoDeclaracao', 'escopoEntregaveis', 'escopoExclusoes',
+            'pessoas', 'premissas', 'restricoes', 'riscos',
+            'comunicacao', 'qualidade', 'relatorios',
+            'reportReminderEnabled', 'reportReminderDay',
+            'reportLastSentMonth', 'reportLastSentAt', 'reportLastSentBy',
+            'memberUids', 'updatedAt'
+          ])
+          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, projectId));
+        allow delete: if isValidId(tenantId) && isValidId(projectId) && isTenantGestor(tenantId);
+      }
+
+      // Schedule Governances
+      match /governances/{projectId} {
+        allow get: if isValidId(tenantId) && isValidId(projectId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(projectId)
+          && isAuthed()
+          && isValidScheduleGovernance(incoming(), tenantId, projectId)
+          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, projectId))
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(projectId)
+          && isAuthed()
+          && isValidScheduleGovernance(incoming(), tenantId, projectId)
+          && incoming().projectId == existing().projectId
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'version', 'publishedAt', 'publishedBy', 'revisions', 'memberUids', 'updatedAt'
+          ])
+          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, projectId));
+        allow delete: if isValidId(tenantId) && isValidId(projectId) && isTenantGestor(tenantId);
+      }
+
+      // Activity Audit Log (Append-Only for Operational Writers)
+      match /activities/{activityId} {
+        allow get: if isValidId(tenantId) && isValidId(activityId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(activityId)
+          && isAuthed()
+          && isTenantOperationalWriter(tenantId)
+          && isValidActivityEntry(incoming(), tenantId, activityId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(tenantId) && isValidId(activityId) && isTenantGestor(tenantId);
+      }
+
+      // Daily Task Email Digest Configuration (No PII email stored; self-scoped or Gestor)
+      match /digestConfigs/{configId} {
+        allow get: if isValidId(tenantId) && isValidId(configId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(configId)
+          && isAuthed()
+          && isValidDailyDigestConfig(incoming(), tenantId, configId)
+          && (
+            isTenantGestor(tenantId) ||
+            (isTenantOperationalWriter(tenantId) && incoming().recipientUid == request.auth.uid)
+          )
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(configId)
+          && isAuthed()
+          && isValidDailyDigestConfig(incoming(), tenantId, configId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().profileId == existing().profileId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'recipientUid', 'recipientName', 'enabled', 'sendTime', 'timezone',
+            'includeCompleted', 'includeNoDueDate', 'lastSentDate', 'lastSentAt',
+            'lastStatus', 'lastError', 'lastTaskCount', 'memberUids', 'updatedAt'
+          ])
+          && (
+            isTenantGestor(tenantId) ||
+            (
+              isTenantOperationalWriter(tenantId) &&
+              (existing().recipientUid == request.auth.uid || incoming().recipientUid == request.auth.uid)
+            )
+          );
+        allow delete: if isValidId(tenantId) && isValidId(configId) && isTenantGestor(tenantId);
+      }
+
+      // Daily Task Email Digest Dispatch Logs (Append-Only Audit Trail)
+      match /digestLogs/{logId} {
+        allow get: if isValidId(tenantId) && isValidId(logId) && isTenantActiveMember(tenantId);
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(logId)
+          && isAuthed()
+          && isTenantOperationalWriter(tenantId)
+          && isValidDailyDigestLog(incoming(), tenantId, logId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(tenantId) && isValidId(logId) && isTenantGestor(tenantId);
+      }
+    }
+  }
+}

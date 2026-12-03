@@ -1,0 +1,6 @@
+{
+  "name": "NexusTask Workspace",
+  "description": "Plataforma de gestão de projetos e tarefas com hierarquia proporcional em etapas, tarefas e marcos, controle de acesso por perfil e biblioteca de modelos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
