@@ -14,7 +14,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import type { ComputedProgress, ItemType, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
+import type { ComputedProgress, ItemType, Project, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
 import { getDependencySummary } from '../domain/dependencies';
 import { getEffectiveItemStatus } from '../domain/views';
 import {
@@ -52,6 +52,7 @@ import {
 } from '../utils/format';
 
 interface TaskListTreeProps {
+  project?: Project;
   lists: TaskList[];
   items: WorkItem[];
   allItems: WorkItem[];
@@ -95,6 +96,7 @@ interface TaskListTreeProps {
 }
 
 export function TaskListTree({
+  project,
   lists,
   items,
   allItems,
@@ -128,9 +130,9 @@ export function TaskListTree({
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ itemId: string; position: MovePosition } | null>(null);
 
-  const canCreate = canCreateItems(currentUser.role);
-  const canEditProjectLists = canManageProjectLists(currentUser.role);
-  const allowReassign = canReassignTask(currentUser.role);
+  const canCreate = canCreateItems(currentUser.role, project, currentUser);
+  const canEditProjectLists = canManageProjectLists(currentUser.role, project, currentUser);
+  const allowReassign = canReassignTask(currentUser.role, project, currentUser);
   const assignableUsers = useMemo(() => getAssignableUsers(users), [users]);
   const assistantRecommendation = useMemo(
     () =>
@@ -178,13 +180,27 @@ export function TaskListTree({
       {displayedLists.map((list) => {
         const listType = getListType(list);
         const listVersioned = isListVersioned(list);
-        const canCreateForList = canCreateItemsInList(currentUser.role, scheduleStatus, list);
+        const canCreateForList = canCreateItemsInList(
+          currentUser.role,
+          scheduleStatus,
+          list,
+          project,
+          currentUser
+        );
         const allowedTypesForList = getAllowedItemTypesForList(list);
-        const canDeleteForList = canDeleteItems(currentUser.role, scheduleStatus, listVersioned);
+        const canDeleteForList = canDeleteItems(
+          currentUser.role,
+          scheduleStatus,
+          listVersioned,
+          project,
+          currentUser
+        );
         const allowScheduleDatesForList = canEditScheduleStructure(
           currentUser.role,
           scheduleStatus,
-          listVersioned
+          listVersioned,
+          project,
+          currentUser
         );
         const canReorderForList = allowScheduleDatesForList && Boolean(onMoveWorkItem);
         const listItems = items.filter((i) => i.listId === list.id);
@@ -218,7 +234,8 @@ export function TaskListTree({
           const isExecutor = canToggleCompletion(currentUser.role, item, currentUser.id);
           const allowComplete = isExecutor && !depSummary.isFinishBlocked;
           const allowAssume =
-            canAssumeItem(currentUser.role) && item.assigneeId !== currentUser.id;
+            canAssumeItem(currentUser.role, project, currentUser) &&
+            item.assigneeId !== currentUser.id;
           const breakdown =
             !hasChildren && item.itemType !== 'etapa' ? computeBreakdownProgress(item) : null;
           const parentContext =

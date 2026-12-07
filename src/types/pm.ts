@@ -17,7 +17,7 @@ export type ProjectTab = 'overview' | 'planejamento' | 'listas' | 'pontos_focais
 
 export type ListViewMode = 'lista' | 'kanban' | 'gantt';
 
-export type ScopeMode = 'minhas_tarefas' | 'projetos_associados';
+export type ScopeMode = 'minhas_tarefas' | 'meus_projetos' | 'projetos_associados';
 
 export type DueFilter = 'all' | 'overdue' | 'today' | '7d' | '15d' | '30d' | 'no-date';
 
@@ -64,6 +64,8 @@ export interface Project {
   description: string;
   memberIds: string[];
   associatedUids?: string[];
+  responsibleOperatorIds?: string[];
+  responsibleUids?: string[];
   createdAt: string;
 }
 

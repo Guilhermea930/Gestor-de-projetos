@@ -181,3 +181,101 @@ test('evaluateMemberUidsConsistency flags missing current user in Firestore or l
   assert.equal(ok.warningMessage, null);
 });
 
+test('evaluateCreateWorkItemRulePreconditions distinguishes responsible vs linked-only operador via project responsibleUids', () => {
+  const basePayload = {
+    id: 'item-op-1',
+    tenantId: 'tenant-1',
+    projectId: 'proj-1',
+    listId: 'list-1',
+    ownerUid: 'uid-owner',
+    memberUids: ['uid-owner', 'uid-op-linked', 'uid-op-resp'],
+  };
+
+  const deniedLinked = evaluateCreateWorkItemRulePreconditions({
+    authUid: 'uid-op-linked',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'operador' } },
+    projectDoc: {
+      readable: true,
+      exists: true,
+      data: { associatedUids: ['uid-op-linked', 'uid-op-resp'], responsibleUids: ['uid-op-resp'] },
+    },
+    listDoc: { readable: true, exists: true },
+    existingItemDoc: { readable: true, exists: false },
+    payload: basePayload,
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-op-1',
+  });
+  assert.equal(deniedLinked.ruleVerdict, 'likely_denied');
+  assert.ok(deniedLinked.failedChecks.some((c) => c.includes('responsibleUids')));
+
+  const allowedResp = evaluateCreateWorkItemRulePreconditions({
+    authUid: 'uid-op-resp',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'operador' } },
+    projectDoc: {
+      readable: true,
+      exists: true,
+      data: { associatedUids: ['uid-op-linked', 'uid-op-resp'], responsibleUids: ['uid-op-resp'] },
+    },
+    listDoc: { readable: true, exists: true },
+    existingItemDoc: { readable: true, exists: false },
+    payload: basePayload,
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-op-1',
+  });
+  assert.equal(allowedResp.ruleVerdict, 'likely_allowed');
+  assert.deepEqual(allowedResp.failedChecks, []);
+});
+
+test('evaluateUpdateWorkItemRulePreconditions enforces Tier 2b for linked-only operador and allows Tier 1b for responsible operador', () => {
+  const baseData = makeValidExistingItem({ id: 'item-op-upd' });
+  const projectData = {
+    associatedUids: ['uid-op-linked', 'uid-op-resp'],
+    responsibleUids: ['uid-op-resp'],
+  };
+
+  const linkedOperational = evaluateUpdateWorkItemRulePreconditions({
+    authUid: 'uid-op-linked',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'operador' } },
+    projectDoc: { readable: true, exists: true, data: projectData },
+    existingItemDoc: { readable: true, exists: true, data: baseData },
+    patchKeys: ['status', 'completed', 'timeLogs', 'updatedAt'],
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-op-upd',
+  });
+  assert.equal(linkedOperational.ruleVerdict, 'likely_allowed');
+
+  const linkedStructural = evaluateUpdateWorkItemRulePreconditions({
+    authUid: 'uid-op-linked',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'operador' } },
+    projectDoc: { readable: true, exists: true, data: projectData },
+    existingItemDoc: { readable: true, exists: true, data: baseData },
+    patchKeys: ['assigneeId', 'dueDate', 'updatedAt'],
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-op-upd',
+  });
+  assert.equal(linkedStructural.ruleVerdict, 'likely_denied');
+  assert.ok(linkedStructural.failedChecks.some((c) => c.includes('responsibleUids')));
+
+  const responsibleStructural = evaluateUpdateWorkItemRulePreconditions({
+    authUid: 'uid-op-resp',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'operador' } },
+    projectDoc: { readable: true, exists: true, data: projectData },
+    existingItemDoc: { readable: true, exists: true, data: baseData },
+    patchKeys: ['assigneeId', 'dueDate', 'updatedAt'],
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-op-upd',
+  });
+  assert.equal(responsibleStructural.ruleVerdict, 'likely_allowed');
+});
+
+

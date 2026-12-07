@@ -7,7 +7,7 @@ import {
   Lock,
   Plus,
 } from 'lucide-react';
-import type { ComputedProgress, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
+import type { ComputedProgress, Project, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
 import { getDependencySummary } from '../domain/dependencies';
 import { buildTreeMaps } from '../domain/hierarchy';
 import {
@@ -36,6 +36,7 @@ const SCALE_DAY_WIDTH: Record<GanttScale, number> = {
 };
 
 interface TaskGanttViewProps {
+  project?: Project;
   lists: TaskList[];
   items: WorkItem[];
   allItems: WorkItem[];
@@ -61,6 +62,7 @@ interface TaskGanttViewProps {
 }
 
 export function TaskGanttView({
+  project,
   lists,
   items,
   allItems,
@@ -124,7 +126,7 @@ export function TaskGanttView({
   const timelineWidth = timeline.totalDays * dayWidth;
   const listsById = Object.fromEntries(lists.map((l) => [l.id, l]));
   const creatableList = displayedLists.find((l) =>
-    canCreateItemsInList(currentUser.role, scheduleStatus, l)
+    canCreateItemsInList(currentUser.role, scheduleStatus, l, project, currentUser)
   );
   const defaultListId = creatableList?.id ?? '';
   const allowEtapaInDefaultList = creatableList
@@ -577,7 +579,13 @@ export function TaskGanttView({
                 const canDragDates =
                   !hasChildren &&
                   !effectiveSpan.unscheduled &&
-                  canEditScheduleStructure(currentUser.role, scheduleStatus, listVersioned);
+                  canEditScheduleStructure(
+                    currentUser.role,
+                    scheduleStatus,
+                    listVersioned,
+                    project,
+                    currentUser
+                  );
                 const prog = progressMap[item.id] ?? {
                   percent: item.completed ? 100 : 0,
                   completedUnits: item.completed ? 1 : 0,

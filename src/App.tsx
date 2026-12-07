@@ -195,6 +195,7 @@ import {
   type DigestProviderStatus,
 } from './services/digestClient';
 import { evaluateMemberUidsConsistency } from './firebase/itemWriteDiagnostics';
+import { sanitizeMemberUids } from './firebase/payloads';
 import {
   deduplicateWorkItemsPreservingFirst,
   hasAffectedItemCollision,
@@ -849,6 +850,53 @@ export default function App() {
     [subscribedTenantId, tenantInvites]
   );
 
+  const needsProjectResponsibilitySync = useMemo(() => {
+    if (!subscribedTenantId) return false;
+    const profilesById = new Map(
+      tenantProfiles
+        .filter((p) => p.tenantId === subscribedTenantId)
+        .map((p) => [p.id, p] as const)
+    );
+    const inviteUidByProfileId = new Map<string, string>();
+    for (const inv of tenantInvites) {
+      if (inv.tenantId === subscribedTenantId && inv.acceptedUid) {
+        inviteUidByProfileId.set(inv.profileId, inv.acceptedUid);
+      }
+    }
+    return projects.some((p) => {
+      if (p.tenantId !== subscribedTenantId) return false;
+      const expectedAssociated = sanitizeMemberUids(
+        p.memberIds
+          .map((pid) => profilesById.get(pid)?.uid || inviteUidByProfileId.get(pid) || null)
+          .filter((uid): uid is string => typeof uid === 'string' && uid.length > 0)
+      );
+      const currentAssociated = Array.isArray(p.associatedUids) ? p.associatedUids : [];
+      if (
+        expectedAssociated.length !== currentAssociated.length ||
+        expectedAssociated.some((uid) => !currentAssociated.includes(uid))
+      ) {
+        return true;
+      }
+
+      const memberSet = new Set(p.memberIds);
+      const expectedResponsible = sanitizeMemberUids(
+        (p.responsibleOperatorIds ?? [])
+          .filter((pid) => {
+            if (!memberSet.has(pid)) return false;
+            const prof = profilesById.get(pid);
+            return Boolean(prof && prof.role === 'operador' && prof.status !== 'inativo');
+          })
+          .map((pid) => profilesById.get(pid)?.uid || inviteUidByProfileId.get(pid) || null)
+          .filter((uid): uid is string => typeof uid === 'string' && uid.length > 0)
+      );
+      const currentResponsible = Array.isArray(p.responsibleUids) ? p.responsibleUids : [];
+      return (
+        expectedResponsible.length !== currentResponsible.length ||
+        expectedResponsible.some((uid) => !currentResponsible.includes(uid))
+      );
+    });
+  }, [subscribedTenantId, projects, tenantProfiles, tenantInvites]);
+
   useEffect(() => {
     if (
       !firebaseUser ||
@@ -861,7 +909,12 @@ export default function App() {
       return;
     }
     const uids = activeTenantMemberUidsKey.split(',').filter(Boolean);
-    if (uids.length > 1 || needsProfileUidBinding || hasAcceptedTenantInvite) {
+    if (
+      uids.length > 1 ||
+      needsProfileUidBinding ||
+      hasAcceptedTenantInvite ||
+      needsProjectResponsibilitySync
+    ) {
       void syncTenantSubcollectionMemberUids(
         subscribedTenantId,
         uids,
@@ -881,6 +934,7 @@ export default function App() {
     currentUser.role,
     needsProfileUidBinding,
     hasAcceptedTenantInvite,
+    needsProjectResponsibilitySync,
   ]);
 
   useEffect(() => {
@@ -1274,6 +1328,36 @@ export default function App() {
     return Array.from(uids);
   }, [activeWorkspaceTenantId, tenantOwnerMap, tenantProfiles, tenantInvites]);
 
+  const getGestorUidsForTenant = useCallback(
+    (targetTenantId: string): string[] => {
+      const uids = new Set<string>();
+      const ownerUid = tenantOwnerMap[targetTenantId]?.ownerUid;
+      if (ownerUid) uids.add(ownerUid);
+      for (const prof of tenantProfiles) {
+        if (
+          prof.tenantId === targetTenantId &&
+          prof.role === 'gestor' &&
+          prof.status !== 'inativo' &&
+          prof.uid
+        ) {
+          uids.add(prof.uid);
+        }
+      }
+      for (const inv of tenantInvites) {
+        if (
+          inv.tenantId === targetTenantId &&
+          inv.role === 'gestor' &&
+          inv.status === 'aceito' &&
+          inv.acceptedUid
+        ) {
+          uids.add(inv.acceptedUid);
+        }
+      }
+      return sanitizeMemberUids(Array.from(uids));
+    },
+    [tenantOwnerMap, tenantProfiles, tenantInvites]
+  );
+
   const showNoTimerReminderBar =
     Boolean(activeWorkspaceTenantId) &&
     !isTenantBlocked &&
@@ -1285,9 +1369,9 @@ export default function App() {
   const getProjectGovernance = (projectId: string): ProjectScheduleGovernance =>
     scheduleGovernances[projectId] ?? createInitialScheduleGovernance(projectId);
 
-  const resolveProjectAssociatedUids = (memberIds: string[]): string[] =>
-    Array.from(
-      new Set(
+  const resolveProjectAssociatedUids = useCallback(
+    (memberIds: string[]): string[] =>
+      sanitizeMemberUids(
         memberIds
           .map(
             (pid) =>
@@ -1296,8 +1380,31 @@ export default function App() {
               null
           )
           .filter((uid): uid is string => typeof uid === 'string' && uid.length > 0)
-      )
-    );
+      ),
+    [tenantUsers, tenantInvites]
+  );
+
+  const resolveProjectResponsibleUids = useCallback(
+    (memberIds: string[], responsibleOperatorIds: string[]): string[] => {
+      const memberSet = new Set(memberIds);
+      return sanitizeMemberUids(
+        responsibleOperatorIds
+          .filter((pid) => {
+            if (!memberSet.has(pid)) return false;
+            const u = tenantUsers.find((usr) => usr.id === pid);
+            return Boolean(u && u.role === 'operador' && u.status !== 'inativo');
+          })
+          .map(
+            (pid) =>
+              tenantUsers.find((u) => u.id === pid)?.uid ||
+              tenantInvites.find((inv) => inv.profileId === pid)?.acceptedUid ||
+              null
+          )
+          .filter((uid): uid is string => typeof uid === 'string' && uid.length > 0)
+      );
+    },
+    [tenantUsers, tenantInvites]
+  );
 
   const teamsById = useMemo(
     () => Object.fromEntries(tenantTeams.map((t) => [t.id, t])),
@@ -1522,7 +1629,12 @@ export default function App() {
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
-      !canEditOperationalFields(workspaceActor.role, target, workspaceActor.id)
+      !canEditOperationalFields(
+        workspaceActor.role,
+        target,
+        workspaceActor.id,
+        projectsById[target.projectId]
+      )
     ) {
       return;
     }
@@ -1630,7 +1742,7 @@ export default function App() {
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
-      !canAssumeItem(workspaceActor.role)
+      !canAssumeItem(workspaceActor.role, projectsById[target.projectId], workspaceActor)
     ) {
       return;
     }
@@ -1688,7 +1800,13 @@ export default function App() {
 
     if (
       touchesStructuralSchedule &&
-      !canEditScheduleStructure(workspaceActor.role, gov.status, targetListVersioned)
+      !canEditScheduleStructure(
+        workspaceActor.role,
+        gov.status,
+        targetListVersioned,
+        projectsById[target.projectId],
+        workspaceActor
+      )
     ) {
       return;
     }
@@ -1702,7 +1820,7 @@ export default function App() {
     }
 
     if (patch.assigneeId !== undefined) {
-      if (!canReassignTask(workspaceActor.role)) {
+      if (!canReassignTask(workspaceActor.role, projectsById[target.projectId], workspaceActor)) {
         return;
       }
       if (patch.assigneeId !== null) {
@@ -1714,7 +1832,14 @@ export default function App() {
     }
 
     if (patch.breakdownEnabled !== undefined || patch.breakdownItems !== undefined) {
-      if (!canEditBreakdown(workspaceActor.role, target, workspaceActor.id)) {
+      if (
+        !canEditBreakdown(
+          workspaceActor.role,
+          target,
+          workspaceActor.id,
+          projectsById[target.projectId]
+        )
+      ) {
         return;
       }
     }
@@ -1736,7 +1861,12 @@ export default function App() {
       patch.timeLogs !== undefined;
     if (
       touchesOperational &&
-      !canEditOperationalFields(workspaceActor.role, target, workspaceActor.id)
+      !canEditOperationalFields(
+        workspaceActor.role,
+        target,
+        workspaceActor.id,
+        projectsById[target.projectId]
+      )
     ) {
       return;
     }
@@ -1825,7 +1955,15 @@ export default function App() {
       return '';
     }
     const gov = getProjectGovernance(data.projectId);
-    if (!canCreateItemsInList(workspaceActor.role, gov.status, targetList)) {
+    if (
+      !canCreateItemsInList(
+        workspaceActor.role,
+        gov.status,
+        targetList,
+        projectsById[data.projectId],
+        workspaceActor
+      )
+    ) {
       return '';
     }
     const allowedTypes = getAllowedItemTypesForList(targetList);
@@ -1940,8 +2078,20 @@ export default function App() {
     const blockedListVersioned = isListVersioned(listsById[blocked.listId]);
     const blockerListVersioned = isListVersioned(listsById[blocker.listId]);
     if (
-      !canManageDependencies(workspaceActor.role, gov.status, blockedListVersioned) ||
-      !canManageDependencies(workspaceActor.role, gov.status, blockerListVersioned)
+      !canManageDependencies(
+        workspaceActor.role,
+        gov.status,
+        blockedListVersioned,
+        projectsById[blocked.projectId],
+        workspaceActor
+      ) ||
+      !canManageDependencies(
+        workspaceActor.role,
+        gov.status,
+        blockerListVersioned,
+        projectsById[blocked.projectId],
+        workspaceActor
+      )
     ) {
       return;
     }
@@ -2017,8 +2167,20 @@ export default function App() {
     const blockedListVersioned = isListVersioned(listsById[blocked.listId]);
     const blockerListVersioned = isListVersioned(listsById[blocker.listId]);
     if (
-      !canManageDependencies(workspaceActor.role, gov.status, blockedListVersioned) ||
-      !canManageDependencies(workspaceActor.role, gov.status, blockerListVersioned)
+      !canManageDependencies(
+        workspaceActor.role,
+        gov.status,
+        blockedListVersioned,
+        projectsById[blocked.projectId],
+        workspaceActor
+      ) ||
+      !canManageDependencies(
+        workspaceActor.role,
+        gov.status,
+        blockerListVersioned,
+        projectsById[blocked.projectId],
+        workspaceActor
+      )
     ) {
       return;
     }
@@ -2079,7 +2241,12 @@ export default function App() {
       !target ||
       !trimmed ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
-      !canEditOperationalFields(workspaceActor.role, target, workspaceActor.id)
+      !canEditOperationalFields(
+        workspaceActor.role,
+        target,
+        workspaceActor.id,
+        projectsById[target.projectId]
+      )
     ) {
       return;
     }
@@ -2113,7 +2280,12 @@ export default function App() {
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
-      !canEditOperationalFields(workspaceActor.role, target, workspaceActor.id)
+      !canEditOperationalFields(
+        workspaceActor.role,
+        target,
+        workspaceActor.id,
+        projectsById[target.projectId]
+      )
     ) {
       return;
     }
@@ -2142,7 +2314,12 @@ export default function App() {
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
-      !canEditOperationalFields(workspaceActor.role, target, workspaceActor.id)
+      !canEditOperationalFields(
+        workspaceActor.role,
+        target,
+        workspaceActor.id,
+        projectsById[target.projectId]
+      )
     ) {
       return;
     }
@@ -2169,7 +2346,12 @@ export default function App() {
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
-      !canUploadAttachment(workspaceActor.role, target, workspaceActor.id)
+      !canUploadAttachment(
+        workspaceActor.role,
+        target,
+        workspaceActor.id,
+        projectsById[target.projectId]
+      )
     ) {
       return;
     }
@@ -2212,7 +2394,12 @@ export default function App() {
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
-      !canUploadAttachment(workspaceActor.role, target, workspaceActor.id)
+      !canUploadAttachment(
+        workspaceActor.role,
+        target,
+        workspaceActor.id,
+        projectsById[target.projectId]
+      )
     ) {
       return;
     }
@@ -2252,7 +2439,15 @@ export default function App() {
     }
     const targetList = listsById[dragged.listId];
     const gov = getProjectGovernance(dragged.projectId);
-    if (!canEditScheduleStructure(workspaceActor.role, gov.status, isListVersioned(targetList))) {
+    if (
+      !canEditScheduleStructure(
+        workspaceActor.role,
+        gov.status,
+        isListVersioned(targetList),
+        projectsById[dragged.projectId],
+        workspaceActor
+      )
+    ) {
       return;
     }
     const nextItems = moveWorkItemInList({
@@ -2384,14 +2579,23 @@ export default function App() {
     ) {
       return;
     }
-    if (!canAddManualHistory(workspaceActor.role, target, workspaceActor.id)) return;
+    if (
+      !canAddManualHistory(
+        workspaceActor.role,
+        target,
+        workspaceActor.id,
+        projectsById[target.projectId]
+      )
+    ) {
+      return;
+    }
     logActivity('Movimentação', trimmed, target.projectId, target.id);
   };
 
   const handleFinalizeSchedule = (projectId: string) => {
     if (
       isTenantBlocked ||
-      !canManageScheduleLifecycle(workspaceActor.role) ||
+      !canManageScheduleLifecycle(workspaceActor.role, projectsById[projectId], workspaceActor) ||
       !canMutateTenantProject(workspaceActor, projectsById[projectId], isTenantBlocked)
     ) {
       return;
@@ -2414,7 +2618,7 @@ export default function App() {
   const handleStartModifySchedule = (projectId: string) => {
     if (
       isTenantBlocked ||
-      !canManageScheduleLifecycle(workspaceActor.role) ||
+      !canManageScheduleLifecycle(workspaceActor.role, projectsById[projectId], workspaceActor) ||
       !canMutateTenantProject(workspaceActor, projectsById[projectId], isTenantBlocked)
     ) {
       return;
@@ -2439,7 +2643,7 @@ export default function App() {
   const handleCancelModifySchedule = (projectId: string) => {
     if (
       isTenantBlocked ||
-      !canManageScheduleLifecycle(workspaceActor.role) ||
+      !canManageScheduleLifecycle(workspaceActor.role, projectsById[projectId], workspaceActor) ||
       !canMutateTenantProject(workspaceActor, projectsById[projectId], isTenantBlocked)
     ) {
       return;
@@ -2477,7 +2681,7 @@ export default function App() {
   const handleSaveModifiedSchedule = (projectId: string, reason: string) => {
     if (
       isTenantBlocked ||
-      !canManageScheduleLifecycle(workspaceActor.role) ||
+      !canManageScheduleLifecycle(workspaceActor.role, projectsById[projectId], workspaceActor) ||
       !canMutateTenantProject(workspaceActor, projectsById[projectId], isTenantBlocked)
     ) {
       return;
@@ -2526,7 +2730,17 @@ export default function App() {
     }
     const gov = getProjectGovernance(target.projectId);
     const targetListVersioned = isListVersioned(listsById[target.listId]);
-    if (!canDeleteItems(workspaceActor.role, gov.status, targetListVersioned)) return;
+    if (
+      !canDeleteItems(
+        workspaceActor.role,
+        gov.status,
+        targetListVersioned,
+        projectsById[target.projectId],
+        workspaceActor
+      )
+    ) {
+      return;
+    }
 
     const toRemove = new Set<string>([itemId]);
     let added = true;
@@ -2723,6 +2937,7 @@ export default function App() {
     name: string;
     description: string;
     memberIds: string[];
+    responsibleOperatorIds: string[];
   }) => {
     if (isTenantBlocked || !canManageStructure(workspaceActor.role) || !activeWorkspaceTenantId) {
       return;
@@ -2742,14 +2957,20 @@ export default function App() {
       name: data.name,
       description: data.description,
       memberIds: data.memberIds,
+      responsibleOperatorIds: data.responsibleOperatorIds,
       validTeamIds: new Set(tenantTeams.map((t) => t.id)),
       validUserIds: new Set(Object.keys(usersById)),
+      usersById,
     });
     if (!updatedProject) return;
 
     const projectWithAssociatedUids: Project = {
       ...updatedProject,
       associatedUids: resolveProjectAssociatedUids(updatedProject.memberIds),
+      responsibleUids: resolveProjectResponsibleUids(
+        updatedProject.memberIds,
+        updatedProject.responsibleOperatorIds ?? []
+      ),
     };
     const nextProjectsWithUids = nextProjects.map((p) =>
       p.id === projectWithAssociatedUids.id ? projectWithAssociatedUids : p
@@ -2763,7 +2984,7 @@ export default function App() {
     });
     logActivity(
       'Projeto atualizado',
-      `Atualizou equipe e participantes de "${projectWithAssociatedUids.name}".`,
+      `Atualizou equipe, participantes e responsáveis de "${projectWithAssociatedUids.name}".`,
       projectWithAssociatedUids.id
     );
     setModal({ kind: 'none' });
@@ -2844,7 +3065,7 @@ export default function App() {
   const handleMarkMonthlyReportSent = (projectId: string) => {
     if (
       isTenantBlocked ||
-      !canEditPlanning(workspaceActor.role) ||
+      !canEditPlanning(workspaceActor.role, projectsById[projectId], workspaceActor) ||
       !canMutateTenantProject(workspaceActor, projectsById[projectId], isTenantBlocked)
     ) {
       return;
@@ -2881,16 +3102,17 @@ export default function App() {
     listType?: ListType;
     versioned: boolean;
   }) => {
-    if (
-      isTenantBlocked ||
-      !canManageProjectLists(workspaceActor.role) ||
-      !activeWorkspaceTenantId
-    ) {
+    if (isTenantBlocked || !activeWorkspaceTenantId) {
       return;
     }
     const existingList = listsById[data.listId];
     if (
       !existingList ||
+      !canManageProjectLists(
+        workspaceActor.role,
+        projectsById[existingList.projectId],
+        workspaceActor
+      ) ||
       !canMutateTenantProject(workspaceActor, projectsById[existingList.projectId], isTenantBlocked)
     ) {
       return;
@@ -3128,7 +3350,8 @@ export default function App() {
         ownerUid,
         memberUids,
         firebaseUser?.uid,
-        targetTenant.name
+        targetTenant.name,
+        getGestorUidsForTenant(tenantId)
       );
       return {
         ok: true,
@@ -3170,7 +3393,8 @@ export default function App() {
         ownerUid,
         memberUids,
         firebaseUser?.uid,
-        activeTenant.name
+        activeTenant.name,
+        getGestorUidsForTenant(activeTenant.id)
       );
       return {
         ok: true,
@@ -3343,6 +3567,7 @@ export default function App() {
         inviteId: matchedInvite?.id ?? null,
         actorUid: firebaseUser?.uid,
         isSuperAdmin: isBootstrappedSuperAdmin,
+        extraGestorUids: getGestorUidsForTenant(tenantId),
       });
 
       setTenantProfiles((prev) =>
@@ -3360,6 +3585,44 @@ export default function App() {
               : inv
           )
         );
+      }
+
+      if (targetUser.role === 'operador' && nextRole !== 'operador') {
+        const affectedProjects = projects.filter(
+          (p) => p.tenantId === tenantId && p.responsibleOperatorIds?.includes(targetUser.id)
+        );
+        if (affectedProjects.length > 0) {
+          const updatedById = new Map<string, Project>();
+          for (const proj of affectedProjects) {
+            const nextResponsibleIds = (proj.responsibleOperatorIds ?? []).filter(
+              (id) => id !== targetUser.id
+            );
+            const nextResponsibleUids = sanitizeMemberUids(
+              nextResponsibleIds
+                .map(
+                  (pid) =>
+                    tenantProfiles.find((prof) => prof.tenantId === tenantId && prof.id === pid)?.uid ||
+                    tenantInvites.find((inv) => inv.tenantId === tenantId && inv.profileId === pid)?.acceptedUid ||
+                    null
+                )
+                .filter((uid): uid is string => typeof uid === 'string' && uid.length > 0)
+            );
+            updatedById.set(proj.id, {
+              ...proj,
+              responsibleOperatorIds: nextResponsibleIds,
+              responsibleUids: nextResponsibleUids,
+            });
+          }
+          setProjects((prev) => prev.map((p) => updatedById.get(p.id) ?? p));
+          const { ownerUid, memberUids } = getTenantOwnerAndMembers(tenantId);
+          for (const updatedProj of updatedById.values()) {
+            void updateProjectInFirestore(updatedProj, ownerUid, memberUids).catch((err) => {
+              setSyncError(
+                formatActionError(err, 'Falha ao atualizar responsáveis do projeto no servidor.')
+              );
+            });
+          }
+        }
       }
 
       if (activeWorkspaceTenantId === tenantId) {
@@ -4057,7 +4320,16 @@ export default function App() {
 
   const canLeaveOpenDrawer = (): boolean => {
     if (!drawerItem) return true;
-    if (!canEditBreakdown(workspaceActor.role, drawerItem, workspaceActor.id)) return true;
+    if (
+      !canEditBreakdown(
+        workspaceActor.role,
+        drawerItem,
+        workspaceActor.id,
+        projectsById[drawerItem.projectId]
+      )
+    ) {
+      return true;
+    }
     const summary = computeBreakdownWeightSummary(drawerItem);
     if (summary.isValid100) return true;
     setDrawerCloseBlockedToken((prev) => prev + 1);
@@ -4225,7 +4497,8 @@ export default function App() {
           currentUser={currentUser}
           canQuickCreate={
             canManageStructure(workspaceActor.role) ||
-            (canCreateItems(workspaceActor.role) && Boolean(activeProject))
+            (canCreateItems(workspaceActor.role, activeProject, workspaceActor) &&
+              Boolean(activeProject))
           }
           onBackToTenants={currentUser.role === 'superadmin' ? handleExitTenant : undefined}
           onOpenMobileMenu={() => setMobileNavOpen(true)}
@@ -4237,12 +4510,24 @@ export default function App() {
               const targetList =
                 selectedObj &&
                 selectedObj.projectId === activeProject.id &&
-                canCreateItemsInList(workspaceActor.role, gov.status, selectedObj)
+                canCreateItemsInList(
+                  workspaceActor.role,
+                  gov.status,
+                  selectedObj,
+                  activeProject,
+                  workspaceActor
+                )
                   ? selectedObj
                   : tenantLists.find(
                       (l) =>
                         l.projectId === activeProject.id &&
-                        canCreateItemsInList(workspaceActor.role, gov.status, l)
+                        canCreateItemsInList(
+                          workspaceActor.role,
+                          gov.status,
+                          l,
+                          activeProject,
+                          workspaceActor
+                        )
                     );
               if (targetList) {
                 setModal({
@@ -4252,7 +4537,9 @@ export default function App() {
                   parentId: null,
                   defaultType: 'tarefa',
                 });
-              } else if (canManageProjectLists(workspaceActor.role)) {
+              } else if (
+                canManageProjectLists(workspaceActor.role, activeProject, workspaceActor)
+              ) {
                 setModal({ kind: 'create-list', projectId: activeProject.id });
               }
             }
@@ -4421,7 +4708,7 @@ export default function App() {
                   onUpdatePlanning={(next) => {
                     if (
                       isTenantBlocked ||
-                      !canEditPlanning(workspaceActor.role) ||
+                      !canEditPlanning(workspaceActor.role, activeProject, workspaceActor) ||
                       !canMutateTenantProject(workspaceActor, activeProject, isTenantBlocked)
                     ) {
                       return;
@@ -5041,10 +5328,22 @@ export default function App() {
           });
           setModal({ kind: 'none' });
         }}
-        onCreateProject={({ teamId, name, description, memberIds }) => {
+        onCreateProject={({ teamId, name, description, memberIds, responsibleOperatorIds }) => {
           if (isTenantBlocked || !canManageStructure(workspaceActor.role) || !activeWorkspaceTenantId) return;
           if (!tenantTeams.some((t) => t.id === teamId)) return;
-          const safeMemberIds = memberIds.filter((id) => Boolean(usersById[id]));
+          const safeMemberIds = Array.from(
+            new Set(memberIds.filter((id) => Boolean(usersById[id])))
+          );
+          const safeMemberSet = new Set(safeMemberIds);
+          const safeResponsibleIds = Array.from(
+            new Set(
+              responsibleOperatorIds.filter((id) => {
+                if (!safeMemberSet.has(id)) return false;
+                const u = usersById[id];
+                return Boolean(u && u.role === 'operador' && u.status !== 'inativo');
+              })
+            )
+          );
           const newProj: Project = {
             id: `proj-${Date.now()}`,
             tenantId: activeWorkspaceTenantId,
@@ -5053,6 +5352,8 @@ export default function App() {
             description,
             memberIds: safeMemberIds,
             associatedUids: resolveProjectAssociatedUids(safeMemberIds),
+            responsibleOperatorIds: safeResponsibleIds,
+            responsibleUids: resolveProjectResponsibleUids(safeMemberIds, safeResponsibleIds),
             createdAt: todayISO,
           };
           const initGov = createInitialScheduleGovernance(newProj.id);
@@ -5082,7 +5383,7 @@ export default function App() {
         onCreateList={({ projectId, name, description, templateId, listType, versioned }) => {
           if (
             isTenantBlocked ||
-            !canManageProjectLists(workspaceActor.role) ||
+            !canManageProjectLists(workspaceActor.role, projectsById[projectId], workspaceActor) ||
             !activeWorkspaceTenantId ||
             !canMutateTenantProject(workspaceActor, projectsById[projectId], isTenantBlocked)
           ) {
@@ -5159,7 +5460,15 @@ export default function App() {
             return;
           }
           const gov = getProjectGovernance(projectId);
-          if (!canCreateItemsInList(workspaceActor.role, gov.status, targetList)) {
+          if (
+            !canCreateItemsInList(
+              workspaceActor.role,
+              gov.status,
+              targetList,
+              projectsById[projectId],
+              workspaceActor
+            )
+          ) {
             return;
           }
           const allowedTypes = getAllowedItemTypesForList(targetList);

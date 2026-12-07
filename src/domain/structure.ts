@@ -5,6 +5,7 @@ import type {
   ProjectScheduleGovernance,
   TaskList,
   Team,
+  User,
   WorkItem,
 } from '../types/pm';
 
@@ -54,8 +55,10 @@ export function updateProjectRecord(params: {
   name: string;
   description: string;
   memberIds: string[];
+  responsibleOperatorIds?: string[];
   validTeamIds: Set<string>;
   validUserIds: Set<string>;
+  usersById?: Record<string, User>;
 }): { nextProjects: Project[]; updatedProject: Project | null } {
   const cleanName = params.name.trim().slice(0, 160);
   if (!cleanName || !params.validTeamIds.has(params.teamId)) {
@@ -70,6 +73,20 @@ export function updateProjectRecord(params: {
   const cleanMemberIds = Array.from(
     new Set(params.memberIds.filter((id) => params.validUserIds.has(id)))
   );
+  const memberIdSet = new Set(cleanMemberIds);
+  const sourceResponsible = params.responsibleOperatorIds ?? target.responsibleOperatorIds ?? [];
+  const cleanResponsibleIds = Array.from(
+    new Set(
+      sourceResponsible.filter((id) => {
+        if (!memberIdSet.has(id)) return false;
+        if (params.usersById) {
+          const u = params.usersById[id];
+          return Boolean(u && u.role === 'operador' && u.status !== 'inativo');
+        }
+        return true;
+      })
+    )
+  );
 
   const updatedProject: Project = {
     ...target,
@@ -77,6 +94,7 @@ export function updateProjectRecord(params: {
     name: cleanName,
     description: params.description.trim().slice(0, 1000),
     memberIds: cleanMemberIds,
+    responsibleOperatorIds: cleanResponsibleIds,
   };
 
   return {

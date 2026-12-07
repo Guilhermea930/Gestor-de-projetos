@@ -63,7 +63,7 @@ export function PlanningTab({
   const [attachError, setAttachError] = useState('');
   const [isUploadingReport, setIsUploadingReport] = useState(false);
 
-  const canEdit = canEditPlanning(currentUser.role);
+  const canEdit = canEditPlanning(currentUser.role, project, currentUser);
   const restricoes = planning.restricoes ?? [];
   const comunicacao = planning.comunicacao ?? [];
   const qualidade = planning.qualidade ?? [];

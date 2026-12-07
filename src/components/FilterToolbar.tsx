@@ -1,6 +1,6 @@
 import { Search, X } from 'lucide-react';
 import type { DueFilter, FilterState, Project, ScopeMode, StatusFilter, Team, User } from '../types/pm';
-import { canUseScopeToggle } from '../domain/permissions';
+import { canUseScopeToggle, isUserResponsibleForProject } from '../domain/permissions';
 
 interface FilterToolbarProps {
   currentUser: User;
@@ -33,8 +33,12 @@ export function FilterToolbar({
     canUseScopeToggle(currentUser.role) && currentUser.role !== 'assistente';
   const currentStatusFilter: StatusFilter = filters.statusFilter ?? 'not_closed';
   const activeTeamId = filters.teamId ?? 'all';
+  const scopeProjects =
+    currentUser.role === 'operador' && scope === 'meus_projetos'
+      ? projects.filter((p) => isUserResponsibleForProject(p, currentUser))
+      : projects;
   const filteredProjectOptions =
-    activeTeamId === 'all' ? projects : projects.filter((p) => p.teamId === activeTeamId);
+    activeTeamId === 'all' ? scopeProjects : scopeProjects.filter((p) => p.teamId === activeTeamId);
   const allScopeLabel = !showProjectFilter
     ? 'Todas do projeto'
     : currentUser.role === 'gestor' || currentUser.role === 'superadmin'
@@ -82,6 +86,37 @@ export function FilterToolbar({
             >
               {allScopeLabel}
             </button>
+            {currentUser.role === 'operador' && (
+              <button
+                type="button"
+                data-testid="scope-meus-projetos-btn"
+                onClick={() => {
+                  onChangeScope('meus_projetos');
+                  const selectedProj =
+                    filters.projectId !== 'all'
+                      ? projects.find((p) => p.id === filters.projectId)
+                      : undefined;
+                  if (
+                    showProjectFilter &&
+                    selectedProj &&
+                    !isUserResponsibleForProject(selectedProj, currentUser)
+                  ) {
+                    onChangeFilters({
+                      ...filters,
+                      projectId: 'all',
+                      globalSearch: false,
+                    });
+                  }
+                }}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-[1px] transition-colors whitespace-nowrap cursor-pointer ${
+                  scope === 'meus_projetos'
+                    ? 'bg-white text-[#111827] border border-[#D1D5DB]'
+                    : 'text-[#4B5563] hover:text-[#111827]'
+                }`}
+              >
+                Meus projetos
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onChangeScope('minhas_tarefas')}

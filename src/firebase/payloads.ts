@@ -354,6 +354,14 @@ export function serializeProject(project: Project, ownerUid: string, memberUids:
     description: clampText(project.description, BLUEPRINT_LIMITS.SHORT_DESC_MAX),
     memberIds: project.memberIds.map((id) => sanitizeId(id)).slice(0, BLUEPRINT_LIMITS.MEMBER_UIDS_MAX),
     associatedUids: sanitizeMemberUids(project.associatedUids ?? []),
+    responsibleOperatorIds: Array.from(
+      new Set(
+        (project.responsibleOperatorIds ?? [])
+          .filter((id) => typeof id === 'string' && id.trim().length > 0)
+          .map((id) => sanitizeId(id))
+      )
+    ).slice(0, BLUEPRINT_LIMITS.MEMBER_UIDS_MAX),
+    responsibleUids: sanitizeMemberUids(project.responsibleUids ?? []),
     createdDate: clampNonEmpty(project.createdAt, BLUEPRINT_LIMITS.DATE_MAX, '2026-11-26'),
     ownerUid: sanitizeId(ownerUid),
     memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),

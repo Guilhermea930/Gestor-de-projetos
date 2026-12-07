@@ -1,7 +1,8 @@
-import { ArrowLeft, Building2, Folder, Menu, Plus } from 'lucide-react';
+import { ArrowLeft, Building2, Menu, Plus } from 'lucide-react';
 import type { Project, Team, User } from '../types/pm';
-import { canManageStructure } from '../domain/permissions';
+import { canManageStructure, isUserResponsibleForProject } from '../domain/permissions';
 import type { MainSection } from './LeftRail';
+import { ProjectFolderIcon } from './ProjectFolderIcon';
 
 interface TopBarProps {
   activeSection: MainSection;
@@ -134,7 +135,14 @@ export function TopBar({
         )}
         {project && (
           <div className="flex items-center gap-1.5 min-w-0">
-            <Folder className="w-3.5 h-3.5 text-[#6B7280] shrink-0 hidden sm:block" />
+            <span className="hidden sm:inline-flex shrink-0">
+              <ProjectFolderIcon
+                isResponsible={
+                  currentUser.role === 'operador' &&
+                  isUserResponsibleForProject(project, currentUser)
+                }
+              />
+            </span>
             <span className="font-semibold text-[#111827] truncate">
               {project.name}
             </span>

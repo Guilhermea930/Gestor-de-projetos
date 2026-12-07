@@ -451,6 +451,12 @@
         "associatedUids": {
           "type": "array"
         },
+        "responsibleOperatorIds": {
+          "type": "array"
+        },
+        "responsibleUids": {
+          "type": "array"
+        },
         "createdDate": {
           "type": "string",
           "maxLength": 20

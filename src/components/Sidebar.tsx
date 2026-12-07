@@ -4,7 +4,6 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
-  Folder,
   Layers,
   LayoutTemplate,
   ListChecks,
@@ -23,8 +22,10 @@ import {
   canManageTenants,
   canUseScopeToggle,
   isProjectVisibleToUser,
+  isUserResponsibleForProject,
 } from '../domain/permissions';
 import type { MainSection } from './LeftRail';
+import { ProjectFolderIcon } from './ProjectFolderIcon';
 
 interface SidebarProps {
   tenant?: Tenant;
@@ -84,7 +85,6 @@ export function Sidebar({
 
   const isSuperAdmin = canManageTenants(currentUser.role);
   const isGestor = canManageStructure(currentUser.role) || isSuperAdmin;
-  const canEditLists = canManageProjectLists(currentUser.role) || isSuperAdmin;
   const showTemplates = canManageTemplates(currentUser.role) || isSuperAdmin;
   const showInviteUsers = canInviteUsers(currentUser.role) || isSuperAdmin;
   const showScopeToggle = canUseScopeToggle(currentUser.role) || isSuperAdmin;
@@ -294,6 +294,21 @@ export function Sidebar({
                   <UserCheck className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">Minhas tarefas</span>
                 </button>
+                {currentUser.role === 'operador' && (
+                  <button
+                    type="button"
+                    data-testid="sidebar-my-projects-btn"
+                    onClick={() => handleSelectScope('meus_projetos')}
+                    className={`w-full flex items-center gap-2 px-2 py-1.5 text-[12px] rounded-[2px] text-left cursor-pointer ${
+                      activeSection === 'scope' && scope === 'meus_projetos'
+                        ? 'bg-[#E8EEF8] text-[#1D4ED8] font-medium'
+                        : 'text-[#374151] hover:bg-[#ECEEF2]'
+                    }`}
+                  >
+                    <ProjectFolderIcon isResponsible className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Meus projetos</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => handleSelectScope('projetos_associados')}
@@ -463,6 +478,12 @@ export function Sidebar({
                           const projLists = lists
                             .filter((l) => l.projectId === project.id)
                             .sort((a, b) => a.order - b.order);
+                          const isResponsibleProject =
+                            currentUser.role === 'operador' &&
+                            isUserResponsibleForProject(project, currentUser);
+                          const canEditListsForProject =
+                            isSuperAdmin ||
+                            canManageProjectLists(currentUser.role, project, currentUser);
 
                           return (
                             <div key={project.id} className="space-y-0.5">
@@ -491,13 +512,13 @@ export function Sidebar({
                                     onClick={() => handleSelectProject(project.id, null)}
                                     className="flex items-center gap-1.5 flex-1 min-w-0 text-left cursor-pointer"
                                   >
-                                    <Folder className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                                    <ProjectFolderIcon isResponsible={isResponsibleProject} />
                                     <span className="text-[12px] truncate">
                                       {project.name}
                                     </span>
                                   </button>
                                 </div>
-                                {canEditLists && (
+                                {canEditListsForProject && (
                                   <button
                                     type="button"
                                     onClick={() => onOpenCreateList(project.id)}

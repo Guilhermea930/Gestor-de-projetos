@@ -78,21 +78,25 @@ test('serializeWorkItem enforces blueprint maxLength, strips blob URLs, and pers
   assert.deepEqual(out.memberUids, ['uid-owner', 'uid-1']);
 });
 
-test('serializeProject maps createdAt to createdDate, serializes associatedUids, and bounds memberUids', () => {
+test('serializeProject maps createdAt to createdDate, serializes associatedUids/responsibleOperatorIds/responsibleUids, and bounds memberUids', () => {
   const project: Project = {
     id: 'proj-1',
     tenantId: 'tenant-alpha',
     teamId: 'team-1',
     name: 'Projeto Teste',
     description: 'Desc',
-    memberIds: ['u-1'],
+    memberIds: ['u-1', 'u-2'],
     associatedUids: ['uid-op-1', 'bad uid!'],
+    responsibleOperatorIds: ['u-1', 'bad id!'],
+    responsibleUids: ['uid-op-1', 'bad uid!'],
     createdAt: '2026-11-25',
   };
   const uids = Array.from({ length: 40 }, (_, i) => `uid-${i}`);
   const out = serializeProject(project, 'owner-uid', uids);
   assert.equal(out.createdDate, '2026-11-25');
   assert.deepEqual(out.associatedUids, ['uid-op-1']);
+  assert.deepEqual(out.responsibleOperatorIds, ['u-1', 'bad-id-']);
+  assert.deepEqual(out.responsibleUids, ['uid-op-1']);
   assert.equal(out.memberUids.length, BLUEPRINT_LIMITS.MEMBER_UIDS_MAX);
   assert.equal(sanitizeMemberUids(['bad id!', 'good-id']).length, 1);
   assert.equal(sanitizeAttachmentsForFirestore([]).length, 0);

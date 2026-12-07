@@ -146,22 +146,43 @@ test('applyBulkMoveToList moves selected parent with descendants and detaches pa
   assert.equal(res.nextItems.find((i) => i.id === 't-5')?.parentId, 'et-2');
   assert.equal(res.nextItems.find((i) => i.id === 't-5')?.listId, 'list-dest');
 
-  // Associated operador CAN perform bulk move when schedule permits; unassociated operador and em_vigor versioned are denied
-  const allowedAssociatedOperador = applyBulkMoveToList({
+  // Responsible operador CAN perform bulk move when schedule permits; linked-only operador, unassociated operador, and em_vigor versioned are denied
+  const projectWithResponsibleOperador: Project = {
+    ...project,
+    responsibleOperatorIds: [operador.id],
+  };
+  const allowedResponsibleOperador = applyBulkMoveToList({
     items: INITIAL_ITEMS,
     selectedIds: ['et-2', 't-3'],
     targetListId: 'list-dest',
     projectId: project.id,
     projectLists: projLists,
     user: operador,
-    project,
+    project: projectWithResponsibleOperador,
     scheduleStatus: 'em_planejamento',
   });
-  assert.ok(allowedAssociatedOperador.movedIds.includes('et-2'));
+  assert.ok(allowedResponsibleOperador.movedIds.includes('et-2'));
+
+  const linkedOnlyProject: Project = {
+    ...project,
+    responsibleOperatorIds: [],
+  };
+  const deniedLinkedOnlyOperador = applyBulkMoveToList({
+    items: INITIAL_ITEMS,
+    selectedIds: ['et-2', 't-3'],
+    targetListId: 'list-dest',
+    projectId: project.id,
+    projectLists: projLists,
+    user: operador,
+    project: linkedOnlyProject,
+    scheduleStatus: 'em_planejamento',
+  });
+  assert.equal(deniedLinkedOnlyOperador.movedIds.length, 0);
 
   const unassociatedProject: Project = {
     ...project,
     memberIds: [gestor.id],
+    responsibleOperatorIds: [],
   };
   const deniedUnassociatedOperador = applyBulkMoveToList({
     items: INITIAL_ITEMS,
@@ -187,7 +208,7 @@ test('applyBulkMoveToList moves selected parent with descendants and detaches pa
   });
   assert.equal(deniedVigor.movedIds.length, 0);
 
-  // Moving between two unversioned lists works even when schedule is em_vigor
+  // Moving between two unversioned lists works even when schedule is em_vigor for responsible operador
   const unversionedLists = projLists.map((l) => ({ ...l, versioned: false }));
   const allowedUnversionedVigor = applyBulkMoveToList({
     items: INITIAL_ITEMS,
@@ -196,7 +217,7 @@ test('applyBulkMoveToList moves selected parent with descendants and detaches pa
     projectId: project.id,
     projectLists: unversionedLists,
     user: operador,
-    project,
+    project: projectWithResponsibleOperador,
     scheduleStatus: 'em_vigor',
   });
   assert.ok(allowedUnversionedVigor.movedIds.includes('et-2'));

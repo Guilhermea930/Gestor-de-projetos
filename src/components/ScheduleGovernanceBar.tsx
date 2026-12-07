@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  Project,
   ProjectScheduleGovernance,
   User,
   WorkItem,
@@ -16,6 +17,7 @@ import { canManageScheduleLifecycle } from '../domain/permissions';
 import { summarizeScheduleChanges } from '../domain/scheduleGovernance';
 
 interface ScheduleGovernanceBarProps {
+  project?: Project;
   governance: ProjectScheduleGovernance;
   currentUser: User;
   projectItems: WorkItem[];
@@ -27,6 +29,7 @@ interface ScheduleGovernanceBarProps {
 }
 
 export function ScheduleGovernanceBar({
+  project,
   governance,
   currentUser,
   projectItems,
@@ -41,7 +44,7 @@ export function ScheduleGovernanceBar({
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
 
-  const isGestor = canManageScheduleLifecycle(currentUser.role);
+  const isGestor = canManageScheduleLifecycle(currentUser.role, project, currentUser);
   const { status, version, revisions } = governance;
 
   const changesPreview = baselineSnapshot

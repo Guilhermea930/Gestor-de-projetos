@@ -35,11 +35,11 @@ export const ROLE_METADATA: Record<Role, RoleMetadata> = {
     role: 'operador',
     label: 'Operador',
     summary:
-      'Gestão operacional dos projetos associados: edita planejamento, cronograma e associa responsáveis às atividades.',
+      'Participa dos projetos vinculados e, quando definido como Operador responsável, edita planejamento, cronograma e atribui tarefas.',
     capabilities: [
-      'Editar planejamento e cronograma dos projetos em que participa',
-      'Associar Gestores, Operadores e Assistentes às atividades dos seus projetos',
-      'Concluir ou reabrir etapas, tarefas e marcos e subir anexos',
+      'Executar e atualizar suas tarefas atribuídas nos projetos vinculados',
+      'Quando responsável pelo projeto: editar planejamento, cronograma e direcionar tarefas',
+      'Concluir ou reabrir suas atividades e subir anexos',
       'Sem permissão para criar/excluir equipes ou projetos ou convidar usuários',
     ],
   },
@@ -104,30 +104,69 @@ export function canManageStructure(role: Role): boolean {
   return role === 'gestor';
 }
 
-export function canManageProjectLists(role: Role): boolean {
-  return role === 'gestor' || role === 'operador';
+export function isUserResponsibleForProject(
+  project?: Project | null,
+  user?: User | null
+): boolean {
+  if (!project || !user) return false;
+  if (!user.tenantId || project.tenantId !== user.tenantId) return false;
+  if (user.role === 'gestor') return true;
+  if (user.role === 'operador') {
+    return (
+      project.memberIds.includes(user.id) &&
+      Boolean(project.responsibleOperatorIds?.includes(user.id))
+    );
+  }
+  return false;
+}
+
+function isOperadorAllowedInProject(project?: Project | null, user?: User | null): boolean {
+  if (project === undefined && user === undefined) return true;
+  return isUserResponsibleForProject(project, user);
+}
+
+export function canManageProjectLists(
+  role: Role,
+  project?: Project | null,
+  user?: User | null
+): boolean {
+  if (role === 'gestor') return true;
+  if (role === 'operador') return isOperadorAllowedInProject(project, user);
+  return false;
 }
 
 export function canManageDependencies(
   role: Role,
   scheduleStatus: ScheduleStatus = 'em_planejamento',
-  listVersioned = true
+  listVersioned = true,
+  project?: Project | null,
+  user?: User | null
 ): boolean {
   if (role !== 'gestor' && role !== 'operador') return false;
+  if (role === 'operador' && !isOperadorAllowedInProject(project, user)) return false;
   if (!listVersioned) return true;
   return scheduleStatus === 'em_planejamento' || scheduleStatus === 'modificando';
 }
 
-export function canManageScheduleLifecycle(role: Role): boolean {
-  return role === 'gestor' || role === 'operador';
+export function canManageScheduleLifecycle(
+  role: Role,
+  project?: Project | null,
+  user?: User | null
+): boolean {
+  if (role === 'gestor') return true;
+  if (role === 'operador') return isOperadorAllowedInProject(project, user);
+  return false;
 }
 
 export function canEditScheduleStructure(
   role: Role,
   scheduleStatus: ScheduleStatus = 'em_planejamento',
-  listVersioned = true
+  listVersioned = true,
+  project?: Project | null,
+  user?: User | null
 ): boolean {
   if (role !== 'gestor' && role !== 'operador') return false;
+  if (role === 'operador' && !isOperadorAllowedInProject(project, user)) return false;
   if (!listVersioned) return true;
   return scheduleStatus === 'em_planejamento' || scheduleStatus === 'modificando';
 }
@@ -136,16 +175,24 @@ export function canManageTemplates(role: Role): boolean {
   return role === 'gestor';
 }
 
-export function canCreateItems(role: Role): boolean {
-  return role === 'gestor' || role === 'operador';
+export function canCreateItems(
+  role: Role,
+  project?: Project | null,
+  user?: User | null
+): boolean {
+  if (role === 'gestor') return true;
+  if (role === 'operador') return isOperadorAllowedInProject(project, user);
+  return false;
 }
 
 export function canCreateItemsInList(
   role: Role,
   scheduleStatus: ScheduleStatus = 'em_planejamento',
-  list?: Pick<TaskList, 'listType' | 'versioned'> | null
+  list?: Pick<TaskList, 'listType' | 'versioned'> | null,
+  project?: Project | null,
+  user?: User | null
 ): boolean {
-  if (!canCreateItems(role)) return false;
+  if (!canCreateItems(role, project, user)) return false;
   if (!isListVersioned(list)) return true;
   return scheduleStatus === 'em_planejamento' || scheduleStatus === 'modificando';
 }
@@ -153,9 +200,12 @@ export function canCreateItemsInList(
 export function canDeleteItems(
   role: Role,
   scheduleStatus: ScheduleStatus = 'em_planejamento',
-  listVersioned = true
+  listVersioned = true,
+  project?: Project | null,
+  user?: User | null
 ): boolean {
   if (role !== 'gestor' && role !== 'operador') return false;
+  if (role === 'operador' && !isOperadorAllowedInProject(project, user)) return false;
   if (!listVersioned) return true;
   return scheduleStatus === 'em_planejamento' || scheduleStatus === 'modificando';
 }
@@ -163,15 +213,24 @@ export function canDeleteItems(
 export function canRenameOrReassignAny(
   role: Role,
   scheduleStatus: ScheduleStatus = 'em_planejamento',
-  listVersioned = true
+  listVersioned = true,
+  project?: Project | null,
+  user?: User | null
 ): boolean {
   if (role !== 'gestor' && role !== 'operador') return false;
+  if (role === 'operador' && !isOperadorAllowedInProject(project, user)) return false;
   if (!listVersioned) return true;
   return scheduleStatus === 'em_planejamento' || scheduleStatus === 'modificando';
 }
 
-export function canReassignTask(role: Role): boolean {
-  return role === 'gestor' || role === 'operador';
+export function canReassignTask(
+  role: Role,
+  project?: Project | null,
+  user?: User | null
+): boolean {
+  if (role === 'gestor') return true;
+  if (role === 'operador') return isOperadorAllowedInProject(project, user);
+  return false;
 }
 
 export function canBeAssignedToTask(role: Role): boolean {
@@ -187,31 +246,82 @@ export function canToggleCompletion(role: Role, item: WorkItem, userId: string):
   return Boolean(item.assigneeId && item.assigneeId === userId);
 }
 
-export function canAssumeItem(role: Role): boolean {
-  return role === 'gestor' || role === 'operador';
+export function canAssumeItem(
+  role: Role,
+  project?: Project | null,
+  user?: User | null
+): boolean {
+  if (role === 'gestor') return true;
+  if (role === 'operador') return isOperadorAllowedInProject(project, user);
+  return false;
 }
 
-export function canEditOperationalFields(role: Role, item: WorkItem, userId: string): boolean {
-  if (role === 'gestor' || role === 'operador') return true;
+function isResponsibleOperatorIdInProject(
+  userId: string,
+  project?: Project | null
+): boolean {
+  if (project === undefined) return true;
+  return Boolean(
+    project &&
+      project.memberIds.includes(userId) &&
+      project.responsibleOperatorIds?.includes(userId)
+  );
+}
+
+export function canEditOperationalFields(
+  role: Role,
+  item: WorkItem,
+  userId: string,
+  project?: Project | null
+): boolean {
+  if (role === 'gestor') return true;
+  if (role === 'operador') {
+    return isResponsibleOperatorIdInProject(userId, project) || item.assigneeId === userId;
+  }
   if (role === 'assistente') return item.assigneeId === userId;
   return false;
 }
 
-export function canEditBreakdown(role: Role, item: WorkItem, userId: string): boolean {
+export function canEditBreakdown(
+  role: Role,
+  item: WorkItem,
+  userId: string,
+  project?: Project | null
+): boolean {
   if (role === 'visualizador' || role === 'superadmin') return false;
-  if (role === 'assistente') return item.assigneeId === userId;
-  return role === 'gestor' || role === 'operador';
-}
-
-export function canAddManualHistory(role: Role, item: WorkItem, userId: string): boolean {
-  if (role === 'visualizador' || role === 'superadmin') return false;
-  if (role === 'gestor' || role === 'operador') return true;
+  if (role === 'gestor') return true;
+  if (role === 'operador') {
+    return isResponsibleOperatorIdInProject(userId, project) || item.assigneeId === userId;
+  }
   if (role === 'assistente') return item.assigneeId === userId;
   return false;
 }
 
-export function canUploadAttachment(role: Role, item: WorkItem, userId: string): boolean {
-  if (role === 'gestor' || role === 'operador') return true;
+export function canAddManualHistory(
+  role: Role,
+  item: WorkItem,
+  userId: string,
+  project?: Project | null
+): boolean {
+  if (role === 'visualizador' || role === 'superadmin') return false;
+  if (role === 'gestor') return true;
+  if (role === 'operador') {
+    return isResponsibleOperatorIdInProject(userId, project) || item.assigneeId === userId;
+  }
+  if (role === 'assistente') return item.assigneeId === userId;
+  return false;
+}
+
+export function canUploadAttachment(
+  role: Role,
+  item: WorkItem,
+  userId: string,
+  project?: Project | null
+): boolean {
+  if (role === 'gestor') return true;
+  if (role === 'operador') {
+    return isResponsibleOperatorIdInProject(userId, project) || item.assigneeId === userId;
+  }
   if (role === 'assistente') return item.assigneeId === userId;
   return false;
 }
@@ -220,8 +330,14 @@ export function canUseScopeToggle(role: Role): boolean {
   return role !== 'visualizador' && role !== 'superadmin';
 }
 
-export function canEditPlanning(role: Role): boolean {
-  return role === 'gestor' || role === 'operador';
+export function canEditPlanning(
+  role: Role,
+  project?: Project | null,
+  user?: User | null
+): boolean {
+  if (role === 'gestor') return true;
+  if (role === 'operador') return isOperadorAllowedInProject(project, user);
+  return false;
 }
 
 export function canViewOverview(role: Role): boolean {

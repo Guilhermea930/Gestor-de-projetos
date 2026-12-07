@@ -60,7 +60,7 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isAuthed() && request.auth.token.email == 'guilhermeacosta.pf@gmail.com';
+      return isAuthed() && 'email' in request.auth.token && request.auth.token.email.lower() == 'guilhermeacosta.pf@gmail.com';
     }
 
     function isAdmin() {
@@ -84,12 +84,12 @@ service cloud.firestore {
       return isAdmin() || hasTenantRoleIn(tenantId, ['gestor']);
     }
 
-    function isProjectAssociatedOperator(tenantId, projectId) {
+    function isProjectResponsibleOperator(tenantId, projectId) {
       return isAuthed() &&
         hasTenantRoleIn(tenantId, ['operador']) &&
         exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId)) &&
-        'associatedUids' in get(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId)).data &&
-        request.auth.uid in get(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId)).data.associatedUids;
+        'responsibleUids' in get(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId)).data &&
+        request.auth.uid in get(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId)).data.responsibleUids;
     }
 
     function isTenantOperationalWriter(tenantId) {
@@ -246,7 +246,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'tenantId', 'teamId', 'name', 'description', 'memberIds',
-          'associatedUids', 'createdDate', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+          'associatedUids', 'responsibleOperatorIds', 'responsibleUids',
+          'createdDate', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
         ])
         && data.id == projectId
         && isValidId(data.id)
@@ -257,6 +258,8 @@ service cloud.firestore {
         && data.description is string && data.description.size() <= 1000
         && isStringList(data.memberIds, 25)
         && (!('associatedUids' in data) || isStringList(data.associatedUids, 25))
+        && (!('responsibleOperatorIds' in data) || isStringList(data.responsibleOperatorIds, 25))
+        && (!('responsibleUids' in data) || isStringList(data.responsibleUids, 25))
         && data.createdDate is string && data.createdDate.size() <= 20
         && isValidId(data.ownerUid)
         && isStringList(data.memberUids, 25)
@@ -594,7 +597,10 @@ service cloud.firestore {
     // =========================================================================
     match /{path=**}/invites/{inviteId} {
       allow get: if isAuthed() && 'email' in request.auth.token && existing().email.lower() == request.auth.token.email.lower();
-      allow list: if isAuthed() && 'email' in request.auth.token && existing().email == request.auth.token.email;
+      allow list: if isAuthed() && 'email' in request.auth.token && (
+        existing().email == request.auth.token.email.lower() ||
+        existing().email == request.auth.token.email
+      );
     }
 
     // =========================================================================
@@ -765,7 +771,10 @@ service cloud.firestore {
         allow list: if isAuthed() && (
           isBootstrappedAdmin() ||
           existing().ownerUid == request.auth.uid ||
-          ('email' in request.auth.token && existing().email == request.auth.token.email) ||
+          ('email' in request.auth.token && (
+            existing().email == request.auth.token.email.lower() ||
+            existing().email == request.auth.token.email
+          )) ||
           ('gestorUids' in existing() && request.auth.uid in existing().gestorUids)
         );
         allow create: if isValidId(tenantId)
@@ -852,7 +861,8 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'teamId', 'name', 'description', 'memberIds', 'associatedUids', 'memberUids', 'updatedAt'
+            'teamId', 'name', 'description', 'memberIds', 'associatedUids',
+            'responsibleOperatorIds', 'responsibleUids', 'memberUids', 'updatedAt'
           ])
           && isTenantGestor(tenantId)
           && exists(/databases/$(database)/documents/tenants/$(tenantId)/teams/$(incoming().teamId));
@@ -871,7 +881,7 @@ service cloud.firestore {
           && isValidId(listId)
           && isAuthed()
           && isValidTaskList(incoming(), tenantId, listId)
-          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, incoming().projectId))
+          && (isTenantGestor(tenantId) || isProjectResponsibleOperator(tenantId, incoming().projectId))
           && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(incoming().projectId))
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
@@ -888,7 +898,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'description', 'order', 'listType', 'versioned', 'memberUids', 'updatedAt'
           ])
-          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, existing().projectId));
+          && (isTenantGestor(tenantId) || isProjectResponsibleOperator(tenantId, existing().projectId));
         allow delete: if isValidId(tenantId) && isValidId(listId) && isTenantGestor(tenantId);
       }
 
@@ -904,7 +914,7 @@ service cloud.firestore {
           && isValidId(itemId)
           && isAuthed()
           && isValidWorkItem(incoming(), tenantId, itemId)
-          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, incoming().projectId))
+          && (isTenantGestor(tenantId) || isProjectResponsibleOperator(tenantId, incoming().projectId))
           && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(incoming().projectId))
           && exists(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(incoming().listId))
           && incoming().createdAt == request.time
@@ -921,7 +931,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isBootstrappedAdmin() ||
-            // Tier 2b: Assistente (and Operador/Gestor) execution & movement log
+            // Tier 2b: Assistente (and linked Operador/Gestor) execution & movement log
             (
               incoming().listId == existing().listId &&
               incoming().diff(existing()).affectedKeys().hasOnly([
@@ -931,7 +941,7 @@ service cloud.firestore {
               ]) &&
               hasTenantRoleIn(tenantId, ['gestor', 'operador', 'assistente'])
             ) ||
-            // Tier 1b: Project-associated Operador full schedule & assignee edit (within same project)
+            // Tier 1b: Project-responsible Operador full schedule & assignee edit (within same project)
             (
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'listId', 'parentId', 'itemType', 'name', 'weight', 'startDate', 'dueDate',
@@ -946,7 +956,7 @@ service cloud.firestore {
                   get(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(incoming().listId)).data.projectId == existing().projectId
                 )
               ) &&
-              isProjectAssociatedOperator(tenantId, existing().projectId)
+              isProjectResponsibleOperator(tenantId, existing().projectId)
             ) ||
             // Tier 1: Gestor full edit (including moving across lists within the same project)
             (
@@ -968,7 +978,7 @@ service cloud.firestore {
             isAdmin()
           );
         allow delete: if isValidId(tenantId) && isValidId(itemId) && (
-          isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, existing().projectId)
+          isTenantGestor(tenantId) || isProjectResponsibleOperator(tenantId, existing().projectId)
         );
       }
 
@@ -1016,7 +1026,7 @@ service cloud.firestore {
           && isValidId(projectId)
           && isAuthed()
           && isValidProjectPlanning(incoming(), tenantId, projectId)
-          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, projectId))
+          && (isTenantGestor(tenantId) || isProjectResponsibleOperator(tenantId, projectId))
           && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId))
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
@@ -1037,7 +1047,7 @@ service cloud.firestore {
             'reportLastSentMonth', 'reportLastSentAt', 'reportLastSentBy',
             'memberUids', 'updatedAt'
           ])
-          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, projectId));
+          && (isTenantGestor(tenantId) || isProjectResponsibleOperator(tenantId, projectId));
         allow delete: if isValidId(tenantId) && isValidId(projectId) && isTenantGestor(tenantId);
       }
 
@@ -1053,7 +1063,7 @@ service cloud.firestore {
           && isValidId(projectId)
           && isAuthed()
           && isValidScheduleGovernance(incoming(), tenantId, projectId)
-          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, projectId))
+          && (isTenantGestor(tenantId) || isProjectResponsibleOperator(tenantId, projectId))
           && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId))
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
@@ -1069,7 +1079,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'status', 'version', 'publishedAt', 'publishedBy', 'revisions', 'memberUids', 'updatedAt'
           ])
-          && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, projectId));
+          && (isTenantGestor(tenantId) || isProjectResponsibleOperator(tenantId, projectId));
         allow delete: if isValidId(tenantId) && isValidId(projectId) && isTenantGestor(tenantId);
       }
 

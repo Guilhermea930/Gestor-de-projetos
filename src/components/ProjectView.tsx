@@ -158,8 +158,8 @@ export function ProjectView({
 }: ProjectViewProps) {
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const isGestor = canManageStructure(currentUser.role);
-  const canManageLists = canManageProjectLists(currentUser.role);
-  const allowEditPlanning = canEditPlanning(currentUser.role);
+  const canManageLists = canManageProjectLists(currentUser.role, project, currentUser);
+  const allowEditPlanning = canEditPlanning(currentUser.role, project, currentUser);
   const showOverview = canViewOverview(currentUser.role);
   const showFullPlanning = canViewFullPlanning(currentUser.role);
   const isAssistente = currentUser.role === 'assistente';
@@ -222,7 +222,7 @@ export function ProjectView({
 
   const canBulkStatus = visibleSelectedIds.some((id) => {
     const item = allItemsById[id];
-    return Boolean(item && canEditOperationalFields(currentUser.role, item, currentUser.id));
+    return Boolean(item && canEditOperationalFields(currentUser.role, item, currentUser.id, project));
   });
   const movableSelectedItems = visibleSelectedIds
     .map((id) => allItemsById[id])
@@ -232,13 +232,21 @@ export function ProjectView({
         canEditScheduleStructure(
           currentUser.role,
           scheduleGovernance.status,
-          isListVersioned(allListsById[item.listId])
+          isListVersioned(allListsById[item.listId]),
+          project,
+          currentUser
         )
     );
   const allowedTargetListIds = projectLists
     .filter(
       (l) =>
-        canEditScheduleStructure(currentUser.role, scheduleGovernance.status, isListVersioned(l)) &&
+        canEditScheduleStructure(
+          currentUser.role,
+          scheduleGovernance.status,
+          isListVersioned(l),
+          project,
+          currentUser
+        ) &&
         movableSelectedItems.some(
           (item) => item.listId !== l.id && getAllowedItemTypesForList(l).includes(item.itemType)
         )
@@ -253,7 +261,9 @@ export function ProjectView({
         canDeleteItems(
           currentUser.role,
           scheduleGovernance.status,
-          isListVersioned(allListsById[item.listId])
+          isListVersioned(allListsById[item.listId]),
+          project,
+          currentUser
         )
     );
   });
@@ -530,6 +540,7 @@ export function ProjectView({
 
             {showScheduleGovernanceBar && (
               <ScheduleGovernanceBar
+                project={project}
                 governance={scheduleGovernance}
                 currentUser={currentUser}
                 projectItems={projectItems}
@@ -669,6 +680,7 @@ export function ProjectView({
                   onClearSelection={() => setSelectedItemIds([])}
                 />
                 <TaskListTree
+                  project={project}
                   lists={projectLists}
                   items={filteredProjectItems}
                   allItems={allItems}
@@ -699,6 +711,7 @@ export function ProjectView({
 
             {listViewMode === 'kanban' && (
               <TaskKanbanView
+                project={project}
                 lists={projectLists}
                 items={filteredProjectItems}
                 allItems={allItems}
@@ -718,6 +731,7 @@ export function ProjectView({
 
             {listViewMode === 'gantt' && (
               <TaskGanttView
+                project={project}
                 lists={projectLists}
                 items={filteredProjectItems}
                 allItems={allItems}

@@ -1,10 +1,12 @@
-import { BarChart3, Folder, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
+import { BarChart3, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import type { Project, Team, User } from '../types/pm';
 import {
   canInviteUsers,
   canManageStructure,
   isProjectVisibleToUser,
+  isUserResponsibleForProject,
 } from '../domain/permissions';
+import { ProjectFolderIcon } from './ProjectFolderIcon';
 
 interface TeamsViewProps {
   teams: Team[];
@@ -175,7 +177,13 @@ export function TeamsView({
                           className="text-left p-3.5 pb-2 flex-1 cursor-pointer"
                         >
                           <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#111827]">
-                            <Folder className="w-3.5 h-3.5 text-[#4B5563] shrink-0" />
+                            <ProjectFolderIcon
+                              isResponsible={
+                                currentUser.role === 'operador' &&
+                                isUserResponsibleForProject(proj, currentUser)
+                              }
+                              className="w-3.5 h-3.5 text-[#4B5563] shrink-0"
+                            />
                             <span className="truncate">{proj.name}</span>
                           </div>
                           <p className="mt-1 text-[12px] text-[#4B5563] line-clamp-2">

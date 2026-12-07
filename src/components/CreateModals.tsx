@@ -67,6 +67,7 @@ interface CreateModalsProps {
     name: string;
     description: string;
     memberIds: string[];
+    responsibleOperatorIds: string[];
   }) => void;
   onUpdateProject: (data: {
     projectId: string;
@@ -74,6 +75,7 @@ interface CreateModalsProps {
     name: string;
     description: string;
     memberIds: string[];
+    responsibleOperatorIds: string[];
   }) => void;
   onDeleteProject: (projectId: string) => void;
   onCreateList: (data: {
@@ -244,11 +246,13 @@ function MemberCheckboxes({
   memberIds,
   onChange,
   teamMemberIds,
+  label = 'Participantes',
 }: {
   users: User[];
   memberIds: string[];
   onChange: (nextIds: string[]) => void;
   teamMemberIds?: string[];
+  label?: string;
 }) {
   const selectableUsers = users.filter(
     (u) => u.role !== 'superadmin' && (u.status !== 'inativo' || memberIds.includes(u.id))
@@ -258,7 +262,7 @@ function MemberCheckboxes({
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px] font-medium text-[#4B5563]">
-          Participantes ({memberIds.length}/{selectableUsers.length})
+          {label} ({memberIds.length}/{selectableUsers.length})
         </span>
         <div className="flex items-center gap-2 text-[11px]">
           {teamMemberIds && teamMemberIds.length > 0 && (
@@ -324,6 +328,87 @@ function MemberCheckboxes({
                     : u.status === 'convidado'
                       ? ' · convidado'
                       : ''})
+                </span>
+              </span>
+            </label>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ResponsibleOperatorSelector({
+  users,
+  memberIds,
+  responsibleOperatorIds,
+  onChange,
+}: {
+  users: User[];
+  memberIds: string[];
+  responsibleOperatorIds: string[];
+  onChange: (nextIds: string[]) => void;
+}) {
+  const memberSet = new Set(memberIds);
+  const eligibleOperators = users.filter(
+    (u) =>
+      u.role === 'operador' &&
+      memberSet.has(u.id) &&
+      (u.status !== 'inativo' || responsibleOperatorIds.includes(u.id))
+  );
+
+  return (
+    <div className="space-y-1.5" data-testid="project-responsible-operators-section">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-[#4B5563]">
+          Operador(es) responsável(eis) ({responsibleOperatorIds.length}/{eligibleOperators.length})
+        </span>
+        {eligibleOperators.length > 0 && (
+          <div className="flex items-center gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => onChange(eligibleOperators.map((u) => u.id))}
+              className="text-[#2563EB] hover:underline cursor-pointer"
+            >
+              Todos
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="text-[#6B7280] hover:underline cursor-pointer"
+            >
+              Limpar
+            </button>
+          </div>
+        )}
+      </div>
+      <p className="text-[10px] text-[#6B7280] leading-snug">
+        Somente o Gestor e os Operadores responsáveis marcados abaixo podem editar o cronograma e direcionar tarefas deste projeto.
+      </p>
+      <div className="space-y-1 border border-[#E4E6EB] bg-[#FFFBEB]/50 p-2 rounded-[2px] max-h-32 overflow-y-auto">
+        {eligibleOperators.length === 0 ? (
+          <div className="text-[11px] text-[#6B7280] py-1">
+            Vincule ao menos um usuário com perfil Operador na equipe vinculada para selecioná-lo como responsável.
+          </div>
+        ) : (
+          eligibleOperators.map((u) => (
+            <label key={u.id} className="flex items-center gap-2 text-[12px] cursor-pointer py-0.5">
+              <input
+                type="checkbox"
+                data-testid={`responsible-operator-checkbox-${u.id}`}
+                checked={responsibleOperatorIds.includes(u.id)}
+                onChange={(e) =>
+                  onChange(
+                    e.target.checked
+                      ? Array.from(new Set([...responsibleOperatorIds, u.id]))
+                      : responsibleOperatorIds.filter((id) => id !== u.id)
+                  )
+                }
+              />
+              <span className="truncate font-medium text-[#111827]">
+                {u.name}
+                <span className="text-[#6B7280] font-normal">
+                  {u.status === 'convidado' ? ' (convidado)' : ''}
                 </span>
               </span>
             </label>
@@ -570,6 +655,7 @@ function CreateProjectForm({
     name: string;
     description: string;
     memberIds: string[];
+    responsibleOperatorIds: string[];
   }) => void;
 }) {
   const [teamId, setTeamId] = useState(defaultTeamId || teams[0]?.id || '');
@@ -578,17 +664,26 @@ function CreateProjectForm({
   const [memberIds, setMemberIds] = useState<string[]>(
     users.filter((u) => u.role !== 'superadmin' && u.status !== 'inativo').map((u) => u.id)
   );
+  const [responsibleOperatorIds, setResponsibleOperatorIds] = useState<string[]>([]);
 
   const selectedTeam = teams.find((t) => t.id === teamId);
+
+  const handleMemberIdsChange = (nextIds: string[]) => {
+    setMemberIds(nextIds);
+    const nextSet = new Set(nextIds);
+    setResponsibleOperatorIds((prev) => prev.filter((id) => nextSet.has(id)));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !teamId) return;
+    const memberSet = new Set(memberIds);
     onSubmit({
       teamId,
       name: name.trim(),
       description: description.trim(),
       memberIds,
+      responsibleOperatorIds: responsibleOperatorIds.filter((id) => memberSet.has(id)),
     });
   };
 
@@ -641,8 +736,15 @@ function CreateProjectForm({
         <MemberCheckboxes
           users={users}
           memberIds={memberIds}
-          onChange={setMemberIds}
+          onChange={handleMemberIdsChange}
           teamMemberIds={selectedTeam?.memberIds}
+          label="Equipe vinculada"
+        />
+        <ResponsibleOperatorSelector
+          users={users}
+          memberIds={memberIds}
+          responsibleOperatorIds={responsibleOperatorIds}
+          onChange={setResponsibleOperatorIds}
         />
       </div>
       <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">
@@ -681,24 +783,36 @@ function EditProjectForm({
     name: string;
     description: string;
     memberIds: string[];
+    responsibleOperatorIds: string[];
   }) => void;
 }) {
   const [teamId, setTeamId] = useState(project.teamId);
   const [name, setName] = useState(project.name);
   const [description, setDescription] = useState(project.description);
   const [memberIds, setMemberIds] = useState<string[]>(project.memberIds);
+  const [responsibleOperatorIds, setResponsibleOperatorIds] = useState<string[]>(
+    project.responsibleOperatorIds ?? []
+  );
 
   const selectedTeam = teams.find((t) => t.id === teamId);
+
+  const handleMemberIdsChange = (nextIds: string[]) => {
+    setMemberIds(nextIds);
+    const nextSet = new Set(nextIds);
+    setResponsibleOperatorIds((prev) => prev.filter((id) => nextSet.has(id)));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !teamId) return;
+    const memberSet = new Set(memberIds);
     onSubmit({
       projectId: project.id,
       teamId,
       name: name.trim(),
       description: description.trim(),
       memberIds,
+      responsibleOperatorIds: responsibleOperatorIds.filter((id) => memberSet.has(id)),
     });
   };
 
@@ -750,8 +864,15 @@ function EditProjectForm({
         <MemberCheckboxes
           users={users}
           memberIds={memberIds}
-          onChange={setMemberIds}
+          onChange={handleMemberIdsChange}
           teamMemberIds={selectedTeam?.memberIds}
+          label="Equipe vinculada"
+        />
+        <ResponsibleOperatorSelector
+          users={users}
+          memberIds={memberIds}
+          responsibleOperatorIds={responsibleOperatorIds}
+          onChange={setResponsibleOperatorIds}
         />
       </div>
       <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">

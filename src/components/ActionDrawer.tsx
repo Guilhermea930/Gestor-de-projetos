@@ -221,16 +221,35 @@ export function ActionDrawer({
   );
 
   const allowComplete = canToggleCompletion(currentUser.role, item, currentUser.id);
-  const allowOperational = canEditOperationalFields(currentUser.role, item, currentUser.id);
-  const allowBreakdown = canEditBreakdown(currentUser.role, item, currentUser.id);
-  const allowScheduleEdit = canEditScheduleStructure(currentUser.role, scheduleStatus, listVersioned);
-  const allowReassign = canReassignTask(currentUser.role);
-  const allowDependencies = canManageDependencies(currentUser.role, scheduleStatus, listVersioned);
-  const canShowDependencyToggle = canManageScheduleLifecycle(currentUser.role);
-  const allowDelete = canDeleteItems(currentUser.role, scheduleStatus, listVersioned);
-  const allowAssume = canAssumeItem(currentUser.role) && item.assigneeId !== currentUser.id;
-  const allowAttach = canUploadAttachment(currentUser.role, item, currentUser.id);
-  const allowManualHistory = canAddManualHistory(currentUser.role, item, currentUser.id);
+  const allowOperational = canEditOperationalFields(currentUser.role, item, currentUser.id, project);
+  const allowBreakdown = canEditBreakdown(currentUser.role, item, currentUser.id, project);
+  const allowScheduleEdit = canEditScheduleStructure(
+    currentUser.role,
+    scheduleStatus,
+    listVersioned,
+    project,
+    currentUser
+  );
+  const allowReassign = canReassignTask(currentUser.role, project, currentUser);
+  const allowDependencies = canManageDependencies(
+    currentUser.role,
+    scheduleStatus,
+    listVersioned,
+    project,
+    currentUser
+  );
+  const canShowDependencyToggle = canManageScheduleLifecycle(currentUser.role, project, currentUser);
+  const allowDelete = canDeleteItems(
+    currentUser.role,
+    scheduleStatus,
+    listVersioned,
+    project,
+    currentUser
+  );
+  const allowAssume =
+    canAssumeItem(currentUser.role, project, currentUser) && item.assigneeId !== currentUser.id;
+  const allowAttach = canUploadAttachment(currentUser.role, item, currentUser.id, project);
+  const allowManualHistory = canAddManualHistory(currentUser.role, item, currentUser.id, project);
   const showExecutorNotice =
     (currentUser.role === 'gestor' || currentUser.role === 'operador') && !allowComplete;
   const mustBalanceBeforeClose = allowBreakdown && !breakdownWeightSummary.isValid100;

@@ -68,26 +68,34 @@ export function ConsolidatedTasksView({
   const title = isGlobalSearch
     ? scope === 'minhas_tarefas'
       ? 'Busca — Minhas tarefas'
-      : isGestorScope
-        ? 'Tarefas — Todos os projetos'
-        : 'Tarefas dos projetos associados'
+      : scope === 'meus_projetos'
+        ? 'Busca — Meus projetos'
+        : isGestorScope
+          ? 'Tarefas — Todos os projetos'
+          : 'Tarefas dos projetos associados'
     : scope === 'minhas_tarefas'
       ? `Minhas tarefas — ${currentUser.name}`
-      : isGestorScope
-        ? 'Tarefas — Todos os projetos'
-        : 'Tarefas dos projetos associados';
+      : scope === 'meus_projetos'
+        ? `Meus projetos — ${currentUser.name}`
+        : isGestorScope
+          ? 'Tarefas — Todos os projetos'
+          : 'Tarefas dos projetos associados';
 
   const subtitle = isGlobalSearch
     ? isGestorScope
       ? 'Resultados atualizados em tempo real em todos os projetos do ambiente.'
-      : 'Resultados atualizados em tempo real nos projetos em que você está associado.'
+      : scope === 'meus_projetos'
+        ? 'Resultados atualizados em tempo real nos projetos em que você é Operador responsável.'
+        : 'Resultados atualizados em tempo real nos projetos em que você está associado.'
     : currentUser.role === 'assistente'
       ? 'Exibindo exclusivamente as ações em que você é o responsável.'
       : scope === 'minhas_tarefas'
         ? 'Visão consolidada de todas as etapas, tarefas e marcos atribuídos a você.'
-        : isGestorScope
-          ? 'Visão consolidada de todas as etapas, tarefas e marcos de todos os projetos.'
-          : 'Visão consolidada de todas as ações nos projetos em que você está associado.';
+        : scope === 'meus_projetos'
+          ? 'Visão consolidada das ações nos projetos em que você é Operador responsável.'
+          : isGestorScope
+            ? 'Visão consolidada de todas as etapas, tarefas e marcos de todos os projetos.'
+            : 'Visão consolidada de todas as ações nos projetos em que você está associado.';
 
   return (
     <div className="p-3 sm:p-4 space-y-3" data-testid="consolidated-tasks-view">
@@ -148,7 +156,8 @@ export function ConsolidatedTasksView({
                 const isExecutor = canToggleCompletion(currentUser.role, item, currentUser.id);
                 const allowComplete = isExecutor && !depSummary.isFinishBlocked;
                 const allowAssume =
-                  canAssumeItem(currentUser.role) && item.assigneeId !== currentUser.id;
+                  canAssumeItem(currentUser.role, project, currentUser) &&
+                  item.assigneeId !== currentUser.id;
                 const hasChildren = (allChildrenMap[item.id] ?? []).length > 0;
                 const breakdown =
                   !hasChildren && item.itemType !== 'etapa' ? computeBreakdownProgress(item) : null;

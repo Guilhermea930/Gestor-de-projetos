@@ -112,8 +112,8 @@ test('members self-repair allows aceito invite matching acceptedUid or verified 
   const tier1Pos = itemsBlock.indexOf('// Tier 1:');
   assert.ok(tier2bPos > 0 && tier1bPos > tier2bPos && tier1Pos > tier1bPos, 'Tier 2b must precede Tier 1b and Tier 1');
   assert.ok(
-    itemsBlock.includes('isProjectAssociatedOperator(tenantId, existing().projectId)'),
-    'Tier 1b must scope operador full schedule/assignee updates to associated project'
+    itemsBlock.includes('isProjectResponsibleOperator(tenantId, existing().projectId)'),
+    'Tier 1b must scope operador full schedule/assignee updates to project-responsible operator'
   );
   assert.ok(
     tier2b.indexOf('affectedKeys().hasOnly(') < tier2b.indexOf('hasTenantRoleIn('),
@@ -121,18 +121,49 @@ test('members self-repair allows aceito invite matching acceptedUid or verified 
   );
 });
 
-test('projects update allows gestor to reassign teamId to an existing team and edit memberIds/associatedUids', () => {
+test('projects update allows gestor to reassign teamId to an existing team and edit memberIds, associatedUids, responsibleOperatorIds, and responsibleUids', () => {
+  const validProjectFn = rulesText.match(/function isValidProject[\s\S]*?function isValidTaskList/)?.[0] ?? '';
+  assert.ok(validProjectFn.includes("'responsibleOperatorIds'"), 'isValidProject must allow responsibleOperatorIds');
+  assert.ok(validProjectFn.includes("'responsibleUids'"), 'isValidProject must allow responsibleUids');
+
   const projectsBlockMatch = rulesText.match(/match \/projects\/\{projectId\}[\s\S]*?match \/lists\/\{listId\}/);
   assert.ok(projectsBlockMatch, 'Expected projects block');
   const projectsBlock = projectsBlockMatch[0];
   assert.ok(projectsBlock.includes("'teamId'"), 'projects update must allow teamId');
   assert.ok(projectsBlock.includes("'memberIds'"), 'projects update must allow memberIds');
   assert.ok(projectsBlock.includes("'associatedUids'"), 'projects update must allow associatedUids');
+  assert.ok(projectsBlock.includes("'responsibleOperatorIds'"), 'projects update must allow responsibleOperatorIds');
+  assert.ok(projectsBlock.includes("'responsibleUids'"), 'projects update must allow responsibleUids');
   assert.ok(
     projectsBlock.includes('exists(/databases/$(database)/documents/tenants/$(tenantId)/teams/$(incoming().teamId))'),
     'projects update must verify target teamId exists in the same tenant'
   );
   assert.ok(projectsBlock.includes('allow delete: if isValidId(tenantId) && isValidId(projectId) && isTenantGestor(tenantId);'));
+});
+
+test('isBootstrappedAdmin and invites list match lowercased auth token email without transforming resource.data.email', () => {
+  const adminFn = rulesText.match(/function isBootstrappedAdmin\(\)[\s\S]*?function isAdmin/)?.[0] ?? '';
+  assert.ok(
+    adminFn.includes("request.auth.token.email.lower() == 'guilhermeacosta.pf@gmail.com'"),
+    'isBootstrappedAdmin must compare lowercased auth token email'
+  );
+
+  const cgInvitesBlock = rulesText.match(/match \/\{path=\*\*\}\/invites\/\{inviteId\}[\s\S]*?match \/tenants\/\{tenantId\}/)?.[0] ?? '';
+  assert.ok(
+    cgInvitesBlock.includes('existing().email == request.auth.token.email.lower()'),
+    'collectionGroup invites list must match request.auth.token.email.lower()'
+  );
+  assert.equal(
+    /allow list:[^\n]*existing\(\)\.email\.lower\(\)/.test(rulesText),
+    false,
+    'allow list must never call .lower() on resource.data.email (breaks Firestore query planner)'
+  );
+
+  const tenantInvitesBlock = rulesText.match(/match \/invites\/\{inviteId\}[\s\S]*?match \/teams\/\{teamId\}/)?.[0] ?? '';
+  assert.ok(
+    tenantInvitesBlock.includes('existing().email == request.auth.token.email.lower()'),
+    'tenant invites list must match request.auth.token.email.lower()'
+  );
 });
 
 test('isValidWorkItem treats blockedByIds safely for legacy docs and supports encerrado status', () => {
@@ -142,17 +173,21 @@ test('isValidWorkItem treats blockedByIds safely for legacy docs and supports en
   assert.ok(fnMatch[0].includes("'encerrado'"));
 });
 
-test('lists and plannings rules support versioned flag and project-associated operator editing', () => {
+test('lists, plannings, and governances rules support versioned flag and project-responsible operator editing', () => {
   const listsBlock = rulesText.match(/match \/lists\/\{listId\}[\s\S]*?match \/items\/\{itemId\}/)?.[0] ?? '';
   assert.ok(listsBlock.includes("'versioned'"), 'lists update must allow versioned');
-  assert.ok(listsBlock.includes('isProjectAssociatedOperator'), 'lists must allow project-associated operator');
+  assert.ok(listsBlock.includes('isProjectResponsibleOperator'), 'lists must allow project-responsible operator');
 
   const planningsBlock = rulesText.match(/match \/plannings\/\{projectId\}[\s\S]*?match \/governances\/\{projectId\}/)?.[0] ?? '';
   assert.ok(planningsBlock.includes("'restricoes'"));
   assert.ok(planningsBlock.includes("'comunicacao'"));
   assert.ok(planningsBlock.includes("'qualidade'"));
   assert.ok(planningsBlock.includes("'reportReminderEnabled'"));
-  assert.ok(planningsBlock.includes('isProjectAssociatedOperator'), 'plannings must allow project-associated operator');
+  assert.ok(planningsBlock.includes('isProjectResponsibleOperator'), 'plannings must allow project-responsible operator');
+
+  const govBlock = rulesText.match(/match \/governances\/\{projectId\}[\s\S]*?match \/activities\/\{activityId\}/)?.[0] ?? '';
+  assert.ok(govBlock.includes('isProjectResponsibleOperator'), 'governances must allow project-responsible operator');
+  assert.equal(rulesText.includes('isProjectAssociatedOperator'), false, 'Legacy isProjectAssociatedOperator helper must be fully replaced');
 });
 
 test('digestConfigs and digestLogs enforce non-PII schema, self-scoped operational writes, and append-only logs', () => {

@@ -223,7 +223,9 @@ export function buildProjectTasksExportData(params: {
     scopeLabel:
       currentUser.role === 'assistente' || scope === 'minhas_tarefas'
         ? 'Minhas tarefas'
-        : 'Projetos associados',
+        : scope === 'meus_projetos'
+          ? 'Meus projetos'
+          : 'Projetos associados',
     selectedListLabel: selectedListObj
       ? selectedListObj.name
       : `Todas as listas (${displayedLists.length})`,

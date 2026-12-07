@@ -11,6 +11,7 @@ import {
 import type {
   ComputedProgress,
   ItemStatus,
+  Project,
   ScheduleStatus,
   TaskList,
   User,
@@ -35,6 +36,7 @@ import {
 } from '../utils/format';
 
 interface TaskKanbanViewProps {
+  project?: Project;
   lists: TaskList[];
   items: WorkItem[];
   allItems: WorkItem[];
@@ -56,6 +58,7 @@ interface TaskKanbanViewProps {
 }
 
 export function TaskKanbanView({
+  project,
   lists,
   items,
   allItems,
@@ -83,10 +86,18 @@ export function TaskKanbanView({
 
   const grouped = groupItemsByKanban(scopedItems, progressMap);
   const defaultCreateListId = selectedListId
-    ? canCreateItemsInList(currentUser.role, scheduleStatus, listsById[selectedListId])
+    ? canCreateItemsInList(
+        currentUser.role,
+        scheduleStatus,
+        listsById[selectedListId],
+        project,
+        currentUser
+      )
       ? selectedListId
       : ''
-    : lists.find((l) => canCreateItemsInList(currentUser.role, scheduleStatus, l))?.id ?? '';
+    : lists.find((l) =>
+        canCreateItemsInList(currentUser.role, scheduleStatus, l, project, currentUser)
+      )?.id ?? '';
 
   return (
     <div className="p-4">
@@ -120,7 +131,7 @@ export function TaskKanbanView({
                   const targetItem = scopedItems.find((i) => i.id === droppedId);
                   if (
                     targetItem &&
-                    canEditOperationalFields(currentUser.role, targetItem, currentUser.id)
+                    canEditOperationalFields(currentUser.role, targetItem, currentUser.id, project)
                   ) {
                     const targetDep = getDependencySummary(
                       targetItem.id,
@@ -231,10 +242,11 @@ export function TaskKanbanView({
                     const allowStatusEdit = canEditOperationalFields(
                       currentUser.role,
                       item,
-                      currentUser.id
+                      currentUser.id,
+                      project
                     );
                     const allowAssume =
-                      canAssumeItem(currentUser.role) &&
+                      canAssumeItem(currentUser.role, project, currentUser) &&
                       item.assigneeId !== currentUser.id;
                     const breakdown =
                       !hasChildren && item.itemType !== 'etapa'

@@ -10,7 +10,7 @@ import type {
   User,
   WorkItem,
 } from '../types/pm';
-import { isItemVisibleToUser, isProjectVisibleToUser } from './permissions';
+import { isItemVisibleToUser, isProjectVisibleToUser, isUserResponsibleForProject } from './permissions';
 
 export function getEffectiveItemWeight(item: Pick<WorkItem, 'itemType' | 'weight'>): number {
   if (
@@ -406,11 +406,14 @@ export function filterWorkItems(params: {
       return false;
     }
 
-    // 2. Scope check (Minhas tarefas vs Projetos associados)
+    // 2. Scope check (Minhas tarefas vs Meus projetos vs Projetos associados)
     // Visualizador sees projetos associados; Assistente always sees strictly own assigned items
     if (user.role !== 'visualizador' && user.role !== 'assistente') {
       if (scope === 'minhas_tarefas') {
         if (item.assigneeId !== user.id) return false;
+      } else if (scope === 'meus_projetos') {
+        const project = projectsById[item.projectId];
+        if (!project || !isUserResponsibleForProject(project, user)) return false;
       } else {
         // projetos_associados
         const project = projectsById[item.projectId];

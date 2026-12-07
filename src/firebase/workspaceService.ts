@@ -737,9 +737,10 @@ export function subscribeAllTenantRosters(
         onSnapshot(
           iQ,
           (snap) => {
-            adminInvitesByTenant[tenantId] = snap.docs.map(
-              (d) => d.data() as TenantInviteRecord
-            );
+            adminInvitesByTenant[tenantId] = snap.docs.map((d) => ({
+              ...(d.data() as TenantInviteRecord),
+              id: String((d.data() as Record<string, unknown>).id || d.id),
+            }));
             readyMap[`${tenantId}:adminInvites`] = true;
             emit();
           },
@@ -766,9 +767,10 @@ export function subscribeAllTenantRosters(
           onSnapshot(
             ownInvQ,
             (snap) => {
-              ownInvitesByTenant[tenantId] = snap.docs.map(
-                (d) => d.data() as TenantInviteRecord
-              );
+              ownInvitesByTenant[tenantId] = snap.docs.map((d) => ({
+                ...(d.data() as TenantInviteRecord),
+                id: String((d.data() as Record<string, unknown>).id || d.id),
+              }));
               readyMap[`${tenantId}:ownInvites`] = true;
               emit();
             },
@@ -797,9 +799,10 @@ export function subscribeAllTenantRosters(
         onSnapshot(
           managedInvQ,
           (snap) => {
-            managedInvitesByTenant[tenantId] = snap.docs.map(
-              (d) => d.data() as TenantInviteRecord
-            );
+            managedInvitesByTenant[tenantId] = snap.docs.map((d) => ({
+              ...(d.data() as TenantInviteRecord),
+              id: String((d.data() as Record<string, unknown>).id || d.id),
+            }));
             emit();
           },
           (error) => {
@@ -920,7 +923,10 @@ export function subscribeTenantWorkspace(
         (snap) => {
           if (disposed) return;
           callbacks.onInvites(
-            snap.docs.map((d) => d.data() as TenantInviteRecord)
+            snap.docs.map((d) => ({
+              ...(d.data() as TenantInviteRecord),
+              id: String((d.data() as Record<string, unknown>).id || d.id),
+            }))
           );
         },
         // Non-gestor roles may not have list permission on all invites; ignore permission-denied cleanly
@@ -965,6 +971,12 @@ export function subscribeTenantWorkspace(
           memberIds: Array.isArray(mapped.memberIds) ? mapped.memberIds : [],
           associatedUids: Array.isArray(mapped.associatedUids)
             ? (mapped.associatedUids as string[])
+            : undefined,
+          responsibleOperatorIds: Array.isArray(mapped.responsibleOperatorIds)
+            ? (mapped.responsibleOperatorIds as string[])
+            : [],
+          responsibleUids: Array.isArray(mapped.responsibleUids)
+            ? (mapped.responsibleUids as string[])
             : undefined,
           createdAt: String(mapped.createdAt ?? '2026-11-26'),
         };
@@ -1387,7 +1399,8 @@ export async function createProfileAndInviteInFirestore(
   ownerUid: string,
   memberUids: string[],
   actorUid?: string,
-  tenantName?: string
+  tenantName?: string,
+  extraGestorUids?: string[]
 ): Promise<EmailInviteDispatchResult> {
   const cleanTenantId = sanitizeId(tenantId);
   const path = `tenants/${cleanTenantId}/profiles/${user.id}`;
@@ -1398,6 +1411,7 @@ export async function createProfileAndInviteInFirestore(
     access.ownerUid,
     ...(actorUid ? [actorUid] : []),
     ...(auth.currentUser?.uid ? [auth.currentUser.uid] : []),
+    ...(extraGestorUids ?? []),
   ]);
   try {
     const existingInv = await getDoc(invRef);
@@ -1649,28 +1663,39 @@ export async function updateTenantUserRoleInFirestore(params: {
   inviteId?: string | null;
   actorUid?: string;
   isSuperAdmin?: boolean;
+  extraGestorUids?: string[];
 }): Promise<void> {
   const cleanTenantId = sanitizeId(params.tenantId);
   const cleanProfileId = sanitizeId(params.profileId);
   const path = `tenants/${cleanTenantId}/profiles/${cleanProfileId}`;
   try {
-    const { profRef, profSnap, invRef, resolvedUid, memberRef } = await resolveTargetUserDocs({
-      cleanTenantId,
-      cleanProfileId,
-      boundUid: params.boundUid,
-      inviteId: params.inviteId,
-      actorUid: params.actorUid,
-      isSuperAdmin: params.isSuperAdmin,
-    });
+    const { profRef, profSnap, profData, invRef, invData, resolvedUid, memberRef } =
+      await resolveTargetUserDocs({
+        cleanTenantId,
+        cleanProfileId,
+        boundUid: params.boundUid,
+        inviteId: params.inviteId,
+        actorUid: params.actorUid,
+        isSuperAdmin: params.isSuperAdmin,
+      });
 
     const batch = writeBatch(db);
     let ops = 0;
 
     if (profSnap.exists()) {
-      batch.update(profRef, {
+      const profPatch: Record<string, unknown> = {
         role: params.nextRole,
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (
+        resolvedUid &&
+        profData?.status !== 'inativo' &&
+        (profData?.uid !== resolvedUid || profData?.status !== 'ativo')
+      ) {
+        profPatch.uid = resolvedUid;
+        profPatch.status = 'ativo';
+      }
+      batch.update(profRef, profPatch);
       ops++;
     }
     if (invRef) {
@@ -1686,13 +1711,38 @@ export async function updateTenantUserRoleInFirestore(params: {
         updatedAt: serverTimestamp(),
       });
       ops++;
+    } else if (resolvedUid) {
+      const derivedInviteId = params.inviteId ?? invData?.id ?? null;
+      const memberOwnerUid = sanitizeId(
+        invData?.ownerUid ||
+          (typeof profData?.ownerUid === 'string' ? profData.ownerUid : '') ||
+          params.actorUid ||
+          resolvedUid,
+        resolvedUid
+      );
+      batch.set(doc(db, 'tenants', cleanTenantId, 'members', resolvedUid), {
+        uid: resolvedUid,
+        tenantId: cleanTenantId,
+        role: params.nextRole,
+        status: profData?.status === 'inativo' ? 'suspenso' : 'ativo',
+        ownerUid: memberOwnerUid,
+        ...(derivedInviteId ? { inviteId: sanitizeId(derivedInviteId) } : {}),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      ops++;
     }
 
     if (ops > 0) {
       await batch.commit();
     }
 
-    if (params.nextRole === 'gestor' && resolvedUid) {
+    const gestorUidsToEnsure = sanitizeMemberUids([
+      ...(params.nextRole === 'gestor' && resolvedUid ? [resolvedUid] : []),
+      ...(params.extraGestorUids ?? []),
+    ]);
+
+    if (gestorUidsToEnsure.length > 0) {
       try {
         const allInvQ =
           params.isSuperAdmin || !params.actorUid
@@ -1703,18 +1753,23 @@ export async function updateTenantUserRoleInFirestore(params: {
               );
         const allInvSnap = await getDocs(allInvQ);
         if (!allInvSnap.empty) {
-          const invBatch = writeBatch(db);
+          let invBatch = writeBatch(db);
           let invOps = 0;
           for (const d of allInvSnap.docs) {
             const currentGestors = Array.isArray(d.data().gestorUids)
               ? (d.data().gestorUids as string[])
               : [];
-            if (!currentGestors.includes(resolvedUid)) {
+            if (gestorUidsToEnsure.some((g) => !currentGestors.includes(g))) {
               invBatch.update(d.ref, {
-                gestorUids: sanitizeMemberUids([...currentGestors, resolvedUid]),
+                gestorUids: sanitizeMemberUids([...currentGestors, ...gestorUidsToEnsure]),
                 updatedAt: serverTimestamp(),
               });
               invOps++;
+              if (invOps >= 400) {
+                await invBatch.commit();
+                invBatch = writeBatch(db);
+                invOps = 0;
+              }
             }
           }
           if (invOps > 0) {
@@ -1735,18 +1790,23 @@ export async function updateTenantUserRoleInFirestore(params: {
               );
         const pdSnap = await getDocs(pdQ);
         if (!pdSnap.empty) {
-          const pdBatch = writeBatch(db);
+          let pdBatch = writeBatch(db);
           let pdOps = 0;
           for (const d of pdSnap.docs) {
             const currentGestors = Array.isArray(d.data().gestorUids)
               ? (d.data().gestorUids as string[])
               : [];
-            if (!currentGestors.includes(resolvedUid)) {
+            if (gestorUidsToEnsure.some((g) => !currentGestors.includes(g))) {
               pdBatch.update(d.ref, {
-                gestorUids: sanitizeMemberUids([...currentGestors, resolvedUid]),
+                gestorUids: sanitizeMemberUids([...currentGestors, ...gestorUidsToEnsure]),
                 updatedAt: serverTimestamp(),
               });
               pdOps++;
+              if (pdOps >= 400) {
+                await pdBatch.commit();
+                pdBatch = writeBatch(db);
+                pdOps = 0;
+              }
             }
           }
           if (pdOps > 0) {
@@ -1918,6 +1978,8 @@ export async function updateProjectInFirestore(
       description: serialized.description,
       memberIds: serialized.memberIds,
       associatedUids: serialized.associatedUids,
+      responsibleOperatorIds: serialized.responsibleOperatorIds,
+      responsibleUids: serialized.responsibleUids,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -2326,18 +2388,37 @@ export async function updateWorkItemsBatchInFirestore(
     }
     await batch.commit();
   } catch (error) {
-    const [isAdmin, memberDoc, ...existingDocs] = await Promise.all([
+    const uniqueProjectIds = Array.from(
+      new Set(preparedUpdates.slice(0, 10).map((u) => u.serialized.projectId))
+    );
+    const [isAdmin, memberDoc, inspectedResults] = await Promise.all([
       isCurrentUserAdminMarker(authUid),
       authUid
         ? safeInspectDoc(doc(db, 'tenants', cleanTenantId, 'members', sanitizeId(authUid)))
         : Promise.resolve<InspectedDocResult>({ readable: false, exists: false, readError: 'no-auth-uid' }),
-      ...preparedUpdates
-        .slice(0, 10)
-        .map((u) => safeInspectDoc(doc(db, 'tenants', cleanTenantId, 'items', u.itemId))),
+      Promise.all([
+        ...preparedUpdates
+          .slice(0, 10)
+          .map((u) => safeInspectDoc(doc(db, 'tenants', cleanTenantId, 'items', u.itemId))),
+        ...uniqueProjectIds.map((pid) =>
+          safeInspectDoc(doc(db, 'tenants', cleanTenantId, 'projects', pid))
+        ),
+      ]),
     ]);
+
+    const itemCount = Math.min(10, preparedUpdates.length);
+    const existingDocs = inspectedResults.slice(0, itemCount);
+    const projectDocs = inspectedResults.slice(itemCount);
+    const projectDocsById = new Map<string, InspectedDocResult>();
+    uniqueProjectIds.forEach((pid, idx) => {
+      if (projectDocs[idx]) {
+        projectDocsById.set(pid, projectDocs[idx]);
+      }
+    });
 
     const itemEvaluations = preparedUpdates.slice(0, 10).map((u, idx) => {
       const existingItemDoc = existingDocs[idx] ?? { readable: false, exists: false };
+      const projectDoc = projectDocsById.get(u.serialized.projectId);
       return {
         pathVars: u.pathVars,
         changedKeys: u.changedKeys,
@@ -2347,12 +2428,21 @@ export async function updateWorkItemsBatchInFirestore(
           emailVerified: auth.currentUser?.emailVerified === true,
           isAdmin,
           memberDoc,
+          projectDoc,
           existingItemDoc,
           patchKeys: u.patchKeys,
           patchPayload: u.patchPayload,
           cleanTenantId,
           cleanItemId: u.itemId,
         }),
+        projectDocSummary: projectDoc?.readable
+          ? {
+              exists: projectDoc.exists,
+              responsibleUids: Array.isArray(projectDoc.data?.responsibleUids)
+                ? projectDoc.data.responsibleUids
+                : null,
+            }
+          : projectDoc,
         existingDocSummary: existingItemDoc.readable
           ? {
               exists: existingItemDoc.exists,
@@ -2452,7 +2542,6 @@ export async function syncTenantSubcollectionMemberUids(
   const cleanUids = sanitizeMemberUids(memberUids);
   if (cleanUids.length === 0) return;
   const subcols = [
-    'profiles',
     'teams',
     'projects',
     'lists',
@@ -2469,59 +2558,188 @@ export async function syncTenantSubcollectionMemberUids(
           collection(db, 'tenants', cleanTenantId, 'invites'),
           where('gestorUids', 'array-contains', actorUid)
         );
-    const invSnap = await getDocs(invQ);
-    const invites = invSnap.docs.map((d) => ({
-      ref: d.ref,
-      data: d.data() as TenantInviteRecord,
-    }));
-    const acceptedUidByProfileId = new Map<string, string>();
-    const acceptedGestorUids: string[] = [];
+    const profilesQ = isSuperAdmin || !actorUid
+      ? query(collection(db, 'tenants', cleanTenantId, 'profiles'))
+      : query(
+          collection(db, 'tenants', cleanTenantId, 'profiles'),
+          where('memberUids', 'array-contains', actorUid)
+        );
 
-    // Step 1: Repair missing/stale members/{uid} docs independently so subcollection issues never block membership
+    const [tenantSnap, profilesSnap, invites] = await Promise.all([
+      safeInspectDoc(doc(db, 'tenants', cleanTenantId)),
+      getDocs(profilesQ),
+      getDocs(invQ)
+        .then((snap) =>
+          snap.docs.map((d) => ({
+            ref: d.ref,
+            data: {
+              ...(d.data() as TenantInviteRecord),
+              id: String((d.data() as Record<string, unknown>).id || d.id),
+            },
+          }))
+        )
+        .catch(() => []),
+    ]);
+
+    const tenantOwnerUid =
+      tenantSnap.exists && typeof tenantSnap.data?.ownerUid === 'string'
+        ? sanitizeId(tenantSnap.data.ownerUid)
+        : null;
+
+    const acceptedUidByProfileId = new Map<string, string>();
+    const acceptedInviteByUid = new Map<string, TenantInviteRecord>();
+    const inviteByProfileId = new Map<string, TenantInviteRecord>();
+    const profileUidById = new Map<string, string>();
+    const profileRoleById = new Map<string, string>();
+    const profileStatusById = new Map<string, string>();
+    const gestorUidsSet = new Set<string>();
+    if (tenantOwnerUid) {
+      gestorUidsSet.add(tenantOwnerUid);
+    }
+
+    for (const { data: inv } of invites) {
+      if (inv.profileId) {
+        inviteByProfileId.set(inv.profileId, inv);
+      }
+      if (typeof inv.ownerUid === 'string' && inv.ownerUid) {
+        gestorUidsSet.add(sanitizeId(inv.ownerUid));
+      }
+      if (inv.status === 'aceito' && typeof inv.acceptedUid === 'string' && inv.acceptedUid) {
+        const cleanAcceptedUid = sanitizeId(inv.acceptedUid);
+        if (inv.profileId) {
+          acceptedUidByProfileId.set(inv.profileId, cleanAcceptedUid);
+          profileUidById.set(inv.profileId, cleanAcceptedUid);
+        }
+        acceptedInviteByUid.set(cleanAcceptedUid, inv);
+        if (inv.role === 'gestor') {
+          gestorUidsSet.add(cleanAcceptedUid);
+        }
+      }
+    }
+
+    for (const d of profilesSnap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      const profId = String(data.id ?? d.id);
+      const role = typeof data.role === 'string' ? data.role : 'operador';
+      const status = typeof data.status === 'string' ? data.status : 'ativo';
+      profileRoleById.set(profId, role);
+      profileStatusById.set(profId, status);
+      const rawUid =
+        typeof data.uid === 'string' && data.uid
+          ? data.uid
+          : acceptedUidByProfileId.get(profId) ?? null;
+      if (rawUid) {
+        const cleanUid = sanitizeId(rawUid);
+        profileUidById.set(profId, cleanUid);
+        if (role === 'gestor' && status !== 'inativo') {
+          gestorUidsSet.add(cleanUid);
+        }
+      }
+    }
+
+    if (!isSuperAdmin && actorUid) {
+      gestorUidsSet.add(sanitizeId(actorUid));
+    }
+
+    const allGestorUids = sanitizeMemberUids(Array.from(gestorUidsSet));
+
+    // Step 1: Repair missing/stale members/{uid} docs from both profiles and accepted invites
+    const targetMembersByUid = new Map<
+      string,
+      { role: Exclude<Role, 'superadmin'>; ownerUid: string; inviteId?: string; inactive: boolean }
+    >();
+
+    for (const d of profilesSnap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      const profId = String(data.id ?? d.id);
+      const boundUid =
+        typeof data.uid === 'string' && data.uid
+          ? sanitizeId(data.uid)
+          : acceptedUidByProfileId.get(profId) ?? null;
+      if (!boundUid) continue;
+      const matchedInv = inviteByProfileId.get(profId);
+      const rawRole = typeof data.role === 'string' ? data.role : matchedInv?.role ?? 'operador';
+      const role: Exclude<Role, 'superadmin'> =
+        rawRole === 'gestor' || rawRole === 'operador' || rawRole === 'visualizador' || rawRole === 'assistente'
+          ? rawRole
+          : 'operador';
+      const ownerUid = sanitizeId(
+        (typeof data.ownerUid === 'string' ? data.ownerUid : '') ||
+          matchedInv?.ownerUid ||
+          tenantOwnerUid ||
+          boundUid,
+        boundUid
+      );
+      targetMembersByUid.set(boundUid, {
+        role,
+        ownerUid,
+        inviteId: matchedInv?.id,
+        inactive: data.status === 'inativo',
+      });
+    }
+
+    for (const [cleanAcceptedUid, inv] of acceptedInviteByUid.entries()) {
+      if (targetMembersByUid.has(cleanAcceptedUid)) {
+        const existingMeta = targetMembersByUid.get(cleanAcceptedUid)!;
+        if (!existingMeta.inviteId && inv.id) {
+          existingMeta.inviteId = inv.id;
+        }
+        continue;
+      }
+      const ownerUid = sanitizeId(inv.ownerUid || tenantOwnerUid || cleanAcceptedUid, cleanAcceptedUid);
+      targetMembersByUid.set(cleanAcceptedUid, {
+        role: inv.role,
+        ownerUid,
+        inviteId: inv.id,
+        inactive: inv.status === 'inativo',
+      });
+    }
+
     let memberBatch = writeBatch(db);
     let memberOps = 0;
-    for (const { data: inv } of invites) {
-      if (inv.status === 'aceito' && typeof inv.acceptedUid === 'string' && inv.acceptedUid) {
-        if (inv.profileId) {
-          acceptedUidByProfileId.set(inv.profileId, inv.acceptedUid);
-        }
-        if (inv.role === 'gestor') {
-          acceptedGestorUids.push(inv.acceptedUid);
-        }
+    const flushMemberBatchIfNeeded = async () => {
+      if (memberOps >= 400) {
+        await memberBatch.commit();
+        memberBatch = writeBatch(db);
+        memberOps = 0;
+      }
+    };
 
-        const cleanAcceptedUid = sanitizeId(inv.acceptedUid);
-        const memberRef = doc(db, 'tenants', cleanTenantId, 'members', cleanAcceptedUid);
-        const memberSnap = await getDoc(memberRef);
-        const targetRole = inv.role;
-        if (!memberSnap.exists()) {
-          memberBatch.set(memberRef, {
-            uid: cleanAcceptedUid,
-            tenantId: cleanTenantId,
-            role: targetRole,
+    for (const [targetUid, meta] of targetMembersByUid.entries()) {
+      const memberRef = doc(db, 'tenants', cleanTenantId, 'members', targetUid);
+      const memberSnap = await getDoc(memberRef);
+      if (!memberSnap.exists()) {
+        if (meta.inactive) continue;
+        memberBatch.set(memberRef, {
+          uid: targetUid,
+          tenantId: cleanTenantId,
+          role: meta.role,
+          status: 'ativo',
+          ownerUid: meta.ownerUid,
+          ...(meta.inviteId ? { inviteId: sanitizeId(meta.inviteId) } : {}),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        memberOps++;
+        await flushMemberBatchIfNeeded();
+      } else {
+        const mData = memberSnap.data() as Record<string, unknown>;
+        const isSuspended = mData.status === 'suspenso';
+        if (
+          !meta.inactive &&
+          !isSuspended &&
+          (mData.role !== meta.role ||
+            mData.status !== 'ativo' ||
+            (meta.inviteId && mData.inviteId !== sanitizeId(meta.inviteId)))
+        ) {
+          memberBatch.update(memberRef, {
+            role: meta.role,
             status: 'ativo',
-            ownerUid: sanitizeId(inv.ownerUid),
-            inviteId: sanitizeId(inv.id),
-            createdAt: serverTimestamp(),
+            ...(meta.inviteId ? { inviteId: sanitizeId(meta.inviteId) } : {}),
             updatedAt: serverTimestamp(),
           });
           memberOps++;
-        } else {
-          const mData = memberSnap.data() as Record<string, unknown>;
-          const isSuspended = mData.status === 'suspenso';
-          if (
-            !isSuspended &&
-            (mData.role !== targetRole ||
-              mData.status !== 'ativo' ||
-              mData.inviteId !== sanitizeId(inv.id))
-          ) {
-            memberBatch.update(memberRef, {
-              role: targetRole,
-              status: 'ativo',
-              inviteId: sanitizeId(inv.id),
-              updatedAt: serverTimestamp(),
-            });
-            memberOps++;
-          }
+          await flushMemberBatchIfNeeded();
         }
       }
     }
@@ -2529,7 +2747,7 @@ export async function syncTenantSubcollectionMemberUids(
       await memberBatch.commit();
     }
 
-    // Step 2: Backfill memberUids, profile uid binding, and schema array defaults
+    // Step 2: Backfill memberUids, profile uid binding, project UIDs, and schema array defaults
     let batch = writeBatch(db);
     let pendingOps = 0;
 
@@ -2541,7 +2759,28 @@ export async function syncTenantSubcollectionMemberUids(
       }
     };
 
-    const profileUidById = new Map<string, string>(acceptedUidByProfileId);
+    for (const d of profilesSnap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      const current = Array.isArray(data.memberUids) ? (data.memberUids as string[]) : [];
+      const patch: Record<string, unknown> = {};
+      const docOwner = typeof data.ownerUid === 'string' ? [data.ownerUid] : [];
+      if (cleanUids.some((u) => !current.includes(u)) && current.length < 25) {
+        patch.memberUids = sanitizeMemberUids([...docOwner, ...current, ...cleanUids]);
+      }
+      const profId = String(data.id ?? d.id);
+      const boundUid = acceptedUidByProfileId.get(profId);
+      if (boundUid && data.status !== 'inativo' && (data.uid !== boundUid || data.status !== 'ativo')) {
+        patch.uid = boundUid;
+        patch.status = 'ativo';
+        profileUidById.set(profId, boundUid);
+      }
+      if (Object.keys(patch).length > 0) {
+        patch.updatedAt = serverTimestamp();
+        batch.update(d.ref, patch);
+        pendingOps++;
+        await flushIfNeeded();
+      }
+    }
 
     for (const subcol of subcols) {
       const subQ = isSuperAdmin || !actorUid
@@ -2561,18 +2800,6 @@ export async function syncTenantSubcollectionMemberUids(
         if (cleanUids.some((u) => !current.includes(u)) && current.length < 25) {
           patch.memberUids = sanitizeMemberUids([...docOwner, ...current, ...cleanUids]);
         }
-        if (subcol === 'profiles') {
-          const profId = String(data.id ?? d.id);
-          const boundUid = acceptedUidByProfileId.get(profId);
-          if (typeof data.uid === 'string' && data.uid) {
-            profileUidById.set(profId, data.uid);
-          }
-          if (boundUid && data.status !== 'inativo' && (data.uid !== boundUid || data.status !== 'ativo')) {
-            patch.uid = boundUid;
-            patch.status = 'ativo';
-            profileUidById.set(profId, boundUid);
-          }
-        }
         if (subcol === 'projects') {
           const memberIds = Array.isArray(data.memberIds) ? (data.memberIds as string[]) : [];
           const resolvedAssociated = sanitizeMemberUids(
@@ -2589,6 +2816,31 @@ export async function syncTenantSubcollectionMemberUids(
             resolvedAssociated.some((u, idx) => existingAssociated[idx] !== u)
           ) {
             patch.associatedUids = resolvedAssociated;
+          }
+
+          const responsibleOperatorIds = Array.isArray(data.responsibleOperatorIds)
+            ? (data.responsibleOperatorIds as string[])
+            : [];
+          const resolvedResponsible = sanitizeMemberUids(
+            responsibleOperatorIds
+              .filter(
+                (pid) =>
+                  memberIds.includes(pid) &&
+                  profileRoleById.get(pid) === 'operador' &&
+                  profileStatusById.get(pid) !== 'inativo'
+              )
+              .map((pid) => profileUidById.get(pid))
+              .filter((u): u is string => typeof u === 'string' && u.length > 0)
+          );
+          const existingResponsible = Array.isArray(data.responsibleUids)
+            ? (data.responsibleUids as string[])
+            : null;
+          if (
+            existingResponsible === null ||
+            existingResponsible.length !== resolvedResponsible.length ||
+            resolvedResponsible.some((u, idx) => existingResponsible[idx] !== u)
+          ) {
+            patch.responsibleUids = resolvedResponsible;
           }
         }
         if (subcol === 'items') {
@@ -2610,14 +2862,14 @@ export async function syncTenantSubcollectionMemberUids(
       }
     }
 
-    if (acceptedGestorUids.length > 0) {
+    if (allGestorUids.length > 0) {
       for (const { ref, data } of invites) {
         const currentGestors = Array.isArray(data.gestorUids)
           ? (data.gestorUids as string[])
           : [];
-        if (acceptedGestorUids.some((g) => !currentGestors.includes(g))) {
+        if (allGestorUids.some((g) => !currentGestors.includes(g))) {
           batch.update(ref, {
-            gestorUids: sanitizeMemberUids([...currentGestors, ...acceptedGestorUids]),
+            gestorUids: sanitizeMemberUids([...currentGestors, ...allGestorUids]),
             updatedAt: serverTimestamp(),
           });
           pendingOps++;
@@ -2638,9 +2890,9 @@ export async function syncTenantSubcollectionMemberUids(
           const currentGestors = Array.isArray(data.gestorUids)
             ? (data.gestorUids as string[])
             : [];
-          if (acceptedGestorUids.some((g) => !currentGestors.includes(g))) {
+          if (allGestorUids.some((g) => !currentGestors.includes(g))) {
             batch.update(d.ref, {
-              gestorUids: sanitizeMemberUids([...currentGestors, ...acceptedGestorUids]),
+              gestorUids: sanitizeMemberUids([...currentGestors, ...allGestorUids]),
               updatedAt: serverTimestamp(),
             });
             pendingOps++;

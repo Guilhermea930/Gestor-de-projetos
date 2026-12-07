@@ -85,7 +85,8 @@ export function applyBulkStatusChange(params: {
     const target = initialById[id];
     if (!target) continue;
     const requiresCompletionChange = nextStatus === 'concluido' || nextStatus === 'encerrado' || target.completed;
-    const hasOperationalPerm = canEditOperationalFields(user.role, target, user.id);
+    const project = projectsById[target.projectId] ?? null;
+    const hasOperationalPerm = canEditOperationalFields(user.role, target, user.id, project);
     const hasCompletionPerm = !requiresCompletionChange || canToggleCompletion(user.role, target, user.id);
     if (
       !canMutateTenantProject(user, projectsById[target.projectId], isTenantBlocked) ||
@@ -217,7 +218,7 @@ export function applyBulkMoveToList(params: {
   const targetList = projectLists.find(
     (l) => l.id === targetListId && l.projectId === projectId
   );
-  if (!targetList || !canEditScheduleStructure(user.role, scheduleStatus, isListVersioned(targetList))) {
+  if (!targetList || !canEditScheduleStructure(user.role, scheduleStatus, isListVersioned(targetList), project, user)) {
     return { nextItems: items, movedIds: [], detachedParentIds: [] };
   }
 
@@ -229,7 +230,7 @@ export function applyBulkMoveToList(params: {
     if (!projectItemIds.has(id)) return false;
     const item = projectItems.find((it) => it.id === id);
     if (!item) return false;
-    return canEditScheduleStructure(user.role, scheduleStatus, isListVersioned(listsById[item.listId]));
+    return canEditScheduleStructure(user.role, scheduleStatus, isListVersioned(listsById[item.listId]), project, user);
   });
   if (seedIds.length === 0) {
     return { nextItems: items, movedIds: [], detachedParentIds: [] };
@@ -324,7 +325,7 @@ export function applyBulkDelete(params: {
       continue;
     }
     const listVersioned = isListVersioned(listsById[target.listId]);
-    if (!canDeleteItems(user.role, getScheduleStatus(target.projectId), listVersioned)) {
+    if (!canDeleteItems(user.role, getScheduleStatus(target.projectId), listVersioned, project, user)) {
       continue;
     }
     authorizedRoots.push(id);

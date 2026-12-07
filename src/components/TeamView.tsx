@@ -3,7 +3,6 @@ import {
   BarChart3,
   Clock,
   FileText,
-  Folder,
   Info,
   Layers,
   Pencil,
@@ -33,7 +32,11 @@ import {
 } from '../domain/teamMetrics';
 import { formatBRDate } from '../domain/reports';
 import { formatDurationCompact } from '../domain/timeTracking';
-import { canManageStructure, canViewOverview } from '../domain/permissions';
+import {
+  canManageStructure,
+  canViewOverview,
+  isUserResponsibleForProject,
+} from '../domain/permissions';
 import {
   filterOverviewDemands,
   getEffectiveItemStatus,
@@ -42,6 +45,7 @@ import {
 import { FocalPointsView, type FocalPointRow } from './FocalPointsView';
 import { OverviewDemandsFilterBar } from './OverviewDemandsFilterBar';
 import { OverviewReportModal } from './OverviewReportModal';
+import { ProjectFolderIcon } from './ProjectFolderIcon';
 import {
   ITEM_TYPE_LABEL,
   STATUS_LABEL,
@@ -430,7 +434,12 @@ export function TeamView({
                                   onClick={() => onSelectProject(sum.project.id)}
                                   className="flex items-center gap-1.5 text-[13px] font-medium text-[#111827] hover:text-[#2563EB] hover:underline text-left cursor-pointer"
                                 >
-                                  <Folder className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                                  <ProjectFolderIcon
+                                    isResponsible={
+                                      currentUser.role === 'operador' &&
+                                      isUserResponsibleForProject(sum.project, currentUser)
+                                    }
+                                  />
                                   <span>{sum.project.name}</span>
                                 </button>
                               </td>

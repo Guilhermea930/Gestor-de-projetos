@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clock, FileText, Pencil } from 'lucide-react';
+import { Clock, FileText, Pencil, Star } from 'lucide-react';
 import type {
   ActivityEntry,
   ComputedProgress,
@@ -83,6 +83,10 @@ export function OverviewTab({
 
   const projectActivity = activity.filter((a) => a.projectId === project.id).slice(0, 10);
   const projectMembers = users.filter((u) => project.memberIds.includes(u.id));
+  const responsibleSet = new Set(project.responsibleOperatorIds ?? []);
+  const responsibleOperators = projectMembers.filter(
+    (u) => u.role === 'operador' && responsibleSet.has(u.id)
+  );
 
   return (
     <div className="p-4 sm:p-6 max-w-[1180px] space-y-5 sm:space-y-6">
@@ -244,11 +248,11 @@ export function OverviewTab({
             )}
           </div>
 
-          {/* Membros associados */}
-          <div className="bg-white border border-[#E4E6EB] rounded-[2px] px-4 py-3">
-            <div className="flex items-center justify-between gap-2 mb-2">
+          {/* Operador responsável e equipe vinculada */}
+          <div className="bg-white border border-[#E4E6EB] rounded-[2px] px-4 py-3 space-y-3">
+            <div className="flex items-center justify-between gap-2">
               <div className="text-[12px] font-semibold text-[#111827]">
-                Membros associados ao projeto
+                Responsabilidade e Equipe Vinculada
               </div>
               {isGestor && onOpenEditProject && (
                 <button
@@ -257,20 +261,40 @@ export function OverviewTab({
                   className="text-[11px] font-medium text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <Pencil className="w-3 h-3" />
-                  <span>Editar equipe e membros</span>
+                  <span>Editar equipe e responsáveis</span>
                 </button>
               )}
             </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12px] text-[#374151]">
-              {projectMembers.length === 0 ? (
-                <span className="text-[#6B7280]">Nenhum participante associado.</span>
-              ) : (
-                projectMembers.map((m) => (
-                  <span key={m.id}>
-                    {m.name} <span className="text-[#9CA3AF]">({m.role})</span>
-                  </span>
-                ))
-              )}
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium text-[#6B7280] flex items-center gap-1">
+                <Star className="w-3 h-3 text-[#D97706] fill-[#F59E0B]" />
+                <span>Operador(es) responsável(eis)</span>
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-[#111827]">
+                {responsibleOperators.length === 0 ? (
+                  <span className="text-[#6B7280]">Nenhum operador responsável definido (somente Gestor).</span>
+                ) : (
+                  responsibleOperators.map((m) => (
+                    <span key={m.id} className="font-medium">
+                      {m.name} <span className="text-[#B45309] font-normal">(responsável)</span>
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
+            <div className="pt-2 border-t border-[#F1F3F5] space-y-1">
+              <div className="text-[11px] font-medium text-[#6B7280]">Equipe vinculada</div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12px] text-[#374151]">
+                {projectMembers.length === 0 ? (
+                  <span className="text-[#6B7280]">Nenhum participante vinculado.</span>
+                ) : (
+                  projectMembers.map((m) => (
+                    <span key={m.id}>
+                      {m.name} <span className="text-[#9CA3AF]">({m.role})</span>
+                    </span>
+                  ))
+                )}
+              </div>
             </div>
           </div>
         </div>

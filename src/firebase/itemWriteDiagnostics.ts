@@ -231,6 +231,19 @@ export function evaluateCreateWorkItemRulePreconditions(params: {
       failedChecks.push(
         `isTenantOperatorOrGestor(): member role is "${String(mRole)}", expected "gestor" or "operador"`
       );
+    } else if (mRole === 'operador') {
+      if (projectDoc.readable && projectDoc.exists) {
+        const respUids = projectDoc.data?.responsibleUids;
+        if (!Array.isArray(respUids) || !authUid || !respUids.includes(authUid)) {
+          failedChecks.push(
+            `isProjectResponsibleOperator(): uid "${authUid ?? 'none'}" missing in project responsibleUids`
+          );
+        } else {
+          passedChecks.push('isProjectResponsibleOperator(): active operador in responsibleUids');
+        }
+      } else {
+        passedChecks.push(`isTenantOperatorOrGestor(): active ${String(mRole)}`);
+      }
     } else {
       passedChecks.push(`isTenantOperatorOrGestor(): active ${String(mRole)}`);
     }
@@ -295,6 +308,7 @@ export function evaluateUpdateWorkItemRulePreconditions(params: {
   emailVerified: boolean;
   isAdmin: boolean;
   memberDoc: InspectedDocResult;
+  projectDoc?: InspectedDocResult;
   existingItemDoc: InspectedDocResult;
   patchKeys: string[];
   patchPayload?: Record<string, unknown>;
@@ -306,6 +320,7 @@ export function evaluateUpdateWorkItemRulePreconditions(params: {
     emailVerified,
     isAdmin,
     memberDoc,
+    projectDoc,
     existingItemDoc,
     patchKeys,
     patchPayload,
@@ -371,6 +386,28 @@ export function evaluateUpdateWorkItemRulePreconditions(params: {
       );
     } else {
       passedChecks.push(`affectedKeys() permitted for role "${effectiveRole}"`);
+    }
+  }
+
+  const requiresResponsibleOperator =
+    !isAdmin &&
+    effectiveRole === 'operador' &&
+    patchKeys.some((k) => !ASSISTENTE_ALLOWED_UPDATE_KEYS.has(k));
+
+  if (requiresResponsibleOperator && projectDoc && projectDoc.readable) {
+    if (!projectDoc.exists) {
+      failedChecks.push(
+        `isProjectResponsibleOperator(): project "${String(existingItemDoc.data?.projectId ?? '')}" does not exist`
+      );
+    } else {
+      const respUids = projectDoc.data?.responsibleUids;
+      if (!Array.isArray(respUids) || !authUid || !respUids.includes(authUid)) {
+        failedChecks.push(
+          `isProjectResponsibleOperator(): uid "${authUid ?? 'none'}" missing in project responsibleUids for non-operational update`
+        );
+      } else {
+        passedChecks.push('isProjectResponsibleOperator(): active operador in responsibleUids');
+      }
     }
   }
 
@@ -483,7 +520,10 @@ export function evaluateUpdateWorkItemRulePreconditions(params: {
     }
   }
 
-  const indeterminate = !memberDoc.readable || !existingItemDoc.readable;
+  const indeterminate =
+    !memberDoc.readable ||
+    !existingItemDoc.readable ||
+    (requiresResponsibleOperator && Boolean(projectDoc) && !projectDoc?.readable);
   const ruleVerdict =
     failedChecks.length > 0
       ? 'likely_denied'
