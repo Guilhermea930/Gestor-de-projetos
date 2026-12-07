@@ -124,17 +124,17 @@ export function AssigneePicker({
     variant === 'inline'
       ? `w-full min-w-0 px-1 py-0.5 text-[12px] border rounded-[2px] flex items-center justify-between gap-1 text-left transition-colors focus:outline-none ${
           disabled
-            ? 'border-transparent bg-transparent text-[#6B7280] cursor-not-allowed'
+            ? 'border-transparent bg-transparent text-[#6B7280] dark:text-[#94A3B8] cursor-not-allowed'
             : open
-              ? 'border-[#2563EB] bg-white text-[#111827] cursor-pointer'
-              : 'border-transparent hover:border-[#D1D5DB] bg-transparent focus:border-[#2563EB] focus:bg-white cursor-pointer'
+              ? 'border-[#2563EB] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] cursor-pointer'
+              : 'border-transparent hover:border-[#D1D5DB] dark:hover:border-[#475569] bg-transparent focus:border-[#2563EB] dark:focus:border-[#60A5FA] focus:bg-white cursor-pointer'
         }`
       : `w-full min-w-0 px-2.5 py-1.5 text-[12px] font-medium border rounded-[2px] flex items-center justify-between gap-2 text-left transition-colors focus:outline-none ${
           disabled
-            ? 'bg-[#F3F4F6] border-[#D1D5DB] text-[#6B7280] cursor-not-allowed'
+            ? 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] text-[#6B7280] dark:text-[#94A3B8] cursor-not-allowed'
             : open
-              ? 'bg-white border-[#2563EB] text-[#111827] cursor-pointer'
-              : 'bg-white border-[#D1D5DB] hover:border-[#9CA3AF] text-[#111827] cursor-pointer'
+              ? 'bg-white dark:bg-[#161B22] border-[#2563EB] text-[#111827] dark:text-[#F1F5F9] cursor-pointer'
+              : 'bg-white dark:bg-[#161B22] border-[#D1D5DB] dark:border-[#303847] hover:border-[#9CA3AF] dark:hover:border-[#475569] text-[#111827] dark:text-[#F1F5F9] cursor-pointer'
         }`;
 
   return (
@@ -162,22 +162,22 @@ export function AssigneePicker({
               <span
                 className={`w-5 h-5 text-[10px] font-semibold flex items-center justify-center rounded-[2px] shrink-0 ${
                   isSelectedSuggested
-                    ? 'bg-[#D1FAE5] text-[#065F46] border border-[#6EE7B7]'
-                    : 'bg-[#E5E7EB] text-[#1F2937]'
+                    ? 'bg-[#D1FAE5] text-[#065F46] dark:text-[#86EFAC] border border-[#6EE7B7]'
+                    : 'bg-[#E5E7EB] dark:bg-[#2B3240] text-[#1F2937] dark:text-[#E2E8F0]'
                 }`}
               >
                 {selectedUser.initials}
               </span>
-              <span className="truncate text-[#1F2937]">
+              <span className="truncate text-[#1F2937] dark:text-[#E2E8F0]">
                 {selectedUser.name}
                 {variant === 'field' ? ` (${ROLE_METADATA[selectedUser.role].label})` : ''}
               </span>
             </>
           ) : (
-            <span className="truncate text-[#9CA3AF]">{placeholder}</span>
+            <span className="truncate text-[#9CA3AF] dark:text-[#64748B]">{placeholder}</span>
           )}
         </span>
-        {!disabled && <ChevronDown className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />}
+        {!disabled && <ChevronDown className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8] shrink-0" />}
       </button>
 
       {open &&
@@ -197,23 +197,23 @@ export function AssigneePicker({
                 ? { bottom: `${window.innerHeight - coords.top}px` }
                 : { top: `${coords.top}px` }),
             }}
-            className="z-[70] bg-white border border-[#D1D5DB] rounded-[2px] shadow-md overflow-hidden flex flex-col max-h-[296px]"
+            className="z-[70] bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] shadow-md overflow-hidden flex flex-col max-h-[296px]"
           >
             {suggestedAssistant && (
               <div
                 data-testid="assignee-suggested-banner"
-                className="px-2.5 py-2 bg-[#ECFDF5] border-b border-[#A7F3D0] flex items-center justify-between gap-2 shrink-0"
+                className="px-2.5 py-2 bg-[#ECFDF5] dark:bg-[#052E16]/55 border-b border-[#A7F3D0] flex items-center justify-between gap-2 shrink-0"
               >
                 <div className="min-w-0 flex items-center gap-1.5">
                   <span
                     className="w-2 h-2 rounded-[1px] bg-[#059669] shrink-0"
                     aria-hidden="true"
                   />
-                  <div className="min-w-0 text-[11px] text-[#065F46] leading-tight">
+                  <div className="min-w-0 text-[11px] text-[#065F46] dark:text-[#86EFAC] leading-tight">
                     <span className="font-semibold truncate block">
                       Sugestão: {suggestedAssistant.name}
                     </span>
-                    <span className="text-[10px] font-mono text-[#047857] tabular-nums">
+                    <span className="text-[10px] font-mono text-[#047857] dark:text-[#6EE7B7] tabular-nums">
                       Menor carga ({formatLoadLabel(recommendation.minActiveCount)})
                     </span>
                   </div>
@@ -236,12 +236,12 @@ export function AssigneePicker({
                 onClick={() => handleSelect(null)}
                 className={`w-full px-2.5 py-1.5 text-[12px] flex items-center justify-between gap-2 text-left cursor-pointer ${
                   value === null
-                    ? 'bg-[#F3F4F6] text-[#111827] font-medium'
-                    : 'text-[#6B7280] hover:bg-[#F9FAFB]'
+                    ? 'bg-[#F3F4F6] dark:bg-[#1E2430] text-[#111827] dark:text-[#F1F5F9] font-medium'
+                    : 'text-[#6B7280] dark:text-[#94A3B8] hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
                 }`}
               >
                 <span>{placeholder}</span>
-                {value === null && <Check className="w-3.5 h-3.5 text-[#111827] shrink-0" />}
+                {value === null && <Check className="w-3.5 h-3.5 text-[#111827] dark:text-[#F1F5F9] shrink-0" />}
               </button>
 
               {users.map((u) => {
@@ -260,18 +260,18 @@ export function AssigneePicker({
                     onClick={() => handleSelect(u.id)}
                     className={`w-full px-2.5 py-1.5 text-[12px] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                       isSuggested
-                        ? 'bg-[#ECFDF5] hover:bg-[#D1FAE5] border-l-[3px] border-l-[#059669] text-[#065F46]'
+                        ? 'bg-[#ECFDF5] dark:bg-[#052E16]/55 hover:bg-[#D1FAE5] border-l-[3px] border-l-[#059669] text-[#065F46] dark:text-[#86EFAC]'
                         : isSelected
-                          ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                          : 'text-[#111827] hover:bg-[#F9FAFB]'
+                          ? 'bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD]'
+                          : 'text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <span
                         className={`w-5 h-5 text-[10px] font-semibold flex items-center justify-center rounded-[2px] shrink-0 ${
                           isSuggested
-                            ? 'bg-[#A7F3D0] text-[#065F46]'
-                            : 'bg-[#E5E7EB] text-[#1F2937]'
+                            ? 'bg-[#A7F3D0] text-[#065F46] dark:text-[#86EFAC]'
+                            : 'bg-[#E5E7EB] dark:bg-[#2B3240] text-[#1F2937] dark:text-[#E2E8F0]'
                         }`}
                       >
                         {u.initials}
@@ -286,14 +286,14 @@ export function AssigneePicker({
                             {u.name}
                           </span>
                           {isSuggested && (
-                            <span className="px-1 py-0.25 text-[9px] font-semibold uppercase tracking-wide border border-[#6EE7B7] bg-white text-[#047857] rounded-[2px] shrink-0">
+                            <span className="px-1 py-0.25 text-[9px] font-semibold uppercase tracking-wide border border-[#6EE7B7] bg-white dark:bg-[#161B22] text-[#047857] dark:text-[#6EE7B7] rounded-[2px] shrink-0">
                               Menor carga
                             </span>
                           )}
                         </div>
                         <div
                           className={`text-[10px] ${
-                            isSuggested ? 'text-[#047857]' : 'text-[#6B7280]'
+                            isSuggested ? 'text-[#047857] dark:text-[#6EE7B7]' : 'text-[#6B7280] dark:text-[#94A3B8]'
                           }`}
                         >
                           {ROLE_METADATA[u.role].label}
@@ -305,7 +305,7 @@ export function AssigneePicker({
                       {u.role === 'assistente' && (
                         <span
                           className={`text-[10px] font-mono tabular-nums ${
-                            isSuggested ? 'text-[#065F46] font-semibold' : 'text-[#6B7280]'
+                            isSuggested ? 'text-[#065F46] dark:text-[#86EFAC] font-semibold' : 'text-[#6B7280] dark:text-[#94A3B8]'
                           }`}
                         >
                           {formatLoadLabel(activeCount)}
@@ -314,7 +314,7 @@ export function AssigneePicker({
                       {isSelected && (
                         <Check
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            isSuggested ? 'text-[#059669]' : 'text-[#2563EB]'
+                            isSuggested ? 'text-[#059669] dark:text-[#34D399]' : 'text-[#2563EB] dark:text-[#60A5FA]'
                           }`}
                         />
                       )}
@@ -352,10 +352,10 @@ export function AssistantWorkloadHint({
   return (
     <div
       data-testid="assistant-workload-hint"
-      className="mt-1.5 px-2.5 py-1.5 bg-[#ECFDF5] border border-[#A7F3D0] rounded-[2px] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#065F46]"
+      className="mt-1.5 px-2.5 py-1.5 bg-[#ECFDF5] dark:bg-[#052E16]/55 border border-[#A7F3D0] rounded-[2px] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#065F46] dark:text-[#86EFAC]"
     >
       <div className="flex items-center gap-1.5 min-w-0">
-        <UserCheck className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+        <UserCheck className="w-3.5 h-3.5 text-[#059669] dark:text-[#34D399] shrink-0" />
         <span className="min-w-0 truncate">
           {isAlreadySelected ? (
             <>
@@ -368,7 +368,7 @@ export function AssistantWorkloadHint({
           ) : (
             <>
               Menor carga (assistente): <strong>{suggested.name}</strong>{' '}
-              <span className="font-mono tabular-nums text-[#047857]">
+              <span className="font-mono tabular-nums text-[#047857] dark:text-[#6EE7B7]">
                 ({formatLoadLabel(recommendation.minActiveCount)})
               </span>
             </>

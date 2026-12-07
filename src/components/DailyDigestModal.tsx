@@ -67,38 +67,38 @@ function getStatusBadge(status: DailyDigestConfig['lastStatus']) {
   if (status === 'enviado') {
     return {
       label: 'Enviado',
-      cls: 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]',
+      cls: 'bg-[#F0FDF4] dark:bg-[#052E16]/55 text-[#15803D] dark:text-[#86EFAC] border-[#BBF7D0] dark:border-[#15803D]/50',
     };
   }
   if (status === 'falha') {
     return {
       label: 'Falha no envio',
-      cls: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]',
+      cls: 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#B91C1C] dark:text-[#FCA5A5] border-[#FECACA] dark:border-[#B91C1C]/50',
     };
   }
   if (status === 'sem_provedor') {
     return {
       label: 'SMTP não configurado',
-      cls: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
+      cls: 'bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FCD34D] border-[#FDE68A] dark:border-[#B45309]/50',
     };
   }
   return {
     label: 'Aguardando horário',
-    cls: 'bg-[#F3F4F6] text-[#4B5563] border-[#D1D5DB]',
+    cls: 'bg-[#F3F4F6] dark:bg-[#1E2430] text-[#4B5563] dark:text-[#94A3B8] border-[#D1D5DB] dark:border-[#303847]',
   };
 }
 
 function getUrgencyBadgeClasses(urgency: string): string {
   if (urgency === 'overdue') {
-    return 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]';
+    return 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#B91C1C] dark:text-[#FCA5A5] border-[#FECACA] dark:border-[#B91C1C]/50';
   }
   if (urgency === 'today') {
-    return 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]';
+    return 'bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FCD34D] border-[#FDE68A] dark:border-[#B45309]/50';
   }
   if (urgency === 'soon') {
-    return 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]';
+    return 'bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD] border-[#BFDBFE] dark:border-[#1D4ED8]/50';
   }
-  return 'bg-[#F3F4F6] text-[#4B5563] border-[#D1D5DB]';
+  return 'bg-[#F3F4F6] dark:bg-[#1E2430] text-[#4B5563] dark:text-[#94A3B8] border-[#D1D5DB] dark:border-[#303847]';
 }
 
 export function DailyDigestModal({
@@ -479,18 +479,18 @@ export function DailyDigestModal({
       aria-modal="true"
       aria-label="Relatório Diário de Tarefas por E-mail"
       data-testid="daily-digest-modal"
-      className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/45 dark:bg-black/70 flex items-center justify-center p-4"
     >
-      <div className="bg-white border border-[#D1D5DB] rounded-[2px] w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Cabeçalho */}
-        <div className="px-5 py-3.5 bg-[#18191C] text-white flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 bg-[#18191C] dark:bg-[#0B0E14] text-white border-b border-transparent dark:border-[#252C38] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <Mail className="w-4 h-4 text-[#60A5FA] shrink-0" />
             <div className="min-w-0">
               <h2 className="text-[14px] font-semibold truncate">
                 Relatório Diário de Tarefas por E-mail
               </h2>
-              <p className="text-[11px] text-[#9CA3AF] truncate">
+              <p className="text-[11px] text-[#9CA3AF] dark:text-[#64748B] truncate">
                 Resumo diário automático com Tarefa, Projeto e Vencimento das atividades atribuídas a cada pessoa
               </p>
             </div>
@@ -499,7 +499,7 @@ export function DailyDigestModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar janela de relatório diário"
-            className="p-1 text-[#9CA3AF] hover:text-white rounded-[2px] cursor-pointer"
+            className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-white rounded-[2px] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -510,7 +510,7 @@ export function DailyDigestModal({
           {providerStatus.configured ? (
             <div
               data-testid="digest-provider-ready"
-              className="px-3 py-2 bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-[12px] rounded-[2px] flex items-center justify-between gap-2 flex-wrap"
+              className="px-3 py-2 bg-[#F0FDF4] dark:bg-[#052E16]/55 border border-[#BBF7D0] dark:border-[#15803D]/50 text-[#15803D] dark:text-[#86EFAC] text-[12px] rounded-[2px] flex items-center justify-between gap-2 flex-wrap"
             >
               <span className="flex items-center gap-1.5 font-medium">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -524,9 +524,9 @@ export function DailyDigestModal({
           ) : (
             <div
               data-testid="digest-provider-missing"
-              className="px-3 py-2 bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[12px] rounded-[2px] flex items-start gap-2"
+              className="px-3 py-2 bg-[#FFFBEB] dark:bg-[#451A03]/50 border border-[#FDE68A] dark:border-[#B45309]/50 text-[#92400E] dark:text-[#FCD34D] text-[12px] rounded-[2px] flex items-start gap-2"
             >
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706] dark:text-[#FBBF24]" />
               <div>
                 <strong>Envio automático aguardando credenciais de e-mail no servidor:</strong>{' '}
                 você já pode salvar preferências, agendar horários e visualizar/baixar a prévia do relatório. Para disparar e-mails reais todos os dias, configure exclusivamente o SMTP do Gmail no ambiente do servidor: <code className="font-mono">SMTP_HOST</code> (<code className="font-mono">smtp.gmail.com</code>), <code className="font-mono">SMTP_PORT</code> (<code className="font-mono">587</code> ou <code className="font-mono">465</code>), <code className="font-mono">SMTP_SECURE</code>, <code className="font-mono">SMTP_USER</code>, <code className="font-mono">SMTP_PASS</code> (Senha de app) e <code className="font-mono">EMAIL_FROM</code>.
@@ -539,10 +539,10 @@ export function DailyDigestModal({
               data-testid="digest-feedback-banner"
               className={`px-3 py-2 text-[12px] rounded-[2px] border flex items-center justify-between gap-2 ${
                 feedback.type === 'success'
-                  ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
+                  ? 'bg-[#F0FDF4] dark:bg-[#052E16]/55 border-[#BBF7D0] dark:border-[#15803D]/50 text-[#15803D] dark:text-[#86EFAC]'
                   : feedback.type === 'warning'
-                    ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
-                    : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+                    ? 'bg-[#FFFBEB] dark:bg-[#451A03]/50 border-[#FDE68A] dark:border-[#B45309]/50 text-[#92400E] dark:text-[#FCD34D]'
+                    : 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FECACA] dark:border-[#B91C1C]/50 text-[#B91C1C] dark:text-[#FCA5A5]'
               }`}
             >
               <span>{feedback.message}</span>
@@ -557,15 +557,15 @@ export function DailyDigestModal({
           )}
 
           {/* Abas */}
-          <div className="flex items-center gap-1 border-b border-[#E5E7EB]">
+          <div className="flex items-center gap-1 border-b border-[#E5E7EB] dark:border-[#252C38]">
             <button
               type="button"
               data-testid="digest-tab-meu"
               onClick={() => setActiveTab('meu')}
               className={`px-3 py-2 text-[12px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'meu'
-                  ? 'border-[#18191C] text-[#111827]'
-                  : 'border-transparent text-[#6B7280] hover:text-[#111827]'
+                  ? 'border-[#18191C] dark:border-[#2563EB] text-[#111827] dark:text-[#F1F5F9]'
+                  : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
               }`}
             >
               <Mail className="w-3.5 h-3.5" />
@@ -578,8 +578,8 @@ export function DailyDigestModal({
                 onClick={() => setActiveTab('equipe')}
                 className={`px-3 py-2 text-[12px] font-medium border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
                   activeTab === 'equipe'
-                    ? 'border-[#18191C] text-[#111827]'
-                    : 'border-transparent text-[#6B7280] hover:text-[#111827]'
+                    ? 'border-[#18191C] dark:border-[#2563EB] text-[#111827] dark:text-[#F1F5F9]'
+                    : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
@@ -593,13 +593,13 @@ export function DailyDigestModal({
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {activeTab === 'meu' && (
             <>
-              <div className="border border-[#D1D5DB] bg-[#F9FAFB] p-4 rounded-[2px] space-y-3">
+              <div className="border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] p-4 rounded-[2px] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-[13px] font-semibold text-[#111827]">
+                    <div className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                       {currentUser.name}
                     </div>
-                    <div className="text-[12px] font-mono text-[#4B5563]">
+                    <div className="text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8]">
                       Destinatário: {currentUser.email || 'Sem e-mail vinculado'}
                     </div>
                   </div>
@@ -617,7 +617,7 @@ export function DailyDigestModal({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                  <label className="flex items-center gap-2 text-[12px] font-medium text-[#111827] bg-white border border-[#D1D5DB] px-3 py-2 rounded-[2px] cursor-pointer">
+                  <label className="flex items-center gap-2 text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] px-3 py-2 rounded-[2px] cursor-pointer">
                     <input
                       type="checkbox"
                       data-testid="digest-own-enabled"
@@ -630,12 +630,12 @@ export function DailyDigestModal({
                     <span>Receber relatório diário automaticamente por e-mail</span>
                   </label>
 
-                  <div className="flex items-center justify-between gap-2 bg-white border border-[#D1D5DB] px-3 py-1.5 rounded-[2px]">
+                  <div className="flex items-center justify-between gap-2 bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] px-3 py-1.5 rounded-[2px]">
                     <label
                       htmlFor="digest-own-time"
-                      className="text-[12px] text-[#374151] flex items-center gap-1.5"
+                      className="text-[12px] text-[#374151] dark:text-[#CBD5E1] flex items-center gap-1.5"
                     >
-                      <Clock className="w-3.5 h-3.5 text-[#6B7280]" />
+                      <Clock className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
                       <span>Horário diário (BRT):</span>
                     </label>
                     <input
@@ -646,12 +646,12 @@ export function DailyDigestModal({
                       onChange={(e) =>
                         setOwnDraft((prev) => ({ ...prev, sendTime: e.target.value }))
                       }
-                      className="text-[12px] font-mono border border-[#D1D5DB] px-2 py-1 rounded-[2px]"
+                      className="text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] px-2 py-1 rounded-[2px]"
                     />
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#374151]">
+                <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#374151] dark:text-[#CBD5E1]">
                   <label className="flex items-center gap-1.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -680,11 +680,11 @@ export function DailyDigestModal({
                   </label>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E7EB]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E7EB] dark:border-[#252C38]">
                   <button
                     type="button"
                     onClick={() => handleDownloadHtmlPreview(currentUser, ownTasks)}
-                    className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Baixar prévia (.html)</span>
@@ -696,7 +696,7 @@ export function DailyDigestModal({
                       data-testid="digest-save-own-btn"
                       disabled={isSaving}
                       onClick={() => void handleSaveOwn()}
-                      className="px-3.5 py-1.5 text-[12px] font-medium border border-[#18191C] bg-white text-[#18191C] hover:bg-[#F3F4F6] disabled:opacity-60 rounded-[2px] cursor-pointer"
+                      className="px-3.5 py-1.5 text-[12px] font-medium border border-[#18191C] dark:border-[#2563EB] bg-white dark:bg-[#161B22] text-[#18191C] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] disabled:opacity-60 rounded-[2px] cursor-pointer"
                     >
                       {isSaving ? 'Salvando...' : 'Salvar preferência'}
                     </button>
@@ -705,7 +705,7 @@ export function DailyDigestModal({
                       data-testid="digest-send-own-btn"
                       disabled={sendingUserId === currentUser.id}
                       onClick={() => void handleSendOwnNow()}
-                      className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-60 rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-60 rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5" />
                       <span>
@@ -721,81 +721,81 @@ export function DailyDigestModal({
               {/* Resumo e Prévia exata do conteúdo enviado por e-mail */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[12px] font-semibold uppercase tracking-wide text-[#4B5563]">
+                  <h3 className="text-[12px] font-semibold uppercase tracking-wide text-[#4B5563] dark:text-[#94A3B8]">
                     Prévia do e-mail de hoje ({formatDateBR(referenceDateISO)})
                   </h3>
-                  <span className="text-[11px] font-mono text-[#6B7280]">
+                  <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
                     {ownSummary.total} tarefa(s) encaminhada(s)
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div className="border border-[#E5E7EB] bg-white p-2.5 rounded-[2px]">
-                    <div className="text-[10px] uppercase text-[#6B7280]">Total</div>
-                    <div className="text-[18px] font-mono font-semibold text-[#111827] tabular-nums">
+                  <div className="border border-[#E5E7EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] p-2.5 rounded-[2px]">
+                    <div className="text-[10px] uppercase text-[#6B7280] dark:text-[#94A3B8]">Total</div>
+                    <div className="text-[18px] font-mono font-semibold text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                       {ownSummary.total}
                     </div>
                   </div>
-                  <div className="border border-[#FECACA] bg-[#FEF2F2] p-2.5 rounded-[2px]">
-                    <div className="text-[10px] uppercase text-[#B91C1C]">Vencidas</div>
-                    <div className="text-[18px] font-mono font-semibold text-[#B91C1C] tabular-nums">
+                  <div className="border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2] dark:bg-[#450A0A]/55 p-2.5 rounded-[2px]">
+                    <div className="text-[10px] uppercase text-[#B91C1C] dark:text-[#FCA5A5]">Vencidas</div>
+                    <div className="text-[18px] font-mono font-semibold text-[#B91C1C] dark:text-[#FCA5A5] tabular-nums">
                       {ownSummary.overdue}
                     </div>
                   </div>
-                  <div className="border border-[#FDE68A] bg-[#FFFBEB] p-2.5 rounded-[2px]">
-                    <div className="text-[10px] uppercase text-[#B45309]">Vence hoje</div>
-                    <div className="text-[18px] font-mono font-semibold text-[#B45309] tabular-nums">
+                  <div className="border border-[#FDE68A] dark:border-[#B45309]/50 bg-[#FFFBEB] dark:bg-[#451A03]/50 p-2.5 rounded-[2px]">
+                    <div className="text-[10px] uppercase text-[#B45309] dark:text-[#FCD34D]">Vence hoje</div>
+                    <div className="text-[18px] font-mono font-semibold text-[#B45309] dark:text-[#FCD34D] tabular-nums">
                       {ownSummary.dueToday}
                     </div>
                   </div>
-                  <div className="border border-[#BFDBFE] bg-[#EFF6FF] p-2.5 rounded-[2px]">
-                    <div className="text-[10px] uppercase text-[#1D4ED8]">Próx. 7 dias</div>
-                    <div className="text-[18px] font-mono font-semibold text-[#1D4ED8] tabular-nums">
+                  <div className="border border-[#BFDBFE] dark:border-[#1D4ED8]/50 bg-[#EFF6FF] dark:bg-[#172554]/55 p-2.5 rounded-[2px]">
+                    <div className="text-[10px] uppercase text-[#1D4ED8] dark:text-[#93C5FD]">Próx. 7 dias</div>
+                    <div className="text-[18px] font-mono font-semibold text-[#1D4ED8] dark:text-[#93C5FD] tabular-nums">
                       {ownSummary.dueNext7Days}
                     </div>
                   </div>
                 </div>
 
-                <div className="border border-[#D1D5DB] rounded-[2px] overflow-hidden">
+                <div className="border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
                   <table className="w-full text-left border-collapse text-[12px]">
                     <thead>
-                      <tr className="bg-[#F3F4F6] border-b border-[#D1D5DB] text-[11px] font-semibold text-[#4B5563]">
+                      <tr className="bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] text-[11px] font-semibold text-[#4B5563] dark:text-[#94A3B8]">
                         <th className="px-3 py-2">Tarefa</th>
                         <th className="px-3 py-2">Projeto</th>
                         <th className="px-3 py-2 text-right">Vencimento</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5E7EB]">
+                    <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
                       {ownTasks.length === 0 ? (
                         <tr>
                           <td
                             colSpan={3}
-                            className="px-4 py-6 text-center text-[#6B7280]"
+                            className="px-4 py-6 text-center text-[#6B7280] dark:text-[#94A3B8]"
                           >
                             Nenhuma tarefa ativa encaminhada para você com os filtros atuais.
                           </td>
                         </tr>
                       ) : (
                         ownTasks.map((t) => (
-                          <tr key={t.itemId} className="hover:bg-[#F9FAFB]">
+                          <tr key={t.itemId} className="hover:bg-[#F9FAFB] dark:hover:bg-[#202632]">
                             <td className="px-3 py-2">
-                              <div className="text-[10px] font-mono uppercase text-[#6B7280]">
+                              <div className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8]">
                                 {t.statusLabel} · Prioridade {t.priorityLabel}
                               </div>
-                              <div className="font-medium text-[#111827]">
+                              <div className="font-medium text-[#111827] dark:text-[#F1F5F9]">
                                 {t.taskName}
                               </div>
                             </td>
                             <td className="px-3 py-2">
-                              <div className="font-medium text-[#1F2937]">
+                              <div className="font-medium text-[#1F2937] dark:text-[#E2E8F0]">
                                 {t.projectName}
                               </div>
-                              <div className="text-[11px] text-[#6B7280]">
+                              <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                                 {t.teamName ? `${t.teamName} · ${t.listName}` : t.listName}
                               </div>
                             </td>
                             <td className="px-3 py-2 text-right whitespace-nowrap">
-                              <div className="font-mono font-medium text-[#111827] tabular-nums">
+                              <div className="font-mono font-medium text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                                 {t.dueDateFormatted}
                               </div>
                               <span
@@ -819,11 +819,11 @@ export function DailyDigestModal({
           {activeTab === 'equipe' && canManageTeamDigests && (
             <div className="space-y-4">
               {/* Ações em lote */}
-              <div className="border border-[#D1D5DB] bg-[#F9FAFB] p-3.5 rounded-[2px] flex flex-wrap items-center justify-between gap-3">
+              <div className="border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] p-3.5 rounded-[2px] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 flex-wrap">
                   <label
                     htmlFor="digest-bulk-time"
-                    className="text-[12px] font-medium text-[#374151]"
+                    className="text-[12px] font-medium text-[#374151] dark:text-[#CBD5E1]"
                   >
                     Horário padrão da equipe:
                   </label>
@@ -832,14 +832,14 @@ export function DailyDigestModal({
                     type="time"
                     value={bulkSendTime}
                     onChange={(e) => setBulkSendTime(e.target.value)}
-                    className="text-[12px] font-mono border border-[#D1D5DB] bg-white px-2 py-1 rounded-[2px]"
+                    className="text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] px-2 py-1 rounded-[2px]"
                   />
                   {onEnableAllMembers && (
                     <button
                       type="button"
                       disabled={isBulkRunning}
                       onClick={() => void handleBulkEnableAll()}
-                      className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-60 rounded-[2px] cursor-pointer"
+                      className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] disabled:opacity-60 rounded-[2px] cursor-pointer"
                     >
                       Ativar para todos
                     </button>
@@ -852,7 +852,7 @@ export function DailyDigestModal({
                     data-testid="digest-send-all-due-btn"
                     disabled={isBulkRunning}
                     onClick={() => void handleBulkSendDue()}
-                    className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-60 rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-60 rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>
@@ -863,10 +863,10 @@ export function DailyDigestModal({
               </div>
 
               {/* Tabela de membros */}
-              <div className="border border-[#D1D5DB] rounded-[2px] overflow-x-auto">
+              <div className="border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-x-auto">
                 <table className="w-full text-left border-collapse text-[12px]">
                   <thead>
-                    <tr className="bg-[#F3F4F6] border-b border-[#D1D5DB] text-[11px] font-semibold text-[#4B5563]">
+                    <tr className="bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] text-[11px] font-semibold text-[#4B5563] dark:text-[#94A3B8]">
                       <th className="px-3 py-2">Membro / E-mail</th>
                       <th className="px-3 py-2 text-center">Tarefas ativas</th>
                       <th className="px-3 py-2 text-center">Envio diário</th>
@@ -875,7 +875,7 @@ export function DailyDigestModal({
                       <th className="px-3 py-2 text-right">Ações</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E5E7EB]">
+                  <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
                     {operationalMembers.map((member) => {
                       const cfg =
                         digestConfigs[member.id] ??
@@ -898,16 +898,16 @@ export function DailyDigestModal({
                       const statusMeta = getStatusBadge(cfg.lastStatus);
 
                       return (
-                        <tr key={member.id} className="hover:bg-[#F9FAFB]">
+                        <tr key={member.id} className="hover:bg-[#F9FAFB] dark:hover:bg-[#202632]">
                           <td className="px-3 py-2">
-                            <div className="font-medium text-[#111827]">
+                            <div className="font-medium text-[#111827] dark:text-[#F1F5F9]">
                               {member.name}
                             </div>
-                            <div className="text-[11px] font-mono text-[#6B7280]">
+                            <div className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
                               {member.email || 'E-mail não disponível'}
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-center font-mono font-medium text-[#111827] tabular-nums">
+                          <td className="px-3 py-2 text-center font-mono font-medium text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                             {memberTasks.length}
                           </td>
                           <td className="px-3 py-2 text-center">
@@ -929,7 +929,7 @@ export function DailyDigestModal({
                               onChange={(e) =>
                                 void handleChangeMemberTime(member, e.target.value)
                               }
-                              className="text-[11px] font-mono border border-[#D1D5DB] bg-white px-1.5 py-0.5 rounded-[2px]"
+                              className="text-[11px] font-mono border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] px-1.5 py-0.5 rounded-[2px]"
                             />
                           </td>
                           <td className="px-3 py-2">
@@ -940,13 +940,13 @@ export function DailyDigestModal({
                               {statusMeta.label}
                             </span>
                             {cfg.lastSentDate && (
-                              <div className="text-[10px] font-mono text-[#6B7280] mt-0.5">
+                              <div className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
                                 {formatDateBR(cfg.lastSentDate)} ({cfg.lastTaskCount})
                               </div>
                             )}
                             {cfg.lastStatus === 'falha' && cfg.lastError && (
                               <div
-                                className="text-[10px] text-[#B91C1C] mt-0.5 max-w-[220px] truncate"
+                                className="text-[10px] text-[#B91C1C] dark:text-[#FCA5A5] mt-0.5 max-w-[220px] truncate"
                                 title={cfg.lastError}
                               >
                                 {cfg.lastError}
@@ -958,7 +958,7 @@ export function DailyDigestModal({
                               <button
                                 type="button"
                                 onClick={() => setPreviewUserId(member.id)}
-                                className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <Eye className="w-3 h-3" />
                                 <span>Prévia</span>
@@ -967,7 +967,7 @@ export function DailyDigestModal({
                                 type="button"
                                 disabled={sendingUserId === member.id || !member.email}
                                 onClick={() => void handleSendMemberNow(member)}
-                                className="px-2 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-50 rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-50 rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <Send className="w-3 h-3" />
                                 <span>
@@ -984,9 +984,9 @@ export function DailyDigestModal({
               </div>
 
               {/* Prévia do membro selecionado */}
-              <div className="border border-[#D1D5DB] rounded-[2px] p-3.5 bg-[#FAFAFA] space-y-2.5">
+              <div className="border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-3.5 bg-[#FAFAFA] dark:bg-[#1A1F28] space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="text-[12px] font-semibold text-[#111827]">
+                  <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                     Prévia de tarefas: {previewMember.name} ({previewMemberTasks.length} tarefa(s))
                   </div>
                   <button
@@ -994,7 +994,7 @@ export function DailyDigestModal({
                     onClick={() =>
                       handleDownloadHtmlPreview(previewMember, previewMemberTasks)
                     }
-                    className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Download className="w-3 h-3" />
                     <span>Baixar HTML</span>
@@ -1002,29 +1002,29 @@ export function DailyDigestModal({
                 </div>
 
                 {previewMemberTasks.length === 0 ? (
-                  <div className="text-[12px] text-[#6B7280] py-2">
+                  <div className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] py-2">
                     Nenhuma tarefa ativa atribuída a {previewMember.name}.
                   </div>
                 ) : (
-                  <div className="border border-[#E5E7EB] bg-white rounded-[2px] overflow-hidden">
+                  <div className="border border-[#E5E7EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] rounded-[2px] overflow-hidden">
                     <table className="w-full text-left border-collapse text-[11px]">
                       <thead>
-                        <tr className="bg-[#F3F4F6] border-b border-[#E5E7EB] text-[#4B5563]">
+                        <tr className="bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#E5E7EB] dark:border-[#252C38] text-[#4B5563] dark:text-[#94A3B8]">
                           <th className="px-3 py-1.5">Tarefa</th>
                           <th className="px-3 py-1.5">Projeto</th>
                           <th className="px-3 py-1.5 text-right">Vencimento</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E5E7EB]">
+                      <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
                         {previewMemberTasks.map((t) => (
                           <tr key={t.itemId}>
-                            <td className="px-3 py-1.5 font-medium text-[#111827]">
+                            <td className="px-3 py-1.5 font-medium text-[#111827] dark:text-[#F1F5F9]">
                               {t.taskName}
                             </td>
-                            <td className="px-3 py-1.5 text-[#374151]">
+                            <td className="px-3 py-1.5 text-[#374151] dark:text-[#CBD5E1]">
                               {t.projectName}
                             </td>
-                            <td className="px-3 py-1.5 text-right font-mono text-[#111827]">
+                            <td className="px-3 py-1.5 text-right font-mono text-[#111827] dark:text-[#F1F5F9]">
                               {t.dueDateFormatted} · {t.dueUrgencyLabel}
                             </td>
                           </tr>
@@ -1037,13 +1037,13 @@ export function DailyDigestModal({
 
               {/* Histórico recente de disparos */}
               <div className="space-y-1.5">
-                <h3 className="text-[12px] font-semibold uppercase tracking-wide text-[#4B5563]">
+                <h3 className="text-[12px] font-semibold uppercase tracking-wide text-[#4B5563] dark:text-[#94A3B8]">
                   Histórico recente de disparos
                 </h3>
-                <div className="border border-[#D1D5DB] rounded-[2px] overflow-hidden">
+                <div className="border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
                   <table className="w-full text-left border-collapse text-[11px]">
                     <thead>
-                      <tr className="bg-[#F3F4F6] border-b border-[#D1D5DB] text-[#4B5563]">
+                      <tr className="bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] text-[#4B5563] dark:text-[#94A3B8]">
                         <th className="px-3 py-1.5">Data / Hora</th>
                         <th className="px-3 py-1.5">Destinatário</th>
                         <th className="px-3 py-1.5">Modo</th>
@@ -1051,12 +1051,12 @@ export function DailyDigestModal({
                         <th className="px-3 py-1.5">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5E7EB]">
+                    <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
                       {digestLogs.length === 0 ? (
                         <tr>
                           <td
                             colSpan={5}
-                            className="px-3 py-4 text-center text-[#6B7280]"
+                            className="px-3 py-4 text-center text-[#6B7280] dark:text-[#94A3B8]"
                           >
                             Nenhum disparo registrado ainda neste tenant.
                           </td>
@@ -1066,13 +1066,13 @@ export function DailyDigestModal({
                           const badge = getStatusBadge(log.status);
                           return (
                             <tr key={log.id}>
-                              <td className="px-3 py-1.5 font-mono text-[#4B5563]">
+                              <td className="px-3 py-1.5 font-mono text-[#4B5563] dark:text-[#94A3B8]">
                                 {log.sentAt.replace('T', ' ').slice(0, 16)}
                               </td>
-                              <td className="px-3 py-1.5 font-medium text-[#111827]">
+                              <td className="px-3 py-1.5 font-medium text-[#111827] dark:text-[#F1F5F9]">
                                 {log.recipientName}
                               </td>
-                              <td className="px-3 py-1.5 text-[#4B5563]">
+                              <td className="px-3 py-1.5 text-[#4B5563] dark:text-[#94A3B8]">
                                 {log.triggerMode === 'automatico' ? 'Automático' : 'Manual'}
                               </td>
                               <td className="px-3 py-1.5 text-center font-mono">

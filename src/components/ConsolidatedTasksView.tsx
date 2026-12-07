@@ -101,30 +101,30 @@ export function ConsolidatedTasksView({
     <div className="w-full p-4 sm:p-6 space-y-4" data-testid="consolidated-tasks-view">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
             {title}
           </h1>
-          <p className="text-[13px] text-[#4B5563] mt-0.5">{subtitle}</p>
+          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5">{subtitle}</p>
         </div>
         <div className="flex items-center gap-3">
           {onExitGlobalSearch && (
             <button
               type="button"
               onClick={onExitGlobalSearch}
-              className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[4px] transition-colors cursor-pointer"
+              className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] transition-colors cursor-pointer"
             >
               Voltar à visão do projeto
             </button>
           )}
-          <span className="text-[12px] font-mono text-[#4B5563] tabular-nums">
+          <span className="text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
             {items.length} registro(s)
           </span>
         </div>
       </div>
 
-      <div className="bg-white border border-[#D1D5DB] rounded-[4px] overflow-x-auto">
+      <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] overflow-x-auto">
         <div className="min-w-[920px]">
-          <div className="border-l-[4px] border-l-transparent grid grid-cols-[minmax(210px,1fr)_140px_165px_110px_106px_74px_110px_82px] px-3 py-2 bg-[#F3F4F6] border-b border-[#D1D5DB] text-[11px] font-medium text-[#6B7280]">
+          <div className="border-l-[4px] border-l-transparent grid grid-cols-[minmax(210px,1fr)_140px_165px_110px_106px_74px_110px_82px] px-3 py-2 bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
             <div>Ação</div>
             <div>Equipe</div>
             <div>Projeto / Lista</div>
@@ -136,11 +136,11 @@ export function ConsolidatedTasksView({
           </div>
 
           {items.length === 0 ? (
-            <div className="p-8 text-center text-[12px] text-[#6B7280]">
+            <div className="p-8 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
               Nenhuma tarefa encontrada para o escopo e filtros selecionados.
             </div>
           ) : (
-            <div className="divide-y divide-[#E5E7EB]">
+            <div className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
               {items.map((item) => {
                 const project = projectsById[item.projectId];
                 const team = project ? teamsById[project.teamId] : undefined;
@@ -173,7 +173,7 @@ export function ConsolidatedTasksView({
                     key={item.id}
                     data-team-id={team?.id ?? ''}
                     style={{ borderLeftColor: team?.color ?? '#D1D5DB' }}
-                    className="border-l-[4px] grid grid-cols-[minmax(210px,1fr)_140px_165px_110px_106px_74px_110px_82px] items-center px-3 py-2 text-[12px] hover:bg-[#F9FAFB]"
+                    className="border-l-[4px] grid grid-cols-[minmax(210px,1fr)_140px_165px_110px_106px_74px_110px_82px] items-center px-3 py-2 text-[12px] hover:bg-[#F9FAFB] dark:hover:bg-[#202632]"
                   >
                   <div className="min-w-0 pr-2">
                     <div className="flex items-center gap-2 min-w-0">
@@ -198,10 +198,10 @@ export function ConsolidatedTasksView({
                             prog.isCompleted
                               ? 'bg-[#16A34A] border-[#16A34A] text-white'
                               : depSummary.isFinishBlocked
-                                ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                                ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
                                 : allowComplete
-                                  ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
-                                  : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                                  ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
+                                  : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
                           }`}
                         >
                           {prog.isCompleted ? (
@@ -213,17 +213,17 @@ export function ConsolidatedTasksView({
                       )}
 
                       {item.itemType === 'marco' && (
-                        <Diamond className="w-3 h-3 text-[#B45309] shrink-0" />
+                        <Diamond className="w-3 h-3 text-[#B45309] dark:text-[#FCD34D] shrink-0" />
                       )}
 
-                      <span className="text-[10px] font-mono uppercase text-[#6B7280] shrink-0">
+                      <span className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8] shrink-0">
                         {ITEM_TYPE_LABEL[item.itemType]}
                       </span>
                       <button
                         type="button"
                         onClick={() => onOpenItem(item.id)}
-                        className={`text-left truncate hover:text-[#2563EB] cursor-pointer ${
-                          prog.isCompleted ? 'line-through text-[#6B7280]' : 'font-medium text-[#111827]'
+                        className={`text-left truncate hover:text-[#2563EB] dark:hover:text-[#93C5FD] cursor-pointer ${
+                          prog.isCompleted ? 'line-through text-[#6B7280] dark:text-[#94A3B8]' : 'font-medium text-[#111827] dark:text-[#F1F5F9]'
                         }`}
                       >
                         {item.name}
@@ -232,7 +232,7 @@ export function ConsolidatedTasksView({
                         <span
                           data-testid={`consolidated-completed-time-${item.id}`}
                           title="Tempo registrado nesta atividade"
-                          className="text-[10px] font-mono text-[#6B7280] tabular-nums shrink-0"
+                          className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums shrink-0"
                         >
                           · {formatDurationCompact(dedicatedSeconds)}
                         </span>
@@ -240,7 +240,7 @@ export function ConsolidatedTasksView({
                       {depSummary.isBlocked && (
                         <span
                           title={`Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`}
-                          className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#DC2626] shrink-0"
+                          className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#DC2626] dark:text-[#F87171] shrink-0"
                         >
                           <Lock className="w-2.5 h-2.5" />
                           <span>Bloqueada ({depSummary.activeBlockers.length})</span>
@@ -249,18 +249,18 @@ export function ConsolidatedTasksView({
                       {depSummary.activeBlocking.length > 0 && (
                         <span
                           title={`Bloqueia: ${depSummary.activeBlocking.map((b) => b.name).join(', ')}`}
-                          className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#B45309] shrink-0"
+                          className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#B45309] dark:text-[#FCD34D] shrink-0"
                         >
                           <ArrowRight className="w-2.5 h-2.5" />
                           <span>Bloqueia {depSummary.activeBlocking.length}</span>
                         </span>
                       )}
                       {item.attachments.length > 0 && (
-                        <Paperclip className="w-3 h-3 text-[#6B7280] shrink-0" />
+                        <Paperclip className="w-3 h-3 text-[#6B7280] dark:text-[#94A3B8] shrink-0" />
                       )}
                     </div>
                     {(hasSearchQuery || isGlobalSearch) && item.description.trim().length > 0 && (
-                      <p className="pl-6 mt-0.5 text-[11px] text-[#6B7280] truncate">
+                      <p className="pl-6 mt-0.5 text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
                         {item.description}
                       </p>
                     )}
@@ -276,26 +276,26 @@ export function ConsolidatedTasksView({
                         >
                           {team.code}
                         </span>
-                        <span className="text-[12px] text-[#374151] truncate" title={team.name}>
+                        <span className="text-[12px] text-[#374151] dark:text-[#CBD5E1] truncate" title={team.name}>
                           {team.name}
                         </span>
                       </>
                     ) : (
-                      <span className="text-[11px] text-[#9CA3AF]">—</span>
+                      <span className="text-[11px] text-[#9CA3AF] dark:text-[#64748B]">—</span>
                     )}
                   </div>
 
                   <div className="min-w-0 pr-2">
-                    <div className="text-[12px] font-medium text-[#374151] truncate">
+                    <div className="text-[12px] font-medium text-[#374151] dark:text-[#CBD5E1] truncate">
                       {project?.name}
                     </div>
-                    <div className="text-[11px] text-[#6B7280] truncate">{list?.name}</div>
+                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">{list?.name}</div>
                   </div>
 
                   <div className="flex items-center gap-2 pr-3">
                     {hasChildren || item.itemType === 'etapa' ? (
                       <>
-                        <div className="flex-1 h-1.5 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
+                        <div className="flex-1 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
                           <div
                             className={`h-full ${
                               prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#2563EB]'
@@ -303,13 +303,13 @@ export function ConsolidatedTasksView({
                             style={{ width: `${prog.percent}%` }}
                           />
                         </div>
-                        <span className="text-[11px] font-mono text-[#111827] tabular-nums">
+                        <span className="text-[11px] font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                           {prog.percent}%
                         </span>
                       </>
                     ) : breakdown ? (
                       <div className="flex items-center gap-1.5">
-                        <div className="w-10 h-1 bg-[#E5E7EB] rounded-[1px] overflow-hidden shrink-0">
+                        <div className="w-10 h-1 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden shrink-0">
                           <div
                             className={`h-full ${
                               prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#3B82F6]'
@@ -317,12 +317,12 @@ export function ConsolidatedTasksView({
                             style={{ width: `${prog.percent}%` }}
                           />
                         </div>
-                        <span className="text-[10px] font-mono text-[#4B5563] tabular-nums">
+                        <span className="text-[10px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
                           {prog.percent}%
                         </span>
                       </div>
                     ) : (
-                      <span className="text-[11px] font-mono text-[#6B7280] tabular-nums">
+                      <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
                         {prog.percent}%
                       </span>
                     )}
@@ -346,18 +346,18 @@ export function ConsolidatedTasksView({
 
                   <div className="flex items-center gap-1 min-w-0 pr-1">
                     {assignee ? (
-                      <span className="text-[12px] text-[#374151] truncate">
+                      <span className="text-[12px] text-[#374151] dark:text-[#CBD5E1] truncate">
                         {assignee.name}
                       </span>
                     ) : (
-                      <span className="text-[11px] text-[#9CA3AF]">—</span>
+                      <span className="text-[11px] text-[#9CA3AF] dark:text-[#64748B]">—</span>
                     )}
                     {allowAssume && (
                       <button
                         type="button"
                         onClick={() => onAssumeItem(item.id)}
                         title="Assumir atividade"
-                        className="p-0.5 text-[#1D4ED8] hover:bg-[#EFF6FF] rounded-[2px] cursor-pointer shrink-0"
+                        className="p-0.5 text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#EFF6FF] dark:hover:bg-[#172554]/60 rounded-[2px] cursor-pointer shrink-0"
                       >
                         <UserPlus className="w-3 h-3" />
                       </button>
@@ -368,10 +368,10 @@ export function ConsolidatedTasksView({
                     <span
                       className={`text-[11px] font-mono tabular-nums ${
                         dueTone === 'overdue'
-                          ? 'text-[#DC2626] font-semibold'
+                          ? 'text-[#DC2626] dark:text-[#F87171] font-semibold'
                           : dueTone === 'soon'
-                            ? 'text-[#D97706] font-medium'
-                            : 'text-[#4B5563]'
+                            ? 'text-[#D97706] dark:text-[#FBBF24] font-medium'
+                            : 'text-[#4B5563] dark:text-[#94A3B8]'
                       }`}
                     >
                       {formatShortDate(item.dueDate)}

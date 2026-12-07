@@ -72,8 +72,8 @@ export function PlanningTab({
   const subTabClass = (isActive: boolean) =>
     `px-3 py-1.5 text-[12px] font-medium rounded-[2px] flex items-center gap-1.5 border transition-colors whitespace-nowrap cursor-pointer ${
       isActive
-        ? 'bg-[#18191C] text-white border-[#18191C]'
-        : 'bg-white text-[#4B5563] border-[#D1D5DB] hover:text-[#111827]'
+        ? 'bg-[#18191C] dark:bg-[#2563EB] text-white border-[#18191C] dark:border-[#2563EB]'
+        : 'bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] border-[#D1D5DB] dark:border-[#303847] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
     }`;
 
   const smallPlusBtn = (label: string, onClick: () => void) =>
@@ -83,7 +83,7 @@ export function PlanningTab({
         onClick={onClick}
         aria-label={label}
         title={label}
-        className="w-6 h-6 inline-flex items-center justify-center border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] hover:border-[#9CA3AF] rounded-[2px] shrink-0 cursor-pointer"
+        className="w-6 h-6 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:border-[#9CA3AF] dark:hover:border-[#475569] rounded-[2px] shrink-0 cursor-pointer"
       >
         <Plus className="w-3.5 h-3.5" />
       </button>
@@ -320,12 +320,12 @@ export function PlanningTab({
   return (
     <div className="w-full p-4 sm:p-6 space-y-5">
       {/* Cabeçalho e Ações de Relatório */}
-      <div className="bg-white border border-[#E4E6EB] p-4 sm:p-5 rounded-[4px] flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] p-4 sm:p-5 rounded-[4px] flex flex-wrap items-center justify-between gap-3">
         <div className="flex-1 min-w-0 max-w-4xl">
-          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
             Planejamento PMBOK — {project.name}
           </h1>
-          <p className="text-[13px] text-[#4B5563] mt-0.5">
+          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5">
             Campos opcionais de escopo, partes interessadas, premissas e gestão de riscos.
           </p>
         </div>
@@ -335,7 +335,7 @@ export function PlanningTab({
             <button
               type="button"
               onClick={handleGenerateReport}
-              className="h-8 px-3 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-8 px-3 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Gerar Relatório de Planejamento</span>
@@ -344,7 +344,7 @@ export function PlanningTab({
 
           {canEdit && (
             <label
-              className={`h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[4px] flex items-center gap-1.5 transition-colors ${
+              className={`h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1.5 transition-colors ${
                 isUploadingReport ? 'opacity-50 cursor-wait' : 'cursor-pointer'
               }`}
             >
@@ -370,14 +370,14 @@ export function PlanningTab({
           data-testid="planning-report-reminder-banner"
           className={`p-4 border-2 rounded-[2px] flex flex-wrap items-center justify-between gap-3 ${
             reminder.isOverdue
-              ? 'bg-[#FEF2F2] border-[#DC2626] text-[#991B1B]'
-              : 'bg-[#FFFBEB] border-[#D97706] text-[#92400E]'
+              ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#DC2626] text-[#991B1B] dark:text-[#FCA5A5]'
+              : 'bg-[#FFFBEB] dark:bg-[#451A03]/50 border-[#D97706] text-[#92400E] dark:text-[#FCD34D]'
           }`}
         >
           <div className="flex items-start gap-2.5 min-w-0">
             <Bell
               className={`w-5 h-5 shrink-0 mt-0.5 ${
-                reminder.isOverdue ? 'text-[#DC2626]' : 'text-[#D97706]'
+                reminder.isOverdue ? 'text-[#DC2626] dark:text-[#F87171]' : 'text-[#D97706] dark:text-[#FBBF24]'
               }`}
             />
             <div className="space-y-0.5">
@@ -398,7 +398,7 @@ export function PlanningTab({
               type="button"
               data-testid="planning-mark-report-sent-btn"
               onClick={handleMarkReportSent}
-              className="px-3.5 py-1.5 text-[12px] font-semibold bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="px-3.5 py-1.5 text-[12px] font-semibold bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Marcar relatório como enviado</span>
@@ -408,21 +408,21 @@ export function PlanningTab({
       )}
 
       {/* Configuração do Lembrete Mensal de Relatório ao Cliente */}
-      <div className="bg-white border border-[#D1D5DB] rounded-[2px] p-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Bell className="w-4 h-4 text-[#111827]" />
-            <h2 className="text-[13px] font-semibold text-[#111827]">
+            <Bell className="w-4 h-4 text-[#111827] dark:text-[#F1F5F9]" />
+            <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
               Lembrete de relatório mensal
             </h2>
           </div>
-          <p className="text-[11px] text-[#6B7280]">
+          <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
             Defina o dia mensal de envio do relatório ao cliente. O alerta aparece automaticamente nos 5 dias anteriores ao prazo até a confirmação do envio.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-[12px] font-medium text-[#111827] cursor-pointer">
+          <label className="flex items-center gap-2 text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] cursor-pointer">
             <input
               type="checkbox"
               disabled={!canEdit}
@@ -444,7 +444,7 @@ export function PlanningTab({
             <div className="flex items-center gap-1.5">
               <label
                 htmlFor="planning-report-day"
-                className="text-[12px] font-medium text-[#374151] whitespace-nowrap"
+                className="text-[12px] font-medium text-[#374151] dark:text-[#CBD5E1] whitespace-nowrap"
               >
                 Dia do mês:
               </label>
@@ -465,7 +465,7 @@ export function PlanningTab({
                     reportReminderDay: clamped,
                   });
                 }}
-                className="w-16 px-2 py-1 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827] disabled:bg-[#F9FAFB]"
+                className="w-16 px-2 py-1 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
               />
             </div>
           )}
@@ -474,7 +474,7 @@ export function PlanningTab({
             reminder.isSentThisMonth ? (
               <span
                 data-testid="planning-report-sent-badge"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium border border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] rounded-[2px]"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium border border-[#BBF7D0] dark:border-[#15803D]/50 bg-[#F0FDF4] dark:bg-[#052E16]/55 text-[#15803D] dark:text-[#86EFAC] rounded-[2px]"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>
@@ -487,7 +487,7 @@ export function PlanningTab({
                 <button
                   type="button"
                   onClick={handleMarkReportSent}
-                  className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+                  className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>Marcar relatório como enviado</span>
@@ -499,7 +499,7 @@ export function PlanningTab({
       </div>
 
       {attachError && (
-        <div className="px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12px] rounded-[2px]">
+        <div className="px-3 py-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 text-[#B91C1C] dark:text-[#FCA5A5] text-[12px] rounded-[2px]">
           {attachError}
         </div>
       )}
@@ -581,15 +581,15 @@ export function PlanningTab({
       {activeSection === 'escopo' && (
         <div className="space-y-4">
           {/* Declaração de Escopo (opcional) */}
-          <div className="bg-white border border-[#D1D5DB] rounded-[2px] p-4 space-y-2">
+          <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-4 space-y-2">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="planning-scope-decl"
-                className="text-[13px] font-semibold text-[#111827]"
+                className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]"
               >
                 Declaração de Escopo (Opcional)
               </label>
-              <span className="text-[11px] text-[#6B7280]">PMBOK · Escopo do Projeto</span>
+              <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">PMBOK · Escopo do Projeto</span>
             </div>
             <textarea
               id="planning-scope-decl"
@@ -600,28 +600,28 @@ export function PlanningTab({
                 onUpdatePlanning({ ...planning, escopoDeclaracao: e.target.value })
               }
               placeholder="Descreva os limites, objetivos e entregas macro do projeto (opcional)..."
-              className="w-full px-3 py-2 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827] focus:outline-none focus:border-[#2563EB] disabled:bg-[#F9FAFB] disabled:text-[#6B7280]"
+              className="w-full px-3 py-2 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B] disabled:text-[#6B7280]"
             />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Tópico: Entregáveis Principais */}
-            <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-              <div className="px-3.5 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
-                <h2 className="text-[13px] font-semibold text-[#111827]">
+            <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+              <div className="px-3.5 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+                <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                   Entregáveis de Escopo ({planning.escopoEntregaveis.length})
                 </h2>
                 {smallPlusBtn('Adicionar item em Entregáveis de Escopo', addEntregavel)}
               </div>
               <div className="p-3 space-y-2">
                 {planning.escopoEntregaveis.length === 0 ? (
-                  <p className="text-[12px] text-[#9CA3AF] py-2">
+                  <p className="text-[12px] text-[#9CA3AF] dark:text-[#64748B] py-2">
                     Nenhum entregável inserido. Clique em + para adicionar.
                   </p>
                 ) : (
                   planning.escopoEntregaveis.map((ent, idx) => (
                     <div key={ent.id} className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono text-[#6B7280] w-5 text-right shrink-0">
+                      <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] w-5 text-right shrink-0">
                         {idx + 1}.
                       </span>
                       <input
@@ -638,7 +638,7 @@ export function PlanningTab({
                             ),
                           })
                         }
-                        className="flex-1 px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                        className="flex-1 px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                       />
                       {canEdit && (
                         <button
@@ -652,7 +652,7 @@ export function PlanningTab({
                             })
                           }
                           aria-label={`Remover entregável ${idx + 1}`}
-                          className="p-1 text-[#9CA3AF] hover:text-[#DC2626] cursor-pointer"
+                          className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -664,22 +664,22 @@ export function PlanningTab({
             </div>
 
             {/* Tópico: Exclusões do Escopo */}
-            <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-              <div className="px-3.5 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
-                <h2 className="text-[13px] font-semibold text-[#111827]">
+            <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+              <div className="px-3.5 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+                <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                   Exclusões do Escopo ({planning.escopoExclusoes.length})
                 </h2>
                 {smallPlusBtn('Adicionar item em Exclusões do Escopo', addExclusao)}
               </div>
               <div className="p-3 space-y-2">
                 {planning.escopoExclusoes.length === 0 ? (
-                  <p className="text-[12px] text-[#9CA3AF] py-2">
+                  <p className="text-[12px] text-[#9CA3AF] dark:text-[#64748B] py-2">
                     Nenhuma exclusão registrada. Clique em + para adicionar.
                   </p>
                 ) : (
                   planning.escopoExclusoes.map((exc, idx) => (
                     <div key={exc.id} className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono text-[#6B7280] w-5 text-right shrink-0">
+                      <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] w-5 text-right shrink-0">
                         {idx + 1}.
                       </span>
                       <input
@@ -696,7 +696,7 @@ export function PlanningTab({
                             ),
                           })
                         }
-                        className="flex-1 px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                        className="flex-1 px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                       />
                       {canEdit && (
                         <button
@@ -710,7 +710,7 @@ export function PlanningTab({
                             })
                           }
                           aria-label={`Remover exclusão ${idx + 1}`}
-                          className="p-1 text-[#9CA3AF] hover:text-[#DC2626] cursor-pointer"
+                          className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -726,10 +726,10 @@ export function PlanningTab({
 
       {/* Conteúdo da Sub-aba: PESSOAS */}
       {activeSection === 'pessoas' && (
-        <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-          <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
+        <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+          <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
             <div>
-              <h2 className="text-[13px] font-semibold text-[#111827]">
+              <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Cadastro de Pessoas e Partes Interessadas ({planning.pessoas.length})
               </h2>
             </div>
@@ -738,7 +738,7 @@ export function PlanningTab({
 
           <div className="overflow-x-auto">
             <div className="min-w-[680px]">
-              <div className="grid grid-cols-[minmax(160px,1.2fr)_160px_minmax(180px,1.2fr)_minmax(180px,1fr)_36px] gap-2 px-4 py-2 bg-[#FAFAFA] border-b border-[#E5E7EB] text-[11px] font-medium text-[#6B7280]">
+              <div className="grid grid-cols-[minmax(160px,1.2fr)_160px_minmax(180px,1.2fr)_minmax(180px,1fr)_36px] gap-2 px-4 py-2 bg-[#FAFAFA] dark:bg-[#1A1F28] border-b border-[#E5E7EB] dark:border-[#252C38] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                 <div>Nome</div>
                 <div>Parte</div>
                 <div>Função</div>
@@ -747,11 +747,11 @@ export function PlanningTab({
               </div>
 
               {planning.pessoas.length === 0 ? (
-                <div className="p-6 text-center text-[12px] text-[#9CA3AF]">
+                <div className="p-6 text-center text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
                   Nenhuma pessoa cadastrada. Clique no símbolo + acima para inserir.
                 </div>
               ) : (
-                <div className="divide-y divide-[#E5E7EB]">
+                <div className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
                   {planning.pessoas.map((pes, idx) => (
                     <div
                       key={pes.id}
@@ -771,7 +771,7 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                   />
                   <input
                     type="text"
@@ -787,7 +787,7 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                   />
                   <input
                     type="text"
@@ -803,7 +803,7 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                   />
                   <input
                     type="text"
@@ -819,7 +819,7 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className="px-2 py-1 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                    className="px-2 py-1 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                   />
                   {canEdit ? (
                     <button
@@ -831,7 +831,7 @@ export function PlanningTab({
                         })
                       }
                       aria-label={`Remover pessoa ${idx + 1}`}
-                      className="p-1 text-[#9CA3AF] hover:text-[#DC2626] justify-self-center cursor-pointer"
+                      className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] justify-self-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -850,9 +850,9 @@ export function PlanningTab({
       {/* Conteúdo da Sub-aba: PREMISSAS E RESTRIÇÕES */}
       {activeSection === 'premissas' && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-            <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
-              <h2 className="text-[13px] font-semibold text-[#111827]">
+          <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+            <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+              <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Premissas do Projeto ({planning.premissas.length})
               </h2>
               {smallPlusBtn('Adicionar premissa', addPremissa)}
@@ -860,18 +860,18 @@ export function PlanningTab({
 
             <div className="overflow-x-auto">
               <div className="min-w-[540px]">
-                <div className="grid grid-cols-[minmax(200px,1fr)_minmax(280px,1.8fr)_36px] gap-2 px-4 py-2 bg-[#FAFAFA] border-b border-[#E5E7EB] text-[11px] font-medium text-[#6B7280]">
+                <div className="grid grid-cols-[minmax(200px,1fr)_minmax(280px,1.8fr)_36px] gap-2 px-4 py-2 bg-[#FAFAFA] dark:bg-[#1A1F28] border-b border-[#E5E7EB] dark:border-[#252C38] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                   <div>Premissa</div>
                   <div>Detalhamento / Condição assumida</div>
                   <div />
                 </div>
 
                 {planning.premissas.length === 0 ? (
-                  <div className="p-6 text-center text-[12px] text-[#9CA3AF]">
+                  <div className="p-6 text-center text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
                     Nenhuma premissa cadastrada. Clique no símbolo + acima para inserir.
                   </div>
                 ) : (
-                  <div className="divide-y divide-[#E5E7EB]">
+                  <div className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
                     {planning.premissas.map((pre, idx) => (
                       <div
                         key={pre.id}
@@ -891,7 +891,7 @@ export function PlanningTab({
                           ),
                         })
                       }
-                      className="px-2 py-1 text-[12px] font-medium border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                      className="px-2 py-1 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                     />
                     <input
                       type="text"
@@ -907,7 +907,7 @@ export function PlanningTab({
                           ),
                         })
                       }
-                      className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                      className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                     />
                     {canEdit ? (
                       <button
@@ -919,7 +919,7 @@ export function PlanningTab({
                           })
                         }
                         aria-label={`Remover premissa ${idx + 1}`}
-                        className="p-1 text-[#9CA3AF] hover:text-[#DC2626] justify-self-center cursor-pointer"
+                        className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] justify-self-center cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -934,9 +934,9 @@ export function PlanningTab({
             </div>
           </div>
 
-          <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-            <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
-              <h2 className="text-[13px] font-semibold text-[#111827]">
+          <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+            <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+              <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Restrições do Projeto ({restricoes.length})
               </h2>
               {smallPlusBtn('Adicionar restrição', addRestricao)}
@@ -944,18 +944,18 @@ export function PlanningTab({
 
             <div className="overflow-x-auto">
               <div className="min-w-[540px]">
-                <div className="grid grid-cols-[minmax(200px,1fr)_minmax(280px,1.8fr)_36px] gap-2 px-4 py-2 bg-[#FAFAFA] border-b border-[#E5E7EB] text-[11px] font-medium text-[#6B7280]">
+                <div className="grid grid-cols-[minmax(200px,1fr)_minmax(280px,1.8fr)_36px] gap-2 px-4 py-2 bg-[#FAFAFA] dark:bg-[#1A1F28] border-b border-[#E5E7EB] dark:border-[#252C38] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                   <div>Restrição</div>
                   <div>Detalhamento / Limitação imposta</div>
                   <div />
                 </div>
 
                 {restricoes.length === 0 ? (
-                  <div className="p-6 text-center text-[12px] text-[#9CA3AF]">
+                  <div className="p-6 text-center text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
                     Nenhuma restrição cadastrada. Clique no símbolo + acima para inserir.
                   </div>
                 ) : (
-                  <div className="divide-y divide-[#E5E7EB]">
+                  <div className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
                     {restricoes.map((res, idx) => (
                       <div
                         key={res.id}
@@ -975,7 +975,7 @@ export function PlanningTab({
                           ),
                         })
                       }
-                      className="px-2 py-1 text-[12px] font-medium border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                      className="px-2 py-1 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                     />
                     <input
                       type="text"
@@ -991,7 +991,7 @@ export function PlanningTab({
                           ),
                         })
                       }
-                      className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                      className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                     />
                     {canEdit ? (
                       <button
@@ -1003,7 +1003,7 @@ export function PlanningTab({
                           })
                         }
                         aria-label={`Remover restrição ${idx + 1}`}
-                        className="p-1 text-[#9CA3AF] hover:text-[#DC2626] justify-self-center cursor-pointer"
+                        className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] justify-self-center cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1022,13 +1022,13 @@ export function PlanningTab({
 
       {/* Conteúdo da Sub-aba: PLANO DE COMUNICAÇÃO (Opcional) */}
       {activeSection === 'comunicacao' && (
-        <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-          <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
+        <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+          <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
             <div>
-              <h2 className="text-[13px] font-semibold text-[#111827]">
+              <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Plano de Comunicação (Opcional · {comunicacao.length})
               </h2>
-              <p className="text-[11px] text-[#6B7280]">
+              <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                 Registre públicos, conteúdos comunicados, canais, periodicidade e responsáveis.
               </p>
             </div>
@@ -1037,7 +1037,7 @@ export function PlanningTab({
 
           <div className="overflow-x-auto">
             <div className="min-w-[780px]">
-              <div className="grid grid-cols-[minmax(140px,1fr)_minmax(180px,1.4fr)_130px_130px_140px_36px] gap-2 px-4 py-2 bg-[#FAFAFA] border-b border-[#E5E7EB] text-[11px] font-medium text-[#6B7280]">
+              <div className="grid grid-cols-[minmax(140px,1fr)_minmax(180px,1.4fr)_130px_130px_140px_36px] gap-2 px-4 py-2 bg-[#FAFAFA] dark:bg-[#1A1F28] border-b border-[#E5E7EB] dark:border-[#252C38] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                 <div>Público / Stakeholder</div>
                 <div>Informação / Conteúdo</div>
                 <div>Canal</div>
@@ -1047,11 +1047,11 @@ export function PlanningTab({
               </div>
 
               {comunicacao.length === 0 ? (
-                <div className="p-6 text-center text-[12px] text-[#9CA3AF]">
+                <div className="p-6 text-center text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
                   Nenhum item cadastrado no plano de comunicação. Clique no símbolo + acima para inserir.
                 </div>
               ) : (
-                <div className="divide-y divide-[#E5E7EB]">
+                <div className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
                   {comunicacao.map((com, idx) => (
                     <div
                       key={com.id}
@@ -1071,7 +1071,7 @@ export function PlanningTab({
                             ),
                           })
                         }
-                        className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                        className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                       />
                       <input
                         type="text"
@@ -1087,7 +1087,7 @@ export function PlanningTab({
                             ),
                           })
                         }
-                        className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                        className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                       />
                       <input
                         type="text"
@@ -1103,7 +1103,7 @@ export function PlanningTab({
                             ),
                           })
                         }
-                        className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                        className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                       />
                       <input
                         type="text"
@@ -1119,7 +1119,7 @@ export function PlanningTab({
                             ),
                           })
                         }
-                        className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                        className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                       />
                       <input
                         type="text"
@@ -1135,7 +1135,7 @@ export function PlanningTab({
                             ),
                           })
                         }
-                        className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                        className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                       />
                       {canEdit ? (
                         <button
@@ -1147,7 +1147,7 @@ export function PlanningTab({
                             })
                           }
                           aria-label={`Remover item de comunicação ${idx + 1}`}
-                          className="p-1 text-[#9CA3AF] hover:text-[#DC2626] justify-self-center cursor-pointer"
+                          className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] justify-self-center cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1165,13 +1165,13 @@ export function PlanningTab({
 
       {/* Conteúdo da Sub-aba: GESTÃO DE QUALIDADE */}
       {activeSection === 'qualidade' && (
-        <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-          <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
+        <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+          <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
             <div>
-              <h2 className="text-[13px] font-semibold text-[#111827]">
+              <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Gestão de Qualidade ({qualidade.length})
               </h2>
-              <p className="text-[11px] text-[#6B7280]">
+              <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                 Aponte cada entrega do projeto, seu critério de aceitação e a forma de assumir/validar o critério.
               </p>
             </div>
@@ -1180,7 +1180,7 @@ export function PlanningTab({
 
           <div className="overflow-x-auto">
             <div className="min-w-[660px]">
-              <div className="grid grid-cols-[minmax(180px,1fr)_minmax(220px,1.3fr)_minmax(220px,1.3fr)_36px] gap-2 px-4 py-2 bg-[#FAFAFA] border-b border-[#E5E7EB] text-[11px] font-medium text-[#6B7280]">
+              <div className="grid grid-cols-[minmax(180px,1fr)_minmax(220px,1.3fr)_minmax(220px,1.3fr)_36px] gap-2 px-4 py-2 bg-[#FAFAFA] dark:bg-[#1A1F28] border-b border-[#E5E7EB] dark:border-[#252C38] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                 <div>Entrega do Projeto</div>
                 <div>Critério de Aceitação</div>
                 <div>Forma de Assumir o Critério</div>
@@ -1188,11 +1188,11 @@ export function PlanningTab({
               </div>
 
               {qualidade.length === 0 ? (
-                <div className="p-6 text-center text-[12px] text-[#9CA3AF]">
+                <div className="p-6 text-center text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
                   Nenhum critério de qualidade cadastrado. Clique no símbolo + acima para inserir.
                 </div>
               ) : (
-                <div className="divide-y divide-[#E5E7EB]">
+                <div className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
                   {qualidade.map((q, idx) => (
                     <div
                       key={q.id}
@@ -1212,7 +1212,7 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className="px-2 py-1 text-[12px] font-medium border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                    className="px-2 py-1 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                   />
                   <input
                     type="text"
@@ -1230,7 +1230,7 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                   />
                   <input
                     type="text"
@@ -1246,7 +1246,7 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                   />
                   {canEdit ? (
                     <button
@@ -1258,7 +1258,7 @@ export function PlanningTab({
                         })
                       }
                       aria-label={`Remover critério de qualidade ${idx + 1}`}
-                      className="p-1 text-[#9CA3AF] hover:text-[#DC2626] justify-self-center cursor-pointer"
+                      className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] justify-self-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1276,9 +1276,9 @@ export function PlanningTab({
 
       {/* Conteúdo da Sub-aba: RISCOS E REMEDIAÇÃO */}
       {activeSection === 'riscos' && (
-        <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-          <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
-            <h2 className="text-[13px] font-semibold text-[#111827]">
+        <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+          <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+            <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
               Riscos e Ações de Remediação ({planning.riscos.length})
             </h2>
             {smallPlusBtn('Adicionar risco e ação de remediação', addRisco)}
@@ -1286,7 +1286,7 @@ export function PlanningTab({
 
           <div className="overflow-x-auto">
             <div className="min-w-[700px]">
-              <div className="grid grid-cols-[minmax(190px,1.2fr)_100px_minmax(220px,1.4fr)_150px_36px] gap-2 px-4 py-2 bg-[#FAFAFA] border-b border-[#E5E7EB] text-[11px] font-medium text-[#6B7280]">
+              <div className="grid grid-cols-[minmax(190px,1.2fr)_100px_minmax(220px,1.4fr)_150px_36px] gap-2 px-4 py-2 bg-[#FAFAFA] dark:bg-[#1A1F28] border-b border-[#E5E7EB] dark:border-[#252C38] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                 <div>Risco Identificado</div>
                 <div>Nível</div>
                 <div>Ação de Remediação</div>
@@ -1295,11 +1295,11 @@ export function PlanningTab({
               </div>
 
               {planning.riscos.length === 0 ? (
-                <div className="p-6 text-center text-[12px] text-[#9CA3AF]">
+                <div className="p-6 text-center text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
                   Nenhum risco cadastrado. Clique no símbolo + acima para inserir.
                 </div>
               ) : (
-                <div className="divide-y divide-[#E5E7EB]">
+                <div className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
                   {planning.riscos.map((ris, idx) => (
                     <div
                       key={ris.id}
@@ -1319,7 +1319,7 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                   />
                   <select
                     disabled={!canEdit}
@@ -1335,12 +1335,12 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className={`px-2 py-1 text-[12px] font-medium border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB] ${
+                    className={`px-2 py-1 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B] ${
                       ris.nivel === 'alto'
-                        ? 'text-[#DC2626]'
+                        ? 'text-[#DC2626] dark:text-[#F87171]'
                         : ris.nivel === 'medio'
-                          ? 'text-[#D97706]'
-                          : 'text-[#15803D]'
+                          ? 'text-[#D97706] dark:text-[#FBBF24]'
+                          : 'text-[#15803D] dark:text-[#86EFAC]'
                     }`}
                   >
                     <option value="baixo">Baixo</option>
@@ -1361,7 +1361,7 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                   />
                   <input
                     type="text"
@@ -1377,7 +1377,7 @@ export function PlanningTab({
                         ),
                       })
                     }
-                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F9FAFB]"
+                    className="px-2 py-1 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B]"
                   />
                   {canEdit ? (
                     <button
@@ -1389,7 +1389,7 @@ export function PlanningTab({
                         })
                       }
                       aria-label={`Remover risco ${idx + 1}`}
-                      className="p-1 text-[#9CA3AF] hover:text-[#DC2626] justify-self-center cursor-pointer"
+                      className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] justify-self-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1406,9 +1406,9 @@ export function PlanningTab({
       )}
 
       {/* Relatórios de Planejamento (Gerados e Anexados) */}
-      <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
-          <h2 className="text-[13px] font-semibold text-[#111827]">
+      <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+        <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+          <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
             Relatórios de Planejamento ({planning.relatorios.length})
           </h2>
           {canEdit && (
@@ -1417,7 +1417,7 @@ export function PlanningTab({
               onClick={handleGenerateReport}
               aria-label="Gerar novo relatório de planejamento"
               title="Gerar relatório com dados atuais"
-              className="w-6 h-6 inline-flex items-center justify-center border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+              className="w-6 h-6 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -1425,11 +1425,11 @@ export function PlanningTab({
         </div>
 
         {planning.relatorios.length === 0 ? (
-          <div className="p-5 text-center text-[12px] text-[#9CA3AF]">
+          <div className="p-5 text-center text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
             Nenhum relatório gerado ou anexado neste projeto.
           </div>
         ) : (
-          <div className="divide-y divide-[#E5E7EB]">
+          <div className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
             {planning.relatorios.map((rep) => (
               <div
                 key={rep.id}
@@ -1437,12 +1437,12 @@ export function PlanningTab({
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 border border-[#D1D5DB] bg-[#F9FAFB] text-[#374151] rounded-[2px]">
+                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] text-[#374151] dark:text-[#CBD5E1] rounded-[2px]">
                       {rep.kind === 'gerado' ? 'Gerado' : 'Anexado'}
                     </span>
-                    <span className="font-medium text-[#111827] truncate">{rep.name}</span>
+                    <span className="font-medium text-[#111827] dark:text-[#F1F5F9] truncate">{rep.name}</span>
                   </div>
-                  <div className="text-[11px] font-mono text-[#6B7280] mt-0.5">
+                  <div className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
                     {rep.fileType} · {rep.sizeLabel} · {rep.createdAt} · {rep.createdBy}
                   </div>
                 </div>
@@ -1452,7 +1452,7 @@ export function PlanningTab({
                     <button
                       type="button"
                       onClick={() => setPreviewReport(rep)}
-                      className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                      className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
                     >
                       Visualizar
                     </button>
@@ -1461,13 +1461,13 @@ export function PlanningTab({
                     <button
                       type="button"
                       onClick={() => handleDownloadReport(rep)}
-                      className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                      className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 cursor-pointer"
                     >
                       <Download className="w-3 h-3" />
                       <span>Baixar</span>
                     </button>
                   ) : (
-                    <span className="px-2 py-0.5 text-[10px] font-mono text-[#9CA3AF] border border-[#E5E7EB] bg-[#F9FAFB] rounded-[2px]">
+                    <span className="px-2 py-0.5 text-[10px] font-mono text-[#9CA3AF] dark:text-[#64748B] border border-[#E5E7EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px]">
                       Indisponível (legado)
                     </span>
                   )}
@@ -1484,7 +1484,7 @@ export function PlanningTab({
                         });
                       }}
                       aria-label={`Remover relatório ${rep.name}`}
-                      className="p-1 text-[#9CA3AF] hover:text-[#DC2626] cursor-pointer"
+                      className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1504,13 +1504,13 @@ export function PlanningTab({
           aria-label="Pré-visualização do Relatório de Planejamento"
           className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-2 sm:p-4"
         >
-          <div className="w-full max-w-4xl bg-white border border-[#D1D5DB] rounded-[2px] flex flex-col max-h-[92vh]">
-            <div className="px-4 sm:px-5 py-3 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between gap-2 shrink-0">
+          <div className="w-full max-w-4xl bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] flex flex-col max-h-[92vh]">
+            <div className="px-4 sm:px-5 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
-                <h3 className="text-[14px] sm:text-[15px] font-semibold text-[#111827] truncate">
+                <h3 className="text-[14px] sm:text-[15px] font-semibold text-[#111827] dark:text-[#F1F5F9] truncate">
                   Relatório Executivo de Planejamento — {project.name}
                 </h3>
-                <div className="text-[11px] font-mono text-[#6B7280] truncate">
+                <div className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] truncate">
                   {teamName} · {previewReport.name} · Emitido por {previewReport.createdBy} ({previewReport.createdAt})
                 </div>
               </div>
@@ -1518,48 +1518,48 @@ export function PlanningTab({
                 type="button"
                 onClick={() => setPreviewReport(null)}
                 aria-label="Fechar relatório"
-                className="p-1.5 text-[#6B7280] hover:text-[#111827] shrink-0 cursor-pointer"
+                className="p-1.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-6 bg-white" data-testid="planning-executive-preview">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-6 bg-white dark:bg-[#161B22]" data-testid="planning-executive-preview">
               {/* Resumo quantitativo */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">Entregáveis</div>
-                  <div className="text-[16px] font-semibold font-mono text-[#111827] tabular-nums">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">Entregáveis</div>
+                  <div className="text-[16px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {planning.escopoEntregaveis.length}
                   </div>
                 </div>
-                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">Stakeholders</div>
-                  <div className="text-[16px] font-semibold font-mono text-[#111827] tabular-nums">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">Stakeholders</div>
+                  <div className="text-[16px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {planning.pessoas.length}
                   </div>
                 </div>
-                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">Premissas/Restr.</div>
-                  <div className="text-[16px] font-semibold font-mono text-[#111827] tabular-nums">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">Premissas/Restr.</div>
+                  <div className="text-[16px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {planning.premissas.length + restricoes.length}
                   </div>
                 </div>
-                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">Comunicação</div>
-                  <div className="text-[16px] font-semibold font-mono text-[#111827] tabular-nums">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">Comunicação</div>
+                  <div className="text-[16px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {comunicacao.length}
                   </div>
                 </div>
-                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">Qualidade</div>
-                  <div className="text-[16px] font-semibold font-mono text-[#111827] tabular-nums">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">Qualidade</div>
+                  <div className="text-[16px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {qualidade.length}
                   </div>
                 </div>
-                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">Riscos</div>
-                  <div className="text-[16px] font-semibold font-mono text-[#111827] tabular-nums">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">Riscos</div>
+                  <div className="text-[16px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {planning.riscos.length}
                   </div>
                 </div>
@@ -1567,41 +1567,41 @@ export function PlanningTab({
 
               {/* 1. Escopo */}
               <section className="space-y-3">
-                <h4 className="text-[13px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1">
+                <h4 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-1">
                   1. Declaração de Escopo, Entregáveis e Exclusões
                 </h4>
-                <div className="border border-[#E4E6EB] bg-[#F9FAFB] p-3 rounded-[2px] text-[12px] text-[#374151] leading-relaxed">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] p-3 rounded-[2px] text-[12px] text-[#374151] dark:text-[#CBD5E1] leading-relaxed">
                   {planning.escopoDeclaracao.trim() || 'Declaração de escopo não preenchida.'}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-hidden">
-                    <div className="px-3 py-1.5 bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] font-semibold text-[#111827]">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-hidden">
+                    <div className="px-3 py-1.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                       Entregáveis Principais ({planning.escopoEntregaveis.length})
                     </div>
                     {planning.escopoEntregaveis.length === 0 ? (
-                      <div className="p-3 text-[12px] text-[#6B7280]">Nenhum entregável cadastrado.</div>
+                      <div className="p-3 text-[12px] text-[#6B7280] dark:text-[#94A3B8]">Nenhum entregável cadastrado.</div>
                     ) : (
-                      <ul className="divide-y divide-[#F1F3F5] text-[12px]">
+                      <ul className="divide-y divide-[#F1F3F5] dark:divide-[#1E2430] text-[12px]">
                         {planning.escopoEntregaveis.map((ent, idx) => (
-                          <li key={ent.id} className="px-3 py-1.5 text-[#111827]">
-                            <span className="font-mono text-[#6B7280] mr-1.5">{idx + 1}.</span>
+                          <li key={ent.id} className="px-3 py-1.5 text-[#111827] dark:text-[#F1F5F9]">
+                            <span className="font-mono text-[#6B7280] dark:text-[#94A3B8] mr-1.5">{idx + 1}.</span>
                             {ent.text || '—'}
                           </li>
                         ))}
                       </ul>
                     )}
                   </div>
-                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-hidden">
-                    <div className="px-3 py-1.5 bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] font-semibold text-[#111827]">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-hidden">
+                    <div className="px-3 py-1.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                       Exclusões do Escopo ({planning.escopoExclusoes.length})
                     </div>
                     {planning.escopoExclusoes.length === 0 ? (
-                      <div className="p-3 text-[12px] text-[#6B7280]">Nenhuma exclusão registrada.</div>
+                      <div className="p-3 text-[12px] text-[#6B7280] dark:text-[#94A3B8]">Nenhuma exclusão registrada.</div>
                     ) : (
-                      <ul className="divide-y divide-[#F1F3F5] text-[12px]">
+                      <ul className="divide-y divide-[#F1F3F5] dark:divide-[#1E2430] text-[12px]">
                         {planning.escopoExclusoes.map((exc, idx) => (
-                          <li key={exc.id} className="px-3 py-1.5 text-[#111827]">
-                            <span className="font-mono text-[#6B7280] mr-1.5">{idx + 1}.</span>
+                          <li key={exc.id} className="px-3 py-1.5 text-[#111827] dark:text-[#F1F5F9]">
+                            <span className="font-mono text-[#6B7280] dark:text-[#94A3B8] mr-1.5">{idx + 1}.</span>
                             {exc.text || '—'}
                           </li>
                         ))}
@@ -1613,18 +1613,18 @@ export function PlanningTab({
 
               {/* 2. Partes Interessadas */}
               <section className="space-y-2">
-                <h4 className="text-[13px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1">
+                <h4 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-1">
                   2. Partes Interessadas ({planning.pessoas.length})
                 </h4>
                 {planning.pessoas.length === 0 ? (
-                  <div className="text-[12px] text-[#6B7280] border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
+                  <div className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
                     Nenhuma parte interessada cadastrada.
                   </div>
                 ) : (
-                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                     <table className="w-full min-w-[520px] text-left border-collapse text-[12px]">
                       <thead>
-                        <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                        <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                           <th className="py-1.5 px-3 font-medium">Nome</th>
                           <th className="py-1.5 px-2 font-medium">Parte</th>
                           <th className="py-1.5 px-2 font-medium">Função</th>
@@ -1633,11 +1633,11 @@ export function PlanningTab({
                       </thead>
                       <tbody>
                         {planning.pessoas.map((p) => (
-                          <tr key={p.id} className="border-b border-[#F1F3F5] last:border-b-0">
-                            <td className="py-1.5 px-3 font-medium text-[#111827]">{p.nome || '—'}</td>
-                            <td className="py-1.5 px-2 text-[#4B5563]">{p.parte || '—'}</td>
-                            <td className="py-1.5 px-2 text-[#4B5563]">{p.funcao || '—'}</td>
-                            <td className="py-1.5 px-3 font-mono text-[#4B5563]">{p.contato || '—'}</td>
+                          <tr key={p.id} className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0">
+                            <td className="py-1.5 px-3 font-medium text-[#111827] dark:text-[#F1F5F9]">{p.nome || '—'}</td>
+                            <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">{p.parte || '—'}</td>
+                            <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">{p.funcao || '—'}</td>
+                            <td className="py-1.5 px-3 font-mono text-[#4B5563] dark:text-[#94A3B8]">{p.contato || '—'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1648,18 +1648,18 @@ export function PlanningTab({
 
               {/* 3. Premissas e Restrições */}
               <section className="space-y-2">
-                <h4 className="text-[13px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1">
+                <h4 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-1">
                   3. Premissas ({planning.premissas.length}) e Restrições ({restricoes.length})
                 </h4>
                 {planning.premissas.length === 0 && restricoes.length === 0 ? (
-                  <div className="text-[12px] text-[#6B7280] border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
+                  <div className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
                     Nenhuma premissa ou restrição cadastrada.
                   </div>
                 ) : (
-                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                     <table className="w-full min-w-[500px] text-left border-collapse text-[12px]">
                       <thead>
-                        <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                        <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                           <th className="py-1.5 px-3 font-medium w-28">Tipo</th>
                           <th className="py-1.5 px-2 font-medium">Título</th>
                           <th className="py-1.5 px-3 font-medium">Descrição</th>
@@ -1667,17 +1667,17 @@ export function PlanningTab({
                       </thead>
                       <tbody>
                         {planning.premissas.map((p) => (
-                          <tr key={p.id} className="border-b border-[#F1F3F5]">
-                            <td className="py-1.5 px-3 font-mono text-[11px] text-[#1D4ED8]">Premissa</td>
-                            <td className="py-1.5 px-2 font-medium text-[#111827]">{p.titulo || '—'}</td>
-                            <td className="py-1.5 px-3 text-[#4B5563]">{p.descricao || '—'}</td>
+                          <tr key={p.id} className="border-b border-[#F1F3F5] dark:border-[#1E2430]">
+                            <td className="py-1.5 px-3 font-mono text-[11px] text-[#1D4ED8] dark:text-[#93C5FD]">Premissa</td>
+                            <td className="py-1.5 px-2 font-medium text-[#111827] dark:text-[#F1F5F9]">{p.titulo || '—'}</td>
+                            <td className="py-1.5 px-3 text-[#4B5563] dark:text-[#94A3B8]">{p.descricao || '—'}</td>
                           </tr>
                         ))}
                         {restricoes.map((r) => (
-                          <tr key={r.id} className="border-b border-[#F1F3F5] last:border-b-0">
-                            <td className="py-1.5 px-3 font-mono text-[11px] text-[#B45309]">Restrição</td>
-                            <td className="py-1.5 px-2 font-medium text-[#111827]">{r.titulo || '—'}</td>
-                            <td className="py-1.5 px-3 text-[#4B5563]">{r.descricao || '—'}</td>
+                          <tr key={r.id} className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0">
+                            <td className="py-1.5 px-3 font-mono text-[11px] text-[#B45309] dark:text-[#FCD34D]">Restrição</td>
+                            <td className="py-1.5 px-2 font-medium text-[#111827] dark:text-[#F1F5F9]">{r.titulo || '—'}</td>
+                            <td className="py-1.5 px-3 text-[#4B5563] dark:text-[#94A3B8]">{r.descricao || '—'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1688,18 +1688,18 @@ export function PlanningTab({
 
               {/* 4. Plano de Comunicação */}
               <section className="space-y-2">
-                <h4 className="text-[13px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1">
+                <h4 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-1">
                   4. Plano de Comunicação ({comunicacao.length})
                 </h4>
                 {comunicacao.length === 0 ? (
-                  <div className="text-[12px] text-[#6B7280] border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
+                  <div className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
                     Nenhum item de comunicação cadastrado.
                   </div>
                 ) : (
-                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                     <table className="w-full min-w-[560px] text-left border-collapse text-[12px]">
                       <thead>
-                        <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                        <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                           <th className="py-1.5 px-3 font-medium">Público</th>
                           <th className="py-1.5 px-2 font-medium">Informação</th>
                           <th className="py-1.5 px-2 font-medium">Canal</th>
@@ -1709,12 +1709,12 @@ export function PlanningTab({
                       </thead>
                       <tbody>
                         {comunicacao.map((c) => (
-                          <tr key={c.id} className="border-b border-[#F1F3F5] last:border-b-0">
-                            <td className="py-1.5 px-3 font-medium text-[#111827]">{c.publico || '—'}</td>
-                            <td className="py-1.5 px-2 text-[#4B5563]">{c.informacao || '—'}</td>
-                            <td className="py-1.5 px-2 text-[#4B5563]">{c.canal || '—'}</td>
-                            <td className="py-1.5 px-2 text-[#4B5563]">{c.frequencia || '—'}</td>
-                            <td className="py-1.5 px-3 text-[#4B5563]">{c.responsavel || '—'}</td>
+                          <tr key={c.id} className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0">
+                            <td className="py-1.5 px-3 font-medium text-[#111827] dark:text-[#F1F5F9]">{c.publico || '—'}</td>
+                            <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">{c.informacao || '—'}</td>
+                            <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">{c.canal || '—'}</td>
+                            <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">{c.frequencia || '—'}</td>
+                            <td className="py-1.5 px-3 text-[#4B5563] dark:text-[#94A3B8]">{c.responsavel || '—'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1725,18 +1725,18 @@ export function PlanningTab({
 
               {/* 5. Gestão de Qualidade */}
               <section className="space-y-2">
-                <h4 className="text-[13px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1">
+                <h4 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-1">
                   5. Gestão de Qualidade ({qualidade.length})
                 </h4>
                 {qualidade.length === 0 ? (
-                  <div className="text-[12px] text-[#6B7280] border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
+                  <div className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
                     Nenhum critério de qualidade cadastrado.
                   </div>
                 ) : (
-                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                     <table className="w-full min-w-[540px] text-left border-collapse text-[12px]">
                       <thead>
-                        <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                        <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                           <th className="py-1.5 px-3 font-medium">Entrega do Projeto</th>
                           <th className="py-1.5 px-2 font-medium">Critério de Aceitação</th>
                           <th className="py-1.5 px-3 font-medium">Forma de Assumir</th>
@@ -1744,10 +1744,10 @@ export function PlanningTab({
                       </thead>
                       <tbody>
                         {qualidade.map((q) => (
-                          <tr key={q.id} className="border-b border-[#F1F3F5] last:border-b-0">
-                            <td className="py-1.5 px-3 font-medium text-[#111827]">{q.entrega || '—'}</td>
-                            <td className="py-1.5 px-2 text-[#4B5563]">{q.criterioAceitacao || '—'}</td>
-                            <td className="py-1.5 px-3 text-[#4B5563]">{q.formaAssumir || '—'}</td>
+                          <tr key={q.id} className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0">
+                            <td className="py-1.5 px-3 font-medium text-[#111827] dark:text-[#F1F5F9]">{q.entrega || '—'}</td>
+                            <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">{q.criterioAceitacao || '—'}</td>
+                            <td className="py-1.5 px-3 text-[#4B5563] dark:text-[#94A3B8]">{q.formaAssumir || '—'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1758,18 +1758,18 @@ export function PlanningTab({
 
               {/* 6. Riscos e Remediação */}
               <section className="space-y-2">
-                <h4 className="text-[13px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1">
+                <h4 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-1">
                   6. Matriz de Riscos e Remediação ({planning.riscos.length})
                 </h4>
                 {planning.riscos.length === 0 ? (
-                  <div className="text-[12px] text-[#6B7280] border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
+                  <div className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
                     Nenhum risco registrado.
                   </div>
                 ) : (
-                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                     <table className="w-full min-w-[540px] text-left border-collapse text-[12px]">
                       <thead>
-                        <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                        <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                           <th className="py-1.5 px-3 font-medium">Risco</th>
                           <th className="py-1.5 px-2 font-medium">Nível</th>
                           <th className="py-1.5 px-2 font-medium">Ação de Remediação</th>
@@ -1778,21 +1778,21 @@ export function PlanningTab({
                       </thead>
                       <tbody>
                         {planning.riscos.map((r) => (
-                          <tr key={r.id} className="border-b border-[#F1F3F5] last:border-b-0">
-                            <td className="py-1.5 px-3 font-medium text-[#111827]">{r.risco || '—'}</td>
+                          <tr key={r.id} className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0">
+                            <td className="py-1.5 px-3 font-medium text-[#111827] dark:text-[#F1F5F9]">{r.risco || '—'}</td>
                             <td
                               className={`py-1.5 px-2 font-mono text-[11px] font-semibold uppercase ${
                                 r.nivel === 'alto'
-                                  ? 'text-[#DC2626]'
+                                  ? 'text-[#DC2626] dark:text-[#F87171]'
                                   : r.nivel === 'medio'
-                                    ? 'text-[#D97706]'
-                                    : 'text-[#15803D]'
+                                    ? 'text-[#D97706] dark:text-[#FBBF24]'
+                                    : 'text-[#15803D] dark:text-[#86EFAC]'
                               }`}
                             >
                               {r.nivel}
                             </td>
-                            <td className="py-1.5 px-2 text-[#4B5563]">{r.remediacao || '—'}</td>
-                            <td className="py-1.5 px-3 text-[#4B5563]">{r.responsavel || '—'}</td>
+                            <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">{r.remediacao || '—'}</td>
+                            <td className="py-1.5 px-3 text-[#4B5563] dark:text-[#94A3B8]">{r.responsavel || '—'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1802,8 +1802,8 @@ export function PlanningTab({
               </section>
 
               {/* 7. Rotina Mensal */}
-              <section className="border border-[#E4E6EB] bg-[#F9FAFB] px-3.5 py-2.5 rounded-[2px] text-[12px] text-[#374151]">
-                <span className="font-semibold text-[#111827]">
+              <section className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3.5 py-2.5 rounded-[2px] text-[12px] text-[#374151] dark:text-[#CBD5E1]">
+                <span className="font-semibold text-[#111827] dark:text-[#F1F5F9]">
                   7. Rotina de Envio de Relatório Mensal:
                 </span>{' '}
                 {planning.reportReminderEnabled
@@ -1818,18 +1818,18 @@ export function PlanningTab({
               </section>
             </div>
 
-            <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex flex-wrap justify-end gap-2 shrink-0">
+            <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex flex-wrap justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setPreviewReport(null)}
-                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] cursor-pointer"
+                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
               >
                 Fechar
               </button>
               <button
                 type="button"
                 onClick={() => handleDownloadReport(previewReport)}
-                className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Baixar (.md)</span>
@@ -1845,7 +1845,7 @@ export function PlanningTab({
                     generatedAt: previewReport.createdAt,
                   })
                 }
-                className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Baixar PDF</span>

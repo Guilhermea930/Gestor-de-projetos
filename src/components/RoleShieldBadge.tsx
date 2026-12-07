@@ -26,17 +26,17 @@ export function RoleShieldBadge({
               ? 'text-[#FCD34D]'
               : 'text-[#CBD5E1]'
       : role === 'superadmin'
-        ? 'text-[#B45309]'
+        ? 'text-[#B45309] dark:text-[#FBBF24]'
         : role === 'gestor'
-          ? 'text-[#1D4ED8]'
+          ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
           : role === 'operador'
-            ? 'text-[#047857]'
+            ? 'text-[#047857] dark:text-[#34D399]'
             : role === 'assistente'
-              ? 'text-[#B45309]'
-              : 'text-[#4B5563]';
+              ? 'text-[#B45309] dark:text-[#FCD34D]'
+              : 'text-[#4B5563] dark:text-[#CBD5E1]';
 
   const fillClass =
-    tone === 'dark-rail' ? 'fill-[#222429]' : 'fill-[#F9FAFB]';
+    tone === 'dark-rail' ? 'fill-[#222429] dark:fill-[#161B22]' : 'fill-[#F9FAFB] dark:fill-[#1C212B]';
 
   return (
     <span

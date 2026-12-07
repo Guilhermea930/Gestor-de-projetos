@@ -53,26 +53,26 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F8F9FB] flex items-center justify-center p-6">
-          <div className="w-full max-w-[460px] bg-white border border-[#E4E6EB] rounded-[2px] p-6 space-y-4">
-            <div className="flex items-center gap-2.5 text-[#B91C1C]">
+        <div className="min-h-screen bg-[#F8F9FB] dark:bg-[#0E1117] flex items-center justify-center p-6">
+          <div className="w-full max-w-[460px] bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] p-6 space-y-4">
+            <div className="flex items-center gap-2.5 text-[#B91C1C] dark:text-[#FCA5A5]">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <h1 className="text-[15px] font-semibold text-[#111827]">
+              <h1 className="text-[15px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Erro de sincronização ou permissão
               </h1>
             </div>
-            <p className="text-[13px] text-[#374151] leading-relaxed">
+            <p className="text-[13px] text-[#374151] dark:text-[#CBD5E1] leading-relaxed">
               {this.state.message}
             </p>
             {this.state.detail && (
-              <div className="px-3 py-2 bg-[#F9FAFB] border border-[#E4E6EB] rounded-[2px] text-[11px] font-mono text-[#6B7280]">
+              <div className="px-3 py-2 bg-[#F9FAFB] dark:bg-[#1C212B] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
                 {this.state.detail}
               </div>
             )}
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-3.5 py-2 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Recarregar MainProject</span>

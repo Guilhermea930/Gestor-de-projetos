@@ -330,13 +330,13 @@ export function TenantUsersView({
     >
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div className="flex-1 min-w-0 max-w-4xl">
-          <div className="text-[11px] font-medium text-[#6B7280]">
+          <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
             Ambiente Isolado · {tenant.name}
           </div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug mt-0.5">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug mt-0.5">
             Usuários e Convites do Tenant
           </h1>
-          <p className="text-[13px] text-[#4B5563] mt-0.5 leading-relaxed">
+          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5 leading-relaxed">
             Convide membros, ajuste perfis de acesso e inative ou reative usuários respeitando os limites contratuais. A inativação repõe imediatamente uma vaga na cota.
           </p>
         </div>
@@ -345,9 +345,9 @@ export function TenantUsersView({
             type="button"
             data-testid="open-daily-digest-from-users"
             onClick={onOpenDailyDigest}
-            className="h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[4px] inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+            className="h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
           >
-            <Mail className="w-3.5 h-3.5 text-[#2563EB]" />
+            <Mail className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA]" />
             <span>Relatório diário por e-mail</span>
           </button>
         )}
@@ -356,9 +356,9 @@ export function TenantUsersView({
       {showDevOriginNotice && (
         <div
           data-testid="invite-dev-origin-notice"
-          className="px-3.5 py-2.5 bg-[#EFF6FF] border border-[#BFDBFE] text-[#1E3A8A] text-[12px] rounded-[2px] flex items-start gap-2"
+          className="px-3.5 py-2.5 bg-[#EFF6FF] dark:bg-[#172554]/55 border border-[#BFDBFE] dark:border-[#1D4ED8]/50 text-[#1E3A8A] dark:text-[#BFDBFE] text-[12px] rounded-[2px] flex items-start gap-2"
         >
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#2563EB]" />
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#2563EB] dark:text-[#60A5FA]" />
           <div>
             {isLocalhostOrigin ? (
               <span>
@@ -376,14 +376,14 @@ export function TenantUsersView({
 
       {/* Regras e Cotas do Tenant */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="bg-white border border-[#D1D5DB] p-3.5 rounded-[2px]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-[#6B7280]">
+        <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] p-3.5 rounded-[2px]">
+          <div className="flex items-center justify-between text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
             <span>Usuários de Operação</span>
-            <span className="font-mono tabular-nums text-[#111827]">
+            <span className="font-mono tabular-nums text-[#111827] dark:text-[#F1F5F9]">
               {usage.operationUsed}/{usage.operationMax}
             </span>
           </div>
-          <div className="mt-2 h-1.5 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
+          <div className="mt-2 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
             <div
               className={`h-full ${
                 usage.operationRemaining === 0 ? 'bg-[#DC2626]' : 'bg-[#2563EB]'
@@ -396,21 +396,21 @@ export function TenantUsersView({
               }}
             />
           </div>
-          <div className="mt-1.5 text-[11px] text-[#4B5563]">
+          <div className="mt-1.5 text-[11px] text-[#4B5563] dark:text-[#94A3B8]">
             Inclui Gestor, Operador e Assistente ·{' '}
             <strong data-testid="op-remaining-count">{usage.operationRemaining}</strong>{' '}
             vaga(s) restante(s)
           </div>
         </div>
 
-        <div className="bg-white border border-[#D1D5DB] p-3.5 rounded-[2px]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-[#6B7280]">
+        <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] p-3.5 rounded-[2px]">
+          <div className="flex items-center justify-between text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
             <span>Usuários de Visualização</span>
-            <span className="font-mono tabular-nums text-[#111827]">
+            <span className="font-mono tabular-nums text-[#111827] dark:text-[#F1F5F9]">
               {usage.viewerUsed}/{usage.viewerMax}
             </span>
           </div>
-          <div className="mt-2 h-1.5 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
+          <div className="mt-2 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
             <div
               className={`h-full ${
                 usage.viewerRemaining === 0 ? 'bg-[#DC2626]' : 'bg-[#0D9488]'
@@ -424,23 +424,23 @@ export function TenantUsersView({
               }}
             />
           </div>
-          <div className="mt-1.5 text-[11px] text-[#4B5563]">
+          <div className="mt-1.5 text-[11px] text-[#4B5563] dark:text-[#94A3B8]">
             Perfil Visualizador (somente leitura) ·{' '}
             <strong data-testid="viewer-remaining-count">{usage.viewerRemaining}</strong>{' '}
             vaga(s) restante(s)
           </div>
         </div>
 
-        <div className="bg-white border border-[#D1D5DB] p-3.5 rounded-[2px]">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280]">
+        <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] p-3.5 rounded-[2px]">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
             <Calendar className="w-3.5 h-3.5" />
             <span>Vigência do Contrato</span>
           </div>
-          <div className="mt-1.5 text-[14px] font-mono font-semibold text-[#111827] tabular-nums">
+          <div className="mt-1.5 text-[14px] font-mono font-semibold text-[#111827] dark:text-[#F1F5F9] tabular-nums">
             {tenant.expiresAt ? `Desativação em ${tenant.expiresAt}` : 'Sem expiração'}
           </div>
-          <div className="mt-1 text-[11px] text-[#6B7280] flex items-center gap-1">
-            <ShieldCheck className="w-3 h-3 text-[#16A34A]" />
+          <div className="mt-1 text-[11px] text-[#6B7280] dark:text-[#94A3B8] flex items-center gap-1">
+            <ShieldCheck className="w-3 h-3 text-[#16A34A] dark:text-[#4ADE80]" />
             <span>
               {usage.inactiveCount > 0
                 ? `${usage.inactiveCount} inativo(s) · vagas repostas`
@@ -454,15 +454,15 @@ export function TenantUsersView({
       <form
         data-testid="invite-user-form"
         onSubmit={(e) => void handleSubmit(e)}
-        className="bg-white border border-[#D1D5DB] rounded-[2px] p-4 space-y-3"
+        className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-4 space-y-3"
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[13px] font-semibold text-[#111827] flex items-center gap-1.5">
-            <UserPlus className="w-4 h-4 text-[#4B5563]" />
+          <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
+            <UserPlus className="w-4 h-4 text-[#4B5563] dark:text-[#94A3B8]" />
             <span>Convidar Novo Usuário</span>
           </h2>
           {quotaReachedForRole && (
-            <span className="text-[11px] font-medium text-[#DC2626]">
+            <span className="text-[11px] font-medium text-[#DC2626] dark:text-[#F87171]">
               Limite atingido para {selectedCategory === 'operation' ? 'Operação' : 'Visualização'}
             </span>
           )}
@@ -471,7 +471,7 @@ export function TenantUsersView({
         {formError && (
           <div
             data-testid="invite-error-msg"
-            className="px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12px] rounded-[2px]"
+            className="px-3 py-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 text-[#B91C1C] dark:text-[#FCA5A5] text-[12px] rounded-[2px]"
           >
             {formError}
           </div>
@@ -480,7 +480,7 @@ export function TenantUsersView({
         {formWarning && (
           <div
             data-testid="invite-warning-msg"
-            className="px-3 py-2 bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[12px] rounded-[2px] flex items-start gap-2"
+            className="px-3 py-2 bg-[#FFFBEB] dark:bg-[#451A03]/50 border border-[#FDE68A] dark:border-[#B45309]/50 text-[#92400E] dark:text-[#FCD34D] text-[12px] rounded-[2px] flex items-start gap-2"
           >
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{formWarning}</span>
@@ -490,7 +490,7 @@ export function TenantUsersView({
         {successMsg && (
           <div
             data-testid="invite-success-msg"
-            className="px-3 py-2 bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-[12px] rounded-[2px] flex items-start gap-2"
+            className="px-3 py-2 bg-[#F0FDF4] dark:bg-[#052E16]/55 border border-[#BBF7D0] dark:border-[#15803D]/50 text-[#15803D] dark:text-[#86EFAC] text-[12px] rounded-[2px] flex items-start gap-2"
           >
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{successMsg}</span>
@@ -501,7 +501,7 @@ export function TenantUsersView({
           <div>
             <label
               htmlFor="invite-name"
-              className="block text-[11px] font-medium text-[#374151] mb-1"
+              className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
               Nome completo *
             </label>
@@ -511,14 +511,14 @@ export function TenantUsersView({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ex.: Ana Paula Souza"
-              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
             />
           </div>
 
           <div>
             <label
               htmlFor="invite-email"
-              className="block text-[11px] font-medium text-[#374151] mb-1"
+              className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
               E-mail *
             </label>
@@ -528,14 +528,14 @@ export function TenantUsersView({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="ana@empresa.com.br"
-              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
             />
           </div>
 
           <div>
             <label
               htmlFor="invite-title"
-              className="block text-[11px] font-medium text-[#374151] mb-1"
+              className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
               Cargo / Função
             </label>
@@ -545,14 +545,14 @@ export function TenantUsersView({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Ex.: Analista de Riscos"
-              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
             />
           </div>
 
           <div>
             <label
               htmlFor="invite-role"
-              className="block text-[11px] font-medium text-[#374151] mb-1"
+              className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
               Perfil de acesso *
             </label>
@@ -563,7 +563,7 @@ export function TenantUsersView({
                 setRole(e.target.value as Role);
                 setFormError('');
               }}
-              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
             >
               <option value="operador">Operador (Cota: Operação)</option>
               <option value="assistente">Assistente (Cota: Operação)</option>
@@ -574,7 +574,7 @@ export function TenantUsersView({
         </div>
 
         <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
-          <p className="text-[11px] text-[#6B7280]">
+          <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
             {!preCheck.allowed && quotaReachedForRole
               ? preCheck.reason
               : 'Ao enviar, o sistema dispara o link de acesso por e-mail e registra a confirmação de entrega.'}
@@ -583,7 +583,7 @@ export function TenantUsersView({
             type="submit"
             disabled={isSubmitting}
             data-testid="submit-invite-btn"
-            className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-60 rounded-[2px] flex items-center gap-1.5 shrink-0 cursor-pointer"
+            className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-60 rounded-[2px] flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
             <Mail className="w-3.5 h-3.5" />
             <span>{isSubmitting ? 'Enviando e-mail...' : 'Enviar Convite'}</span>
@@ -596,8 +596,8 @@ export function TenantUsersView({
           data-testid="roster-feedback-banner"
           className={`px-3.5 py-2.5 border rounded-[2px] text-[12px] flex items-center gap-2 ${
             rosterFeedback.kind === 'success'
-              ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
-              : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+              ? 'bg-[#F0FDF4] dark:bg-[#052E16]/55 border-[#BBF7D0] dark:border-[#15803D]/50 text-[#15803D] dark:text-[#86EFAC]'
+              : 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FECACA] dark:border-[#B91C1C]/50 text-[#B91C1C] dark:text-[#FCA5A5]'
           }`}
         >
           {rosterFeedback.kind === 'success' ? (
@@ -610,14 +610,14 @@ export function TenantUsersView({
       )}
 
       {/* Tabela de Usuários do Tenant */}
-      <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between gap-3 flex-wrap">
+      <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+        <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-[13px] font-semibold text-[#111827]">
+            <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
               Usuários Vinculados ({users.length})
             </h2>
             {usage.inactiveCount > 0 && (
-              <span className="px-1.5 py-0.5 text-[10px] font-mono bg-[#F3F4F6] text-[#4B5563] border border-[#D1D5DB] rounded-[2px]">
+              <span className="px-1.5 py-0.5 text-[10px] font-mono bg-[#F3F4F6] dark:bg-[#1E2430] text-[#4B5563] dark:text-[#94A3B8] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]">
                 {usage.inactiveCount} inativo(s)
               </span>
             )}
@@ -626,7 +626,7 @@ export function TenantUsersView({
             <div className="flex items-center gap-2 flex-wrap">
               {confirmingReset ? (
                 <>
-                  <span className="text-[11px] text-[#92400E]">
+                  <span className="text-[11px] text-[#92400E] dark:text-[#FCD34D]">
                     Resetar vínculos de login dos convidados (mantém projetos e tarefas)?
                   </span>
                   <button
@@ -641,7 +641,7 @@ export function TenantUsersView({
                     type="button"
                     disabled={isResettingBindings}
                     onClick={() => setConfirmingReset(false)}
-                    className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                    className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
                   >
                     Cancelar
                   </button>
@@ -650,7 +650,7 @@ export function TenantUsersView({
                 <button
                   type="button"
                   onClick={() => setConfirmingReset(true)}
-                  className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
                   title="Desvincula UIDs antigos para que os usuários façam login limpo sem perder tarefas ou projetos"
                 >
                   <RefreshCw className="w-3 h-3" />
@@ -664,7 +664,7 @@ export function TenantUsersView({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-[12px] min-w-[860px]">
             <thead>
-              <tr className="border-b border-[#E5E7EB] bg-[#FAFAFA] text-[11px] font-medium text-[#6B7280]">
+              <tr className="border-b border-[#E5E7EB] dark:border-[#252C38] bg-[#FAFAFA] dark:bg-[#1A1F28] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                 <th className="px-4 py-2">Usuário</th>
                 <th className="px-4 py-2">E-mail</th>
                 <th className="px-4 py-2">Cargo / Função</th>
@@ -674,7 +674,7 @@ export function TenantUsersView({
                 <th className="px-4 py-2 text-right">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5E7EB]">
+            <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
               {users.map((u) => {
                 const cat = getUserSeatCategory(u.role);
                 const inv = inviteByProfileId.get(u.id);
@@ -703,18 +703,18 @@ export function TenantUsersView({
                   <tr
                     key={u.id}
                     data-testid={`tenant-user-row-${u.id}`}
-                    className={isInactive ? 'bg-[#FAFAFA] text-[#6B7280]' : 'hover:bg-[#F9FAFB]'}
+                    className={isInactive ? 'bg-[#FAFAFA] dark:bg-[#1A1F28] text-[#6B7280] dark:text-[#94A3B8]' : 'hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'}
                   >
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-2">
                         <RoleShieldBadge role={u.role} size="sm" tone="light" />
-                        <span className="w-6 h-6 bg-[#E5E7EB] text-[#111827] text-[10px] font-semibold flex items-center justify-center rounded-[2px] shrink-0">
+                        <span className="w-6 h-6 bg-[#E5E7EB] dark:bg-[#2B3240] text-[#111827] dark:text-[#F1F5F9] text-[10px] font-semibold flex items-center justify-center rounded-[2px] shrink-0">
                           {u.initials}
                         </span>
                         <div className="min-w-0">
                           <div
                             className={`font-medium ${
-                              isInactive ? 'text-[#6B7280] line-through' : 'text-[#111827]'
+                              isInactive ? 'text-[#6B7280] dark:text-[#94A3B8] line-through' : 'text-[#111827] dark:text-[#F1F5F9]'
                             }`}
                           >
                             {u.name}
@@ -722,10 +722,10 @@ export function TenantUsersView({
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-[11px] text-[#4B5563]">
+                    <td className="px-4 py-2.5 font-mono text-[11px] text-[#4B5563] dark:text-[#94A3B8]">
                       {u.email || inv?.email || '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-[12px] text-[#374151]">
+                    <td className="px-4 py-2.5 text-[12px] text-[#374151] dark:text-[#CBD5E1]">
                       {onChangeUserTitle && editingTitleUserId === u.id ? (
                         <div className="flex items-center gap-1 min-w-[180px]">
                           <input
@@ -747,7 +747,7 @@ export function TenantUsersView({
                               }
                             }}
                             placeholder="Ex.: Analista de Riscos"
-                            className="flex-1 min-w-0 px-2 py-1 text-[11px] border border-[#2563EB] bg-white text-[#111827] rounded-[2px] focus:outline-none"
+                            className="flex-1 min-w-0 px-2 py-1 text-[11px] border border-[#2563EB] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] rounded-[2px] focus:outline-none"
                           />
                           <button
                             type="button"
@@ -756,7 +756,7 @@ export function TenantUsersView({
                             aria-label={`Salvar função de ${u.name}`}
                             title="Salvar função"
                             onClick={() => void handleSaveTitle(u)}
-                            className="p-1 bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-50 rounded-[2px] cursor-pointer shrink-0"
+                            className="p-1 bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-50 rounded-[2px] cursor-pointer shrink-0"
                           >
                             <Check className="w-3 h-3" />
                           </button>
@@ -766,7 +766,7 @@ export function TenantUsersView({
                             aria-label={`Cancelar edição da função de ${u.name}`}
                             title="Cancelar"
                             onClick={handleCancelEditTitle}
-                            className="p-1 border border-[#D1D5DB] bg-white text-[#4B5563] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer shrink-0"
+                            className="p-1 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer shrink-0"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -775,7 +775,7 @@ export function TenantUsersView({
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span
                             className={`truncate max-w-[200px] ${
-                              u.title ? 'text-[#374151]' : 'text-[#9CA3AF] italic'
+                              u.title ? 'text-[#374151] dark:text-[#CBD5E1]' : 'text-[#9CA3AF] dark:text-[#64748B] italic'
                             }`}
                           >
                             {u.title || 'Sem função'}
@@ -788,7 +788,7 @@ export function TenantUsersView({
                               aria-label={`Editar função de ${u.name}`}
                               title="Editar cargo / função"
                               onClick={() => handleStartEditTitle(u)}
-                              className="p-1 text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer shrink-0 disabled:opacity-50"
+                              className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer shrink-0 disabled:opacity-50"
                             >
                               <Pencil className="w-3 h-3" />
                             </button>
@@ -796,7 +796,7 @@ export function TenantUsersView({
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 font-medium text-[#111827]">
+                    <td className="px-4 py-2.5 font-medium text-[#111827] dark:text-[#F1F5F9]">
                       {onChangeUserRole ? (
                         <select
                           aria-label={`Alterar perfil de ${u.name}`}
@@ -814,7 +814,7 @@ export function TenantUsersView({
                               e.target.value as Exclude<Role, 'superadmin'>
                             )
                           }
-                          className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] rounded-[2px] focus:outline-none focus:border-[#2563EB] disabled:opacity-60 cursor-pointer"
+                          className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA] disabled:opacity-60 cursor-pointer"
                         >
                           {(['gestor', 'operador', 'assistente', 'visualizador'] as const).map(
                             (r) => {
@@ -844,7 +844,7 @@ export function TenantUsersView({
                       )}
                     </td>
                     <td className="px-4 py-2.5">
-                      <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#E5E7EB] bg-[#F9FAFB] text-[#374151] rounded-[2px] whitespace-nowrap">
+                      <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#E5E7EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] text-[#374151] dark:text-[#CBD5E1] rounded-[2px] whitespace-nowrap">
                         {cat === 'operation' ? 'Operação' : 'Visualização'}
                       </span>
                     </td>
@@ -853,10 +853,10 @@ export function TenantUsersView({
                         <span
                           className={`px-1.5 py-0.5 text-[10px] font-medium border rounded-[2px] whitespace-nowrap ${
                             isInactive
-                              ? 'bg-[#F3F4F6] text-[#4B5563] border-[#D1D5DB]'
+                              ? 'bg-[#F3F4F6] dark:bg-[#1E2430] text-[#4B5563] dark:text-[#94A3B8] border-[#D1D5DB] dark:border-[#303847]'
                               : isPendingInvite
-                                ? 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]'
-                                : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                                ? 'bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD] border-[#BFDBFE] dark:border-[#1D4ED8]/50'
+                                : 'bg-[#F0FDF4] dark:bg-[#052E16]/55 text-[#15803D] dark:text-[#86EFAC] border-[#BBF7D0] dark:border-[#15803D]/50'
                           }`}
                         >
                           {isInactive
@@ -866,7 +866,7 @@ export function TenantUsersView({
                               : 'Ativo'}
                         </span>
                         {isInactive && (
-                          <span className="text-[10px] text-[#6B7280]">
+                          <span className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                             Licença reposta na cota
                           </span>
                         )}
@@ -875,10 +875,10 @@ export function TenantUsersView({
                             <span
                               className={`text-[10px] ${
                                 emailStatus === 'enviado'
-                                  ? 'text-[#15803D]'
+                                  ? 'text-[#15803D] dark:text-[#86EFAC]'
                                   : emailStatus === 'falha'
-                                    ? 'text-[#B45309]'
-                                    : 'text-[#6B7280]'
+                                    ? 'text-[#B45309] dark:text-[#FCD34D]'
+                                    : 'text-[#6B7280] dark:text-[#94A3B8]'
                               }`}
                             >
                               {emailStatus === 'enviado'
@@ -888,7 +888,7 @@ export function TenantUsersView({
                                   : 'Envio pendente'}
                             </span>
                             {emailStatus === 'falha' && inv.emailDeliveryError && (
-                              <span className="text-[10px] text-[#92400E] leading-snug max-w-[260px] break-words">
+                              <span className="text-[10px] text-[#92400E] dark:text-[#FCD34D] leading-snug max-w-[260px] break-words">
                                 {inv.emailDeliveryError}
                               </span>
                             )}
@@ -905,7 +905,7 @@ export function TenantUsersView({
                                 type="button"
                                 disabled={resendingId === inv.id || isBusy}
                                 onClick={() => void handleResend(inv)}
-                                className="px-2 py-1 text-[10px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-60 rounded-[2px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                                className="px-2 py-1 text-[10px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] disabled:opacity-60 rounded-[2px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                               >
                                 <RefreshCw className="w-3 h-3" />
                                 <span>{resendingId === inv.id ? 'Enviando...' : 'Reenviar'}</span>
@@ -914,7 +914,7 @@ export function TenantUsersView({
                             <button
                               type="button"
                               onClick={() => void handleCopyInviteLink(u.id, u.email || inv.email)}
-                              className="px-2 py-1 text-[10px] font-medium border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                              className="px-2 py-1 text-[10px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                             >
                               <Copy className="w-3 h-3" />
                               <span>{copiedId === u.id ? 'Copiado!' : 'Copiar link'}</span>
@@ -925,7 +925,7 @@ export function TenantUsersView({
                                 tenant.id,
                                 tenant.name
                               )}
-                              className="px-2 py-1 text-[10px] font-medium border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1 whitespace-nowrap"
+                              className="px-2 py-1 text-[10px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1 whitespace-nowrap"
                               title="Enviar pelo seu aplicativo de e-mail"
                             >
                               <Mail className="w-3 h-3" />
@@ -949,8 +949,8 @@ export function TenantUsersView({
                             onClick={() => void handleToggleStatus(u, isInactive)}
                             className={`px-2 py-1 text-[10px] font-medium border rounded-[2px] inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-50 cursor-pointer ${
                               isInactive
-                                ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] hover:bg-[#DCFCE7]'
-                                : 'border-[#FECACA] bg-white text-[#B91C1C] hover:bg-[#FEF2F2]'
+                                ? 'border-[#BBF7D0] dark:border-[#15803D]/50 bg-[#F0FDF4] dark:bg-[#052E16]/55 text-[#15803D] dark:text-[#86EFAC] hover:bg-[#DCFCE7]'
+                                : 'border-[#FECACA] dark:border-[#B91C1C]/50 bg-white dark:bg-[#161B22] text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#7F1D1D]/45'
                             }`}
                           >
                             {isInactive ? (

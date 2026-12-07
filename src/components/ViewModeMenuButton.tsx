@@ -56,7 +56,7 @@ export function ViewModeMenuButton({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Alterar visualização (Lista, Kanban ou Gantt)"
-        className="h-7 w-7 inline-flex items-center justify-center bg-white text-[#374151] hover:text-[#111827] hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-[4px] transition-colors cursor-pointer"
+        className="h-7 w-7 inline-flex items-center justify-center bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#F9FAFB] dark:hover:bg-[#242B38] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] transition-colors cursor-pointer"
       >
         <Eye className="w-3.5 h-3.5" />
       </button>
@@ -66,9 +66,9 @@ export function ViewModeMenuButton({
           role="menu"
           aria-label="Escolher modo de visualização"
           data-testid={`${testId}-menu`}
-          className="absolute right-0 top-full mt-1.5 w-44 z-30 bg-white border border-[#D1D5DB] rounded-[4px] shadow-md py-1"
+          className="absolute right-0 top-full mt-1.5 w-44 z-30 bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] shadow-md py-1"
         >
-          <div className="px-2.5 py-1 text-[11px] font-medium text-[#6B7280] border-b border-[#F1F3F5]">
+          <div className="px-2.5 py-1 text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] border-b border-[#F1F3F5] dark:border-[#252C38]">
             Visualização
           </div>
           {VIEW_OPTIONS.map(({ value, label, Icon }) => {
@@ -85,19 +85,21 @@ export function ViewModeMenuButton({
                 }}
                 className={`w-full px-2.5 py-1.5 text-left text-[12px] font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                    : 'text-[#111827] hover:bg-[#F3F4F6]'
+                    ? 'bg-[#EFF6FF] dark:bg-[#172554]/60 text-[#1D4ED8] dark:text-[#93C5FD]'
+                    : 'text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38]'
                 }`}
               >
                 <span className="flex items-center gap-2">
                   <Icon
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      isSelected ? 'text-[#1D4ED8]' : 'text-[#4B5563]'
+                      isSelected
+                        ? 'text-[#1D4ED8] dark:text-[#93C5FD]'
+                        : 'text-[#4B5563] dark:text-[#94A3B8]'
                     }`}
                   />
                   <span>{label}</span>
                 </span>
-                {isSelected && <Check className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />}
+                {isSelected && <Check className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#93C5FD] shrink-0" />}
               </button>
             );
           })}

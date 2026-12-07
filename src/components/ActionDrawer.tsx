@@ -582,12 +582,12 @@ export function ActionDrawer({
     <div
       role="dialog"
       aria-label={`Detalhes de ${item.name}`}
-      className="fixed inset-y-0 right-0 z-40 w-full max-w-[480px] bg-white border-l border-[#D1D5DB] flex flex-col"
+      className="fixed inset-y-0 right-0 z-40 w-full max-w-[480px] bg-white dark:bg-[#161B22] border-l border-[#D1D5DB] dark:border-[#303847] flex flex-col"
     >
       {/* Top bar */}
-      <div className="px-4 py-3 border-b border-[#E4E6EB] bg-[#F9FAFB] flex items-center justify-between gap-2">
-        <div className="min-w-0 text-[11px] text-[#6B7280] flex items-center gap-1.5 truncate">
-          <span className="font-mono uppercase text-[#111827] font-semibold">
+      <div className="px-4 py-3 border-b border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] flex items-center justify-between gap-2">
+        <div className="min-w-0 text-[11px] text-[#6B7280] dark:text-[#94A3B8] flex items-center gap-1.5 truncate">
+          <span className="font-mono uppercase text-[#111827] dark:text-[#F1F5F9] font-semibold">
             {ITEM_TYPE_LABEL[item.itemType]}
           </span>
           {project && (
@@ -616,7 +616,7 @@ export function ActionDrawer({
               onClick={() => setConfirmDelete(true)}
               aria-label="Excluir registro"
               title="Excluir registro"
-              className="p-1 text-[#6B7280] hover:text-[#DC2626] hover:bg-[#FEE2E2] rounded-[2px] cursor-pointer"
+              className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] hover:bg-[#FEE2E2] dark:hover:bg-[#7F1D1D]/50 rounded-[2px] cursor-pointer"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -626,7 +626,7 @@ export function ActionDrawer({
             data-testid="drawer-close-btn"
             onClick={handleAttemptClose}
             aria-label="Fechar painel de detalhes"
-            className="p-1 text-[#6B7280] hover:text-[#111827] hover:bg-[#E5E7EB] rounded-[2px] cursor-pointer"
+            className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#E5E7EB] dark:hover:bg-[#2A3241] rounded-[2px] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -637,23 +637,23 @@ export function ActionDrawer({
         <div
           data-testid="drawer-close-blocked-banner"
           role="alert"
-          className="px-4 py-2 bg-[#FEF2F2] border-b border-[#FECACA] flex items-center gap-2 text-[11px] text-[#991B1B] font-medium shrink-0"
+          className="px-4 py-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-b border-[#FECACA] dark:border-[#B91C1C]/50 flex items-center gap-2 text-[11px] text-[#991B1B] dark:text-[#FCA5A5] font-medium shrink-0"
         >
-          <AlertTriangle className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
+          <AlertTriangle className="w-3.5 h-3.5 text-[#DC2626] dark:text-[#F87171] shrink-0" />
           <span>{breakdownCloseError}</span>
         </div>
       )}
 
       {allowDelete && confirmDelete && (
-        <div className="px-4 py-2 bg-[#FEF2F2] border-b border-[#FECACA] flex items-center justify-between gap-2 text-[12px]">
-          <span className="text-[#991B1B] font-medium">
+        <div className="px-4 py-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-b border-[#FECACA] dark:border-[#B91C1C]/50 flex items-center justify-between gap-2 text-[12px]">
+          <span className="text-[#991B1B] dark:text-[#FCA5A5] font-medium">
             Excluir este registro e subitens?
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setConfirmDelete(false)}
-              className="px-2 py-0.5 text-[11px] border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F9FAFB] rounded-[2px] cursor-pointer"
+              className="px-2 py-0.5 text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] rounded-[2px] cursor-pointer"
             >
               Cancelar
             </button>
@@ -690,10 +690,10 @@ export function ActionDrawer({
                   progress.isCompleted
                     ? 'bg-[#16A34A] border-[#16A34A] text-white'
                     : depSummary.isFinishBlocked
-                      ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                      ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
                       : allowComplete
-                        ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
-                        : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                        ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
+                        : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
                 }`}
               >
                 {progress.isCompleted ? (
@@ -715,14 +715,14 @@ export function ActionDrawer({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSaveName();
                   }}
-                  className="w-full text-[16px] font-semibold text-[#111827] border border-transparent hover:border-[#D1D5DB] focus:border-[#2563EB] px-1.5 py-0.5 -ml-1.5 rounded-[2px] focus:outline-none"
+                  className="w-full text-[16px] font-semibold text-[#111827] dark:text-[#F1F5F9] border border-transparent hover:border-[#D1D5DB] dark:hover:border-[#475569] focus:border-[#2563EB] dark:focus:border-[#60A5FA] px-1.5 py-0.5 -ml-1.5 rounded-[2px] focus:outline-none"
                 />
               ) : (
-                <h2 className="text-[16px] font-semibold text-[#111827]">{item.name}</h2>
+                <h2 className="text-[16px] font-semibold text-[#111827] dark:text-[#F1F5F9]">{item.name}</h2>
               )}
               {progress.totalUnits > 1 && (
-                <div className="mt-1 flex items-center gap-2 text-[11px] font-mono text-[#4B5563]">
-                  <div className="w-28 h-1.5 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
+                <div className="mt-1 flex items-center gap-2 text-[11px] font-mono text-[#4B5563] dark:text-[#94A3B8]">
+                  <div className="w-28 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
                     <div
                       className="h-full bg-[#2563EB]"
                       style={{ width: `${progress.percent}%` }}
@@ -740,7 +740,7 @@ export function ActionDrawer({
           {showExecutorNotice && (
             <div
               data-testid="executor-only-notice"
-              className="px-2.5 py-1.5 bg-[#EFF6FF] border border-[#BFDBFE] rounded-[2px] text-[11px] text-[#1E3A8A] flex items-center justify-between gap-2"
+              className="px-2.5 py-1.5 bg-[#EFF6FF] dark:bg-[#172554]/55 border border-[#BFDBFE] dark:border-[#1D4ED8]/50 rounded-[2px] text-[11px] text-[#1E3A8A] dark:text-[#BFDBFE] flex items-center justify-between gap-2"
             >
               <span>
                 Somente o executor atribuído pode concluir ou encerrar esta atividade.
@@ -760,7 +760,7 @@ export function ActionDrawer({
           {(currentUser.role === 'gestor' || currentUser.role === 'operador') &&
             scheduleStatus === 'em_vigor' &&
             listVersioned && (
-            <div className="px-2.5 py-1.5 bg-[#F8FAFC] border border-[#CBD5E1] rounded-[2px] text-[11px] text-[#475563] flex items-center gap-1.5">
+            <div className="px-2.5 py-1.5 bg-[#F8FAFC] dark:bg-[#1A1F28] border border-[#CBD5E1] dark:border-[#303847] rounded-[2px] text-[11px] text-[#475563] flex items-center gap-1.5">
               <Lock className="w-3 h-3 text-[#475563] shrink-0" />
               <span>
                 Cronograma em vigor — clique em &ldquo;Modificar Planejamento&rdquo; para alterar título, nível, peso, prazo ou bloqueios.
@@ -770,10 +770,10 @@ export function ActionDrawer({
         </div>
 
         {/* Grade de Metadados Operacionais */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border border-[#E4E6EB] bg-[#F9FAFB] p-3.5 rounded-[2px]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] p-3.5 rounded-[2px]">
           {/* Nível hierárquico (Tarefa / Etapa / Marco) */}
           <div>
-            <label htmlFor="drawer-item-type" className="block text-[11px] font-medium text-[#6B7280] mb-1">
+            <label htmlFor="drawer-item-type" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
               Nível hierárquico
             </label>
             <select
@@ -789,7 +789,7 @@ export function ActionDrawer({
                   `Alterou "${item.name}" para ${ITEM_TYPE_LABEL[nextType]}.`
                 );
               }}
-              className="w-full px-2 py-1.5 text-[12px] font-medium bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
+              className="w-full px-2 py-1.5 text-[12px] font-medium bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
             >
               {allowedItemTypes.includes('tarefa') && <option value="tarefa">Tarefa</option>}
               {allowedItemTypes.includes('etapa') && <option value="etapa">Etapa</option>}
@@ -800,7 +800,7 @@ export function ActionDrawer({
           {/* Peso manual da etapa */}
           {item.itemType === 'etapa' && (
             <div>
-              <label htmlFor="drawer-weight" className="block text-[11px] font-medium text-[#6B7280] mb-1">
+              <label htmlFor="drawer-weight" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
                 Peso da etapa
               </label>
               <input
@@ -820,14 +820,14 @@ export function ActionDrawer({
                     `Peso da etapa "${item.name}" ajustado para ${parsed}.`
                   );
                 }}
-                className="w-full px-2 py-1.5 text-[12px] font-mono bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
+                className="w-full px-2 py-1.5 text-[12px] font-mono bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
               />
             </div>
           )}
 
           {/* Status */}
           <div>
-            <label htmlFor="drawer-status" className="block text-[11px] font-medium text-[#6B7280] mb-1">
+            <label htmlFor="drawer-status" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
               Status
             </label>
             <select
@@ -852,7 +852,7 @@ export function ActionDrawer({
                   `Status alterado para ${STATUS_LABEL[nextStatus]}.`
                 );
               }}
-              className="w-full px-2 py-1.5 text-[12px] font-medium bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
+              className="w-full px-2 py-1.5 text-[12px] font-medium bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
             >
               <option value="pendente" disabled={item.completed && !allowComplete}>
                 Pendente
@@ -888,7 +888,7 @@ export function ActionDrawer({
 
           {/* Prioridade */}
           <div>
-            <label htmlFor="drawer-priority" className="block text-[11px] font-medium text-[#6B7280] mb-1">
+            <label htmlFor="drawer-priority" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
               Prioridade
             </label>
             <select
@@ -904,7 +904,7 @@ export function ActionDrawer({
                   `Prioridade alterada para ${nextPriority}.`
                 );
               }}
-              className="w-full px-2 py-1.5 text-[12px] font-medium bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
+              className="w-full px-2 py-1.5 text-[12px] font-medium bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
             >
               <option value="baixa">Baixa</option>
               <option value="normal">Normal</option>
@@ -916,7 +916,7 @@ export function ActionDrawer({
           {/* Data de início (quando não for marco) */}
           {item.itemType !== 'marco' && (
             <div>
-              <label htmlFor="drawer-startdate" className="block text-[11px] font-medium text-[#6B7280] mb-1">
+              <label htmlFor="drawer-startdate" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
                 Data de início
               </label>
               <input
@@ -937,14 +937,14 @@ export function ActionDrawer({
                     nextStart ? `Data de início definida para ${nextStart}.` : 'Data de início removida.'
                   );
                 }}
-                className="w-full px-2 py-1.5 text-[12px] font-mono bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
+                className="w-full px-2 py-1.5 text-[12px] font-mono bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
               />
             </div>
           )}
 
           {/* Vencimento */}
           <div>
-            <label htmlFor="drawer-duedate" className="block text-[11px] font-medium text-[#6B7280] mb-1">
+            <label htmlFor="drawer-duedate" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
               {item.itemType === 'marco' ? 'Data do marco' : 'Vencimento / Término'}
             </label>
             <input
@@ -965,14 +965,14 @@ export function ActionDrawer({
                   nextDate ? `Vencimento definido para ${nextDate}.` : 'Data de vencimento removida.'
                 );
               }}
-              className="w-full px-2 py-1.5 text-[12px] font-mono bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
+              className="w-full px-2 py-1.5 text-[12px] font-mono bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
             />
           </div>
 
           {/* Data de finalização (campo operacional dedicado — oculto para visualizador) */}
           {currentUser.role !== 'visualizador' && (
             <div className={item.itemType === 'marco' ? 'sm:col-span-2' : ''}>
-              <label htmlFor="drawer-completeddate" className="block text-[11px] font-medium text-[#6B7280] mb-1">
+              <label htmlFor="drawer-completeddate" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
                 Data de finalização
               </label>
               <input
@@ -986,9 +986,9 @@ export function ActionDrawer({
                     setDraftCompletedDate(item.completedDate ?? '');
                   }
                 }}
-                className="w-full px-2 py-1.5 text-[12px] font-mono bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
+                className="w-full px-2 py-1.5 text-[12px] font-mono bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
               />
-              <p className="mt-0.5 text-[10px] text-[#6B7280]">
+              <p className="mt-0.5 text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                 Registro operacional da data efetiva de conclusão.
               </p>
             </div>
@@ -996,7 +996,7 @@ export function ActionDrawer({
 
           {/* Responsável + Botão Assumir + Sugestão de menor carga */}
           <div className="sm:col-span-2">
-            <label htmlFor="drawer-assignee" className="block text-[11px] font-medium text-[#6B7280] mb-1">
+            <label htmlFor="drawer-assignee" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
               Responsável
             </label>
             <div className="flex items-center gap-1.5">
@@ -1061,13 +1061,13 @@ export function ActionDrawer({
         {/* Timer Discreto + Tempo Dedicado por Colaborador (Opcional) */}
         <div
           data-testid="drawer-time-tracker"
-          className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2.5 rounded-[2px] space-y-2"
+          className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2.5 rounded-[2px] space-y-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11px] text-[#4B5563]">
-              <Clock className="w-3.5 h-3.5 text-[#6B7280]" />
-              <span className="font-medium text-[#111827]">Tempo dedicado</span>
-              <span className="font-mono text-[#6B7280] tabular-nums">
+            <div className="flex items-center gap-1.5 text-[11px] text-[#4B5563] dark:text-[#94A3B8]">
+              <Clock className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
+              <span className="font-medium text-[#111827] dark:text-[#F1F5F9]">Tempo dedicado</span>
+              <span className="font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
                 · Total: {formatDurationCompact(totalDedicatedSeconds)}
               </span>
             </div>
@@ -1079,8 +1079,8 @@ export function ActionDrawer({
                     data-testid="drawer-timer-display"
                     className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 border rounded-[2px] ${
                       activeTimerSession.status === 'running'
-                        ? 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8] font-semibold'
-                        : 'border-[#D1D5DB] bg-white text-[#4B5563]'
+                        ? 'border-[#BFDBFE] dark:border-[#1D4ED8]/50 bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD] font-semibold'
+                        : 'border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8]'
                     }`}
                   >
                     {formatDurationHMS(activeTimerElapsed)}
@@ -1094,7 +1094,7 @@ export function ActionDrawer({
                     onClick={handleTimerPause}
                     aria-label="Pausar timer da atividade"
                     title="Pausar (pode retomar depois ou em outro dia)"
-                    className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Pause className="w-3 h-3" />
                     <span>Pausar</span>
@@ -1108,7 +1108,7 @@ export function ActionDrawer({
                       activeTimerSession ? 'Retomar timer da atividade' : 'Iniciar timer da atividade'
                     }
                     title="Timer opcional de dedicação"
-                    className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Play className="w-3 h-3" />
                     <span>{activeTimerSession ? 'Retomar' : 'Iniciar'}</span>
@@ -1123,7 +1123,7 @@ export function ActionDrawer({
                       onClick={handleTimerFinalize}
                       aria-label="Finalizar e registrar tempo dedicado"
                       title="Finalizar contagem atual"
-                      className="px-2 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Square className="w-2.5 h-2.5 fill-current" />
                       <span>Finalizar</span>
@@ -1134,7 +1134,7 @@ export function ActionDrawer({
                       onClick={handleTimerDiscard}
                       aria-label="Descartar contagem em aberto"
                       title="Descartar sessão em aberto"
-                      className="p-1 text-[#9CA3AF] hover:text-[#DC2626] rounded-[2px] cursor-pointer"
+                      className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] rounded-[2px] cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1145,24 +1145,24 @@ export function ActionDrawer({
           </div>
 
           {activeTimerSession?.status === 'paused' && (
-            <div className="text-[10px] text-[#6B7280]">
+            <div className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
               Timer pausado — salvo automaticamente para retomar ou finalizar quando preferir, inclusive em outro dia.
             </div>
           )}
 
           {collaboratorTimeSummaries.length > 0 && (
-            <div className="pt-1 border-t border-[#E5E7EB] flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+            <div className="pt-1 border-t border-[#E5E7EB] dark:border-[#252C38] flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
               {collaboratorTimeSummaries.map((sum) => (
-                <div key={sum.userId} className="inline-flex items-center gap-1.5 text-[#374151]">
-                  <span className="font-medium text-[#111827]">{sum.userName}:</span>
-                  <span className="font-mono tabular-nums text-[#2563EB]">
+                <div key={sum.userId} className="inline-flex items-center gap-1.5 text-[#374151] dark:text-[#CBD5E1]">
+                  <span className="font-medium text-[#111827] dark:text-[#F1F5F9]">{sum.userName}:</span>
+                  <span className="font-mono tabular-nums text-[#2563EB] dark:text-[#60A5FA]">
                     {formatDurationCompact(sum.totalSeconds)}
                   </span>
                   {sum.hasRunning && (
-                    <span className="text-[10px] text-[#15803D]">(ativo)</span>
+                    <span className="text-[10px] text-[#15803D] dark:text-[#86EFAC]">(ativo)</span>
                   )}
                   {!sum.hasRunning && sum.hasPaused && (
-                    <span className="text-[10px] text-[#D97706]">(pausado)</span>
+                    <span className="text-[10px] text-[#D97706] dark:text-[#FBBF24]">(pausado)</span>
                   )}
                 </div>
               ))}
@@ -1172,7 +1172,7 @@ export function ActionDrawer({
 
         {/* Descrição */}
         <div>
-          <label htmlFor="drawer-desc" className="block text-[12px] font-semibold text-[#111827] mb-1.5">
+          <label htmlFor="drawer-desc" className="block text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] mb-1.5">
             Descrição
           </label>
           <textarea
@@ -1183,7 +1183,7 @@ export function ActionDrawer({
             onChange={(e) => setEditingDesc(e.target.value)}
             onBlur={handleSaveDesc}
             placeholder="Adicione orientações, critérios de aceite ou observações..."
-            className="w-full px-3 py-2 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827] focus:outline-none focus:border-[#2563EB] disabled:bg-[#F9FAFB] disabled:text-[#6B7280]"
+            className="w-full px-3 py-2 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B] disabled:text-[#6B7280]"
           />
         </div>
 
@@ -1192,7 +1192,7 @@ export function ActionDrawer({
           <div
             ref={breakdownSectionRef}
             data-testid="drawer-breakdown"
-            className="border-t border-[#E4E6EB] pt-4 space-y-2.5"
+            className="border-t border-[#E4E6EB] dark:border-[#252C38] pt-4 space-y-2.5"
           >
             {currentUser.role !== 'visualizador' ? (
               <label className="flex items-start gap-2.5 cursor-pointer select-none">
@@ -1205,14 +1205,14 @@ export function ActionDrawer({
                   className="mt-0.5 w-3.5 h-3.5 accent-[#18191C] rounded-[2px] cursor-pointer disabled:opacity-60"
                 />
                 <span className="text-[12px] leading-snug">
-                  <strong className="text-[#111827]">Dividir em assentamentos</strong>
-                  <span className="block text-[10px] text-[#6B7280]">
+                  <strong className="text-[#111827] dark:text-[#F1F5F9]">Dividir em assentamentos</strong>
+                  <span className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                     Permite dividir a execução em assentamentos com percentuais que somam 100% e exibir uma barra proporcional de progresso.
                   </span>
                 </span>
               </label>
             ) : (
-              <div className="text-[12px] font-semibold text-[#111827]">
+              <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Assentamentos da atividade
               </div>
             )}
@@ -1221,13 +1221,13 @@ export function ActionDrawer({
               <div
                 className={`p-3 border rounded-[2px] space-y-2.5 ${
                   mustBalanceBeforeClose
-                    ? 'border-[#FCA5A5] bg-[#FEF2F2]/40'
-                    : 'border-[#E4E6EB] bg-[#F9FAFB]'
+                    ? 'border-[#FCA5A5] dark:border-[#B91C1C]/60 bg-[#FEF2F2]/40'
+                    : 'border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <div className="flex items-center gap-2">
-                    <div className="w-16 h-1 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
+                    <div className="w-16 h-1 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
                       <div
                         className={`h-full transition-all ${
                           (breakdownProgress?.percent ?? 0) === 100
@@ -1239,7 +1239,7 @@ export function ActionDrawer({
                     </div>
                     <span
                       data-testid="drawer-breakdown-percent"
-                      className="font-mono font-semibold text-[#111827] tabular-nums"
+                      className="font-mono font-semibold text-[#111827] dark:text-[#F1F5F9] tabular-nums"
                     >
                       {breakdownProgress?.percent ?? 0}%
                     </span>
@@ -1248,10 +1248,10 @@ export function ActionDrawer({
                     data-testid="drawer-breakdown-total-weight"
                     className={`text-[10px] font-mono font-semibold tabular-nums ${
                       breakdownItems.length === 0
-                        ? 'text-[#6B7280]'
+                        ? 'text-[#6B7280] dark:text-[#94A3B8]'
                         : breakdownWeightSummary.isValid100
-                          ? 'text-[#15803D]'
-                          : 'text-[#DC2626]'
+                          ? 'text-[#15803D] dark:text-[#86EFAC]'
+                          : 'text-[#DC2626] dark:text-[#F87171]'
                     }`}
                   >
                     Soma: {breakdownWeightSummary.totalWeight}% / 100%
@@ -1266,14 +1266,14 @@ export function ActionDrawer({
                 {breakdownCloseError && (
                   <div
                     data-testid="drawer-breakdown-validation-error"
-                    className="px-2.5 py-1.5 bg-[#FEF2F2] border border-[#FECACA] rounded-[2px] text-[11px] text-[#991B1B]"
+                    className="px-2.5 py-1.5 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 rounded-[2px] text-[11px] text-[#991B1B] dark:text-[#FCA5A5]"
                   >
                     {breakdownCloseError}
                   </div>
                 )}
 
                 {breakdownItems.length === 0 ? (
-                  <p className="text-[11px] text-[#6B7280]">
+                  <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                     Nenhum assentamento cadastrado ainda. Sem assentamentos, a conclusão conta como 0% ou 100%.
                   </p>
                 ) : (
@@ -1281,7 +1281,7 @@ export function ActionDrawer({
                     {breakdownItems.map((sub) => (
                       <li
                         key={sub.id}
-                        className="flex items-center justify-between gap-2 px-2 py-1.5 bg-white border border-[#E4E6EB] rounded-[2px]"
+                        className="flex items-center justify-between gap-2 px-2 py-1.5 bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]"
                       >
                         <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
                           {currentUser.role !== 'visualizador' ? (
@@ -1290,14 +1290,14 @@ export function ActionDrawer({
                               disabled={!allowBreakdown}
                               checked={sub.completed}
                               onChange={() => handleToggleBreakdownSubitem(sub.id)}
-                              className="rounded-[2px] border-[#9CA3AF]"
+                              className="rounded-[2px] border-[#9CA3AF] dark:border-[#475569]"
                             />
                           ) : (
                             <span
                               className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
                                 sub.completed
                                   ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                                  : 'bg-white border-[#D1D5DB]'
+                                  : 'bg-white dark:bg-[#161B22] border-[#D1D5DB] dark:border-[#303847]'
                               }`}
                             >
                               {sub.completed && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
@@ -1305,7 +1305,7 @@ export function ActionDrawer({
                           )}
                           <span
                             className={`text-[12px] truncate ${
-                              sub.completed ? 'line-through text-[#6B7280]' : 'text-[#111827]'
+                              sub.completed ? 'line-through text-[#6B7280] dark:text-[#94A3B8]' : 'text-[#111827] dark:text-[#F1F5F9]'
                             }`}
                           >
                             {sub.title}
@@ -1325,9 +1325,9 @@ export function ActionDrawer({
                                 handleUpdateBreakdownSubitemWeight(sub.id, e.target.value)
                               }
                               onBlur={() => handleCommitBreakdownSubitemWeight(sub)}
-                              className="w-20 pr-5 pl-1.5 py-0.5 text-[11px] font-mono text-right border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F3F4F6]"
+                              className="w-20 pr-5 pl-1.5 py-0.5 text-[11px] font-mono text-right border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430]"
                             />
-                            <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#6B7280]">
+                            <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
                               %
                             </span>
                           </div>
@@ -1336,7 +1336,7 @@ export function ActionDrawer({
                               type="button"
                               onClick={() => handleRemoveBreakdownSubitem(sub.id)}
                               aria-label={`Remover assentamento ${sub.title}`}
-                              className="text-[#9CA3AF] hover:text-[#DC2626] p-0.5 cursor-pointer"
+                              className="text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] p-0.5 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1356,7 +1356,7 @@ export function ActionDrawer({
                         placeholder="Ex.: Marcar a reunião..."
                         value={newBreakdownTitle}
                         onChange={(e) => setNewBreakdownTitle(e.target.value)}
-                        className="flex-1 min-w-0 px-2.5 py-1 text-[12px] bg-white border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                        className="flex-1 min-w-0 px-2.5 py-1 text-[12px] bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                       />
                       <div className="relative flex items-center shrink-0">
                         <input
@@ -1371,9 +1371,9 @@ export function ActionDrawer({
                             setBreakdownAddError(null);
                             setNewBreakdownWeight(e.target.value);
                           }}
-                          className="w-20 pr-5 pl-2 py-1 text-[12px] font-mono bg-white border border-[#D1D5DB] rounded-[2px] text-right"
+                          className="w-20 pr-5 pl-2 py-1 text-[12px] font-mono bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-right"
                         />
-                        <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#6B7280]">
+                        <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
                           %
                         </span>
                       </div>
@@ -1381,13 +1381,13 @@ export function ActionDrawer({
                         type="submit"
                         data-testid="drawer-breakdown-add-btn"
                         disabled={!newBreakdownTitle.trim()}
-                        className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-45 rounded-[2px] cursor-pointer shrink-0"
+                        className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-45 rounded-[2px] cursor-pointer shrink-0"
                       >
                         Incluir
                       </button>
                     </form>
                     {breakdownAddError && (
-                      <p className="text-[10px] text-[#DC2626]">{breakdownAddError}</p>
+                      <p className="text-[10px] text-[#DC2626] dark:text-[#F87171]">{breakdownAddError}</p>
                     )}
                   </div>
                 )}
@@ -1399,15 +1399,15 @@ export function ActionDrawer({
         {/* Dependências (Bloqueios FS/SS/FF/SF) */}
         <div
           data-testid="drawer-dependencies"
-          className="border-t border-[#E4E6EB] pt-4 space-y-3"
+          className="border-t border-[#E4E6EB] dark:border-[#252C38] pt-4 space-y-3"
         >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[12px] font-semibold text-[#111827] flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-[#6B7280]" />
+            <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
               <span>Dependências e Bloqueios</span>
             </h3>
             {(depSummary.isStartBlocked || depSummary.isFinishBlocked) && (
-              <span className="text-[11px] font-medium text-[#DC2626] shrink-0">
+              <span className="text-[11px] font-medium text-[#DC2626] dark:text-[#F87171] shrink-0">
                 Bloqueada ({depSummary.activeBlockers.length})
               </span>
             )}
@@ -1428,11 +1428,11 @@ export function ActionDrawer({
                 className="mt-0.5 w-3.5 h-3.5 accent-[#18191C] rounded-[2px] cursor-pointer disabled:cursor-not-allowed"
               />
               <span className="text-[12px] leading-snug">
-                <strong className="text-[#111827] inline-flex items-center gap-1">
-                  <Link2 className="w-3 h-3 text-[#4B5563]" />
+                <strong className="text-[#111827] dark:text-[#F1F5F9] inline-flex items-center gap-1">
+                  <Link2 className="w-3 h-3 text-[#4B5563] dark:text-[#94A3B8]" />
                   <span>Associar predecessor</span>
                 </strong>
-                <span className="block text-[10px] text-[#6B7280]">
+                <span className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                   {allowDependencies
                     ? 'Marque para escolher o modo (FS, SS, FF ou SF) e vincular uma atividade predecessora ou sucessora.'
                     : 'Cronograma em vigor — clique em "Modificar Planejamento" no projeto para associar predecessores.'}
@@ -1442,7 +1442,7 @@ export function ActionDrawer({
           )}
 
           {depSummary.isStartBlocked && (
-            <div className="px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] rounded-[2px] text-[11px] text-[#991B1B]">
+            <div className="px-3 py-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 rounded-[2px] text-[11px] text-[#991B1B] dark:text-[#FCA5A5]">
               Início e conclusão bloqueados por:{' '}
               <strong>
                 {depSummary.activeBlockerEntries
@@ -1455,7 +1455,7 @@ export function ActionDrawer({
           )}
 
           {depSummary.isFinishBlocked && !depSummary.isStartBlocked && (
-            <div className="px-3 py-2 bg-[#FFFBEB] border border-[#FDE68A] rounded-[2px] text-[11px] text-[#92400E]">
+            <div className="px-3 py-2 bg-[#FFFBEB] dark:bg-[#451A03]/50 border border-[#FDE68A] dark:border-[#B45309]/50 rounded-[2px] text-[11px] text-[#92400E] dark:text-[#FCD34D]">
               Pode ser iniciada, porém a conclusão aguarda:{' '}
               <strong>
                 {depSummary.activeBlockerEntries
@@ -1470,7 +1470,7 @@ export function ActionDrawer({
           {allowDependencies && isLinkingPredecessor && (
             <div
               data-testid="link-predecessor-panel"
-              className="p-3 border border-[#CBD5E1] bg-[#F8FAFC] rounded-[2px] space-y-2.5"
+              className="p-3 border border-[#CBD5E1] dark:border-[#303847] bg-[#F8FAFC] dark:bg-[#1A1F28] rounded-[2px] space-y-2.5"
             >
               <div className="flex items-center gap-1 p-0.5 bg-[#E5E7EB]/70 rounded-[2px]">
                 <button
@@ -1481,8 +1481,8 @@ export function ActionDrawer({
                   }}
                   className={`flex-1 px-2 py-1 text-[11px] font-medium rounded-[2px] transition-colors cursor-pointer ${
                     linkDirection === 'predecessor'
-                      ? 'bg-white text-[#111827]'
-                      : 'text-[#4B5563] hover:text-[#111827]'
+                      ? 'bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]'
+                      : 'text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
                   }`}
                 >
                   Predecessora (bloqueia esta)
@@ -1495,8 +1495,8 @@ export function ActionDrawer({
                   }}
                   className={`flex-1 px-2 py-1 text-[11px] font-medium rounded-[2px] transition-colors cursor-pointer ${
                     linkDirection === 'successor'
-                      ? 'bg-white text-[#111827]'
-                      : 'text-[#4B5563] hover:text-[#111827]'
+                      ? 'bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]'
+                      : 'text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
                   }`}
                 >
                   Sucessora (bloqueada por esta)
@@ -1505,7 +1505,7 @@ export function ActionDrawer({
 
               {linkDirection === 'predecessor' ? (
                 candidateBlockers.length === 0 ? (
-                  <p className="text-[11px] text-[#6B7280]">
+                  <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                     Nenhuma outra atividade disponível para vincular como predecessora.
                   </p>
                 ) : (
@@ -1514,7 +1514,7 @@ export function ActionDrawer({
                       <div>
                         <label
                           htmlFor="predecessor-mode-select"
-                          className="block text-[10px] font-medium text-[#4B5563] mb-0.5"
+                          className="block text-[10px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-0.5"
                         >
                           Modo do vínculo
                         </label>
@@ -1523,7 +1523,7 @@ export function ActionDrawer({
                           aria-label="Tipo de vínculo da predecessora"
                           value={blockerDepType}
                           onChange={(e) => setBlockerDepType(e.target.value as DependencyType)}
-                          className="w-full px-2 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-white rounded-[2px] text-[#111827]"
+                          className="w-full px-2 py-1.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] text-[#111827] dark:text-[#F1F5F9]"
                         >
                           {DEPENDENCY_TYPE_OPTIONS.map((opt) => (
                             <option key={opt.type} value={opt.type}>
@@ -1535,7 +1535,7 @@ export function ActionDrawer({
                       <div className="min-w-0">
                         <label
                           htmlFor="predecessor-item-select"
-                          className="block text-[10px] font-medium text-[#4B5563] mb-0.5"
+                          className="block text-[10px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-0.5"
                         >
                           Atividade predecessora
                         </label>
@@ -1544,7 +1544,7 @@ export function ActionDrawer({
                           aria-label="Selecionar atividade predecessora"
                           value={selectedBlockerId}
                           onChange={(e) => setSelectedBlockerId(e.target.value)}
-                          className="w-full min-w-0 px-2 py-1.5 text-[11px] border border-[#D1D5DB] bg-white rounded-[2px] text-[#111827]"
+                          className="w-full min-w-0 px-2 py-1.5 text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] text-[#111827] dark:text-[#F1F5F9]"
                         >
                           <option value="">Selecionar atividade predecessora...</option>
                           {candidateBlockers.map((cand) => (
@@ -1555,7 +1555,7 @@ export function ActionDrawer({
                         </select>
                       </div>
                     </div>
-                    <p className="text-[10px] text-[#6B7280]">
+                    <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                       {DEPENDENCY_TYPE_OPTIONS.find((opt) => opt.type === blockerDepType)?.rule}
                     </p>
                     <div className="flex justify-end gap-1.5">
@@ -1565,7 +1565,7 @@ export function ActionDrawer({
                           setIsLinkingPredecessor(false);
                           setSelectedBlockerId('');
                         }}
-                        className="px-2.5 py-1 text-[11px] border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
                       >
                         Cancelar
                       </button>
@@ -1579,7 +1579,7 @@ export function ActionDrawer({
                           setSelectedBlockerId('');
                           setIsLinkingPredecessor(false);
                         }}
-                        className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-45 rounded-[2px] cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-45 rounded-[2px] cursor-pointer"
                       >
                         Vincular
                       </button>
@@ -1587,7 +1587,7 @@ export function ActionDrawer({
                   </div>
                 )
               ) : candidateToBlock.length === 0 ? (
-                <p className="text-[11px] text-[#6B7280]">
+                <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                   Nenhuma outra atividade disponível para vincular como sucessora.
                 </p>
               ) : (
@@ -1596,7 +1596,7 @@ export function ActionDrawer({
                     <div>
                       <label
                         htmlFor="successor-mode-select"
-                        className="block text-[10px] font-medium text-[#4B5563] mb-0.5"
+                        className="block text-[10px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-0.5"
                       >
                         Modo do vínculo
                       </label>
@@ -1605,7 +1605,7 @@ export function ActionDrawer({
                         aria-label="Tipo de vínculo ao bloquear sucessora"
                         value={blockedDepType}
                         onChange={(e) => setBlockedDepType(e.target.value as DependencyType)}
-                        className="w-full px-2 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-white rounded-[2px] text-[#111827]"
+                        className="w-full px-2 py-1.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] text-[#111827] dark:text-[#F1F5F9]"
                       >
                         {DEPENDENCY_TYPE_OPTIONS.map((opt) => (
                           <option key={opt.type} value={opt.type}>
@@ -1617,7 +1617,7 @@ export function ActionDrawer({
                     <div className="min-w-0">
                       <label
                         htmlFor="successor-item-select"
-                        className="block text-[10px] font-medium text-[#4B5563] mb-0.5"
+                        className="block text-[10px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-0.5"
                       >
                         Atividade sucessora
                       </label>
@@ -1626,7 +1626,7 @@ export function ActionDrawer({
                         aria-label="Selecionar atividade bloqueada por esta"
                         value={selectedBlockedId}
                         onChange={(e) => setSelectedBlockedId(e.target.value)}
-                        className="w-full min-w-0 px-2 py-1.5 text-[11px] border border-[#D1D5DB] bg-white rounded-[2px] text-[#111827]"
+                        className="w-full min-w-0 px-2 py-1.5 text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] text-[#111827] dark:text-[#F1F5F9]"
                       >
                         <option value="">Selecionar atividade sucessora...</option>
                         {candidateToBlock.map((cand) => (
@@ -1637,7 +1637,7 @@ export function ActionDrawer({
                       </select>
                     </div>
                   </div>
-                  <p className="text-[10px] text-[#6B7280]">
+                  <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                     {DEPENDENCY_TYPE_OPTIONS.find((opt) => opt.type === blockedDepType)?.rule}
                   </p>
                   <div className="flex justify-end gap-1.5">
@@ -1647,7 +1647,7 @@ export function ActionDrawer({
                         setIsLinkingPredecessor(false);
                         setSelectedBlockedId('');
                       }}
-                      className="px-2.5 py-1 text-[11px] border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                      className="px-2.5 py-1 text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -1660,7 +1660,7 @@ export function ActionDrawer({
                         setSelectedBlockedId('');
                         setIsLinkingPredecessor(false);
                       }}
-                      className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-45 rounded-[2px] cursor-pointer"
+                      className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-45 rounded-[2px] cursor-pointer"
                     >
                       Vincular
                     </button>
@@ -1673,7 +1673,7 @@ export function ActionDrawer({
           {/* Predecessoras vinculadas (somente quando existirem) */}
           {depSummary.blockerEntries.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[11px] font-medium text-[#4B5563]">
+              <div className="text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]">
                 Bloqueada por ({depSummary.blockerEntries.length})
               </div>
               <ul className="space-y-1">
@@ -1683,12 +1683,12 @@ export function ActionDrawer({
                   return (
                     <li
                       key={b.id}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px] text-[12px]"
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px] text-[12px]"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <Lock
                           className={`w-3 h-3 shrink-0 ${
-                            entry.satisfied ? 'text-[#16A34A]' : 'text-[#DC2626]'
+                            entry.satisfied ? 'text-[#16A34A] dark:text-[#4ADE80]' : 'text-[#DC2626] dark:text-[#F87171]'
                           }`}
                         />
                         {allowDependencies ? (
@@ -1699,7 +1699,7 @@ export function ActionDrawer({
                               onAddBlockingLink(b.id, item.id, e.target.value as DependencyType)
                             }
                             title={DEPENDENCY_TYPE_LABELS[entry.type].description}
-                            className="px-1 py-0.5 text-[10px] font-mono font-semibold border border-[#D1D5DB] bg-white rounded-[2px] text-[#111827] shrink-0"
+                            className="px-1 py-0.5 text-[10px] font-mono font-semibold border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] shrink-0"
                           >
                             {DEPENDENCY_TYPE_OPTIONS.map((opt) => (
                               <option key={opt.type} value={opt.type}>
@@ -1710,7 +1710,7 @@ export function ActionDrawer({
                         ) : (
                           <span
                             title={DEPENDENCY_TYPE_LABELS[entry.type].label}
-                            className="px-1 py-0.5 text-[10px] font-mono font-semibold border border-[#D1D5DB] bg-white rounded-[2px] text-[#374151] shrink-0"
+                            className="px-1 py-0.5 text-[10px] font-mono font-semibold border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] text-[#374151] dark:text-[#CBD5E1] shrink-0"
                           >
                             {entry.type}
                           </span>
@@ -1719,8 +1719,8 @@ export function ActionDrawer({
                           type="button"
                           onClick={() => handleAttemptOpenItem(b.id)}
                           title={`Abrir "${bLabel}"`}
-                          className={`text-left truncate hover:text-[#2563EB] hover:underline cursor-pointer ${
-                            entry.satisfied ? 'line-through text-[#6B7280]' : 'font-medium text-[#111827]'
+                          className={`text-left truncate hover:text-[#2563EB] dark:hover:text-[#93C5FD] hover:underline cursor-pointer ${
+                            entry.satisfied ? 'line-through text-[#6B7280] dark:text-[#94A3B8]' : 'font-medium text-[#111827] dark:text-[#F1F5F9]'
                           }`}
                         >
                           {bLabel}
@@ -1729,7 +1729,7 @@ export function ActionDrawer({
                       <div className="flex items-center gap-2 shrink-0">
                         <span
                           className={`text-[10px] font-mono ${
-                            entry.satisfied ? 'text-[#16A34A]' : 'text-[#DC2626]'
+                            entry.satisfied ? 'text-[#16A34A] dark:text-[#4ADE80]' : 'text-[#DC2626] dark:text-[#F87171]'
                           }`}
                         >
                           {entry.satisfied ? 'Liberado' : STATUS_LABEL[b.status]}
@@ -1739,7 +1739,7 @@ export function ActionDrawer({
                             type="button"
                             onClick={() => onRemoveBlockingLink(b.id, item.id)}
                             aria-label={`Remover bloqueador ${b.name}`}
-                            className="text-[#9CA3AF] hover:text-[#DC2626] p-0.5 cursor-pointer"
+                            className="text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] p-0.5 cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -1755,7 +1755,7 @@ export function ActionDrawer({
           {/* Sucessoras bloqueadas por esta (somente quando existirem) */}
           {depSummary.blocking.length > 0 && (
             <div className="space-y-1.5 pt-1">
-              <div className="text-[11px] font-medium text-[#4B5563]">
+              <div className="text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]">
                 Bloqueia ({depSummary.blocking.length})
               </div>
               <ul className="space-y-1">
@@ -1769,17 +1769,17 @@ export function ActionDrawer({
                   return (
                     <li
                       key={b.id}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px] text-[12px]"
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px] text-[12px]"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <ArrowRight
                           className={`w-3 h-3 shrink-0 ${
-                            !isActiveBlock ? 'text-[#16A34A]' : 'text-[#B45309]'
+                            !isActiveBlock ? 'text-[#16A34A] dark:text-[#4ADE80]' : 'text-[#B45309] dark:text-[#FCD34D]'
                           }`}
                         />
                         <span
                           title={DEPENDENCY_TYPE_LABELS[linkType].label}
-                          className="px-1 py-0.5 text-[10px] font-mono font-semibold border border-[#D1D5DB] bg-white rounded-[2px] text-[#374151] shrink-0"
+                          className="px-1 py-0.5 text-[10px] font-mono font-semibold border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] text-[#374151] dark:text-[#CBD5E1] shrink-0"
                         >
                           {linkType}
                         </span>
@@ -1787,8 +1787,8 @@ export function ActionDrawer({
                           type="button"
                           onClick={() => handleAttemptOpenItem(b.id)}
                           title={`Abrir "${bLabel}"`}
-                          className={`text-left truncate hover:text-[#2563EB] hover:underline cursor-pointer ${
-                            bDone ? 'line-through text-[#6B7280]' : 'font-medium text-[#111827]'
+                          className={`text-left truncate hover:text-[#2563EB] dark:hover:text-[#93C5FD] hover:underline cursor-pointer ${
+                            bDone ? 'line-through text-[#6B7280] dark:text-[#94A3B8]' : 'font-medium text-[#111827] dark:text-[#F1F5F9]'
                           }`}
                         >
                           {bLabel}
@@ -1797,7 +1797,7 @@ export function ActionDrawer({
                       <div className="flex items-center gap-2 shrink-0">
                         <span
                           className={`text-[10px] font-mono ${
-                            bDone || !isActiveBlock ? 'text-[#16A34A]' : 'text-[#B45309]'
+                            bDone || !isActiveBlock ? 'text-[#16A34A] dark:text-[#4ADE80]' : 'text-[#B45309] dark:text-[#FCD34D]'
                           }`}
                         >
                           {bDone
@@ -1811,7 +1811,7 @@ export function ActionDrawer({
                             type="button"
                             onClick={() => onRemoveBlockingLink(item.id, b.id)}
                             aria-label={`Desvincular bloqueio de ${b.name}`}
-                            className="text-[#9CA3AF] hover:text-[#DC2626] p-0.5 cursor-pointer"
+                            className="text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] p-0.5 cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -1826,18 +1826,18 @@ export function ActionDrawer({
         </div>
 
         {/* Checklist Interno */}
-        <div className="border-t border-[#E4E6EB] pt-4 space-y-2.5">
+        <div className="border-t border-[#E4E6EB] dark:border-[#252C38] pt-4 space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-[12px] font-semibold text-[#111827]">
+            <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
               Checklist Interno
             </h3>
-            <span className="text-[11px] font-mono text-[#6B7280] tabular-nums">
+            <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
               {checklistDone}/{item.checklist.length} concluídos
             </span>
           </div>
 
           {item.checklist.length === 0 ? (
-            <p className="text-[12px] text-[#9CA3AF]">
+            <p className="text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
               Nenhum item de checklist cadastrado.
             </p>
           ) : (
@@ -1845,7 +1845,7 @@ export function ActionDrawer({
               {item.checklist.map((chk) => (
                 <li
                   key={chk.id}
-                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px]"
+                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px]"
                 >
                   <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
                     {currentUser.role !== 'visualizador' ? (
@@ -1854,14 +1854,14 @@ export function ActionDrawer({
                         disabled={!allowOperational}
                         checked={chk.completed}
                         onChange={() => onToggleChecklist(item.id, chk.id)}
-                        className="rounded-[2px] border-[#9CA3AF]"
+                        className="rounded-[2px] border-[#9CA3AF] dark:border-[#475569]"
                       />
                     ) : (
                       <span
                         className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
                           chk.completed
                             ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                            : 'bg-white border-[#D1D5DB]'
+                            : 'bg-white dark:bg-[#161B22] border-[#D1D5DB] dark:border-[#303847]'
                         }`}
                       >
                         {chk.completed && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
@@ -1869,7 +1869,7 @@ export function ActionDrawer({
                     )}
                     <span
                       className={`text-[12px] truncate ${
-                        chk.completed ? 'line-through text-[#6B7280]' : 'text-[#111827]'
+                        chk.completed ? 'line-through text-[#6B7280] dark:text-[#94A3B8]' : 'text-[#111827] dark:text-[#F1F5F9]'
                       }`}
                     >
                       {chk.title}
@@ -1880,7 +1880,7 @@ export function ActionDrawer({
                       type="button"
                       onClick={() => onRemoveChecklist(item.id, chk.id)}
                       aria-label={`Remover item ${chk.title}`}
-                      className="text-[#9CA3AF] hover:text-[#DC2626] p-0.5 cursor-pointer"
+                      className="text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] p-0.5 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1898,11 +1898,11 @@ export function ActionDrawer({
                 placeholder="Adicionar subitem ao checklist..."
                 value={newCheckText}
                 onChange={(e) => setNewCheckText(e.target.value)}
-                className="flex-1 px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                className="flex-1 px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
               />
               <button
                 type="submit"
-                className="px-2.5 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Adicionar</span>
@@ -1912,21 +1912,21 @@ export function ActionDrawer({
         </div>
 
         {/* Anexos */}
-        <div className="border-t border-[#E4E6EB] pt-4 space-y-2.5">
+        <div className="border-t border-[#E4E6EB] dark:border-[#252C38] pt-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-[12px] font-semibold text-[#111827] flex items-center gap-1.5">
-                <Paperclip className="w-3.5 h-3.5 text-[#6B7280]" />
+              <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
+                <Paperclip className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
                 <span>Anexos ({item.attachments.length})</span>
               </h3>
-              <p className="text-[10px] text-[#6B7280]">
+              <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                 Arquivos até 450 KB ficam salvos para download por toda a equipe.
               </p>
             </div>
             {allowAttach && (
               <div className="flex items-center gap-1.5 shrink-0">
                 <label
-                  className={`px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1 ${
+                  className={`px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 ${
                     isUploadingAttach ? 'opacity-50 cursor-wait' : 'cursor-pointer'
                   }`}
                 >
@@ -1946,25 +1946,25 @@ export function ActionDrawer({
           </div>
 
           {attachError && (
-            <div className="px-2.5 py-1.5 bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[11px] rounded-[2px]">
+            <div className="px-2.5 py-1.5 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 text-[#B91C1C] dark:text-[#FCA5A5] text-[11px] rounded-[2px]">
               {attachError}
             </div>
           )}
 
           {item.attachments.length === 0 ? (
-            <p className="text-[12px] text-[#9CA3AF]">Nenhum arquivo anexado.</p>
+            <p className="text-[12px] text-[#9CA3AF] dark:text-[#64748B]">Nenhum arquivo anexado.</p>
           ) : (
-            <ul className="divide-y divide-[#E4E6EB] border border-[#E4E6EB] rounded-[2px]">
+            <ul className="divide-y divide-[#E4E6EB] dark:divide-[#252C38] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]">
               {item.attachments.map((att) => {
                 const canDownload = Boolean(att.url && isSafeResourceUrl(att.url));
                 return (
                   <li
                     key={att.id}
-                    className="px-3 py-2 flex items-center justify-between gap-2 bg-white text-[12px]"
+                    className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#161B22] text-[12px]"
                   >
                     <div className="min-w-0">
-                      <div className="font-medium text-[#111827] truncate">{att.name}</div>
-                      <div className="text-[11px] font-mono text-[#6B7280]">
+                      <div className="font-medium text-[#111827] dark:text-[#F1F5F9] truncate">{att.name}</div>
+                      <div className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
                         {att.fileType} · {att.sizeLabel} · {att.uploadedAt} · {att.uploadedBy}
                       </div>
                     </div>
@@ -1974,7 +1974,7 @@ export function ActionDrawer({
                           type="button"
                           onClick={() => downloadResourceUrl(att.url!, att.name)}
                           aria-label={`Baixar anexo ${att.name}`}
-                          className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                          className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 cursor-pointer"
                         >
                           <Download className="w-3 h-3" />
                           <span>Baixar</span>
@@ -1982,7 +1982,7 @@ export function ActionDrawer({
                       ) : (
                         <span
                           title="Anexo registrado antes da persistência de arquivos; envie novamente para disponibilizar o download."
-                          className="px-2 py-0.5 text-[10px] font-mono text-[#9CA3AF] border border-[#E5E7EB] bg-[#F9FAFB] rounded-[2px]"
+                          className="px-2 py-0.5 text-[10px] font-mono text-[#9CA3AF] dark:text-[#64748B] border border-[#E5E7EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px]"
                         >
                           Indisponível (legado)
                         </span>
@@ -1997,7 +1997,7 @@ export function ActionDrawer({
                             onRemoveAttachment(item.id, att.id);
                           }}
                           aria-label={`Remover anexo ${att.name}`}
-                          className="text-[#9CA3AF] hover:text-[#DC2626] p-1 cursor-pointer"
+                          className="text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] p-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -2013,11 +2013,11 @@ export function ActionDrawer({
         {/* Histórico / Log de Alterações */}
         <div
           data-testid="drawer-history"
-          className="border-t border-[#E4E6EB] pt-4 space-y-2.5"
+          className="border-t border-[#E4E6EB] dark:border-[#252C38] pt-4 space-y-2.5"
         >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[12px] font-semibold text-[#111827] flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#6B7280]" />
+            <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
               <span>Histórico de Alterações ({item.history.length})</span>
             </h3>
             {allowManualHistory && !isAddingMovement && (
@@ -2025,7 +2025,7 @@ export function ActionDrawer({
                 type="button"
                 data-testid="add-movement-btn"
                 onClick={() => setIsAddingMovement(true)}
-                className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
                 <span>Adicionar movimentação</span>
@@ -2036,11 +2036,11 @@ export function ActionDrawer({
           {allowManualHistory && isAddingMovement && (
             <form
               onSubmit={handleMovementSubmit}
-              className="p-2.5 border border-[#CBD5E1] bg-[#F8FAFC] rounded-[2px] space-y-2"
+              className="p-2.5 border border-[#CBD5E1] dark:border-[#303847] bg-[#F8FAFC] dark:bg-[#1A1F28] rounded-[2px] space-y-2"
             >
               <label
                 htmlFor="manual-movement-note"
-                className="block text-[11px] font-medium text-[#374151]"
+                className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1]"
               >
                 Descreva a movimentação realizada
               </label>
@@ -2051,7 +2051,7 @@ export function ActionDrawer({
                 value={movementNote}
                 onChange={(e) => setMovementNote(e.target.value)}
                 placeholder="Ex.: Mandei por e-mail hoje para validação do fornecedor..."
-                className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827] focus:outline-none focus:border-[#2563EB]"
+                className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
               />
               <div className="flex justify-end gap-1.5">
                 <button
@@ -2060,14 +2060,14 @@ export function ActionDrawer({
                     setIsAddingMovement(false);
                     setMovementNote('');
                   }}
-                  className="px-2.5 py-1 text-[11px] border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                  className="px-2.5 py-1 text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={!movementNote.trim()}
-                  className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-45 rounded-[2px] cursor-pointer"
+                  className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-45 rounded-[2px] cursor-pointer"
                 >
                   Registrar
                 </button>
@@ -2076,7 +2076,7 @@ export function ActionDrawer({
           )}
 
           {item.history.length === 0 ? (
-            <p className="text-[12px] text-[#9CA3AF]">
+            <p className="text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
               Nenhuma alteração registrada neste item ainda.
             </p>
           ) : (
@@ -2084,13 +2084,13 @@ export function ActionDrawer({
               {item.history.map((h) => (
                 <li
                   key={h.id}
-                  className="px-3 py-2 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px] text-[11px]"
+                  className="px-3 py-2 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px] text-[11px]"
                 >
-                  <div className="flex items-center justify-between text-[#6B7280]">
-                    <span className="font-semibold text-[#111827]">{h.actorName}</span>
+                  <div className="flex items-center justify-between text-[#6B7280] dark:text-[#94A3B8]">
+                    <span className="font-semibold text-[#111827] dark:text-[#F1F5F9]">{h.actorName}</span>
                     <span className="font-mono tabular-nums">{h.timestamp}</span>
                   </div>
-                  <div className="mt-0.5 text-[#374151]">
+                  <div className="mt-0.5 text-[#374151] dark:text-[#CBD5E1]">
                     <span className="font-medium">{h.action}:</span> {h.detail}
                   </div>
                 </li>

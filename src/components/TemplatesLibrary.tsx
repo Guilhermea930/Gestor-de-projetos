@@ -125,10 +125,10 @@ export function TemplatesLibrary({
     <div className="w-full p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
             Biblioteca de Modelos
           </h1>
-          <p className="text-[13px] text-[#4B5563] mt-0.5">
+          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5">
             Crie e instancie estruturas padronizadas de Etapas, Tarefas e Marcos.
           </p>
         </div>
@@ -138,7 +138,7 @@ export function TemplatesLibrary({
             setIsCreating((v) => !v);
             setInstantiatedNotice(null);
           }}
-          className="h-8 px-3 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
+          className="h-8 px-3 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>{isCreating ? 'Voltar aos modelos' : 'Novo Modelo'}</span>
@@ -146,7 +146,7 @@ export function TemplatesLibrary({
       </div>
 
       {instantiatedNotice && (
-        <div className="px-4 py-2.5 bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-[12px] font-medium rounded-[2px]">
+        <div className="px-4 py-2.5 bg-[#F0FDF4] dark:bg-[#052E16]/55 border border-[#BBF7D0] dark:border-[#15803D]/50 text-[#15803D] dark:text-[#86EFAC] text-[12px] font-medium rounded-[2px]">
           {instantiatedNotice}
         </div>
       )}
@@ -154,15 +154,15 @@ export function TemplatesLibrary({
       {isCreating ? (
         <form
           onSubmit={handleSaveTemplate}
-          className="bg-white border border-[#D1D5DB] rounded-[2px] p-5 space-y-4"
+          className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-5 space-y-4"
         >
-          <h2 className="text-[15px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-2">
+          <h2 className="text-[15px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-2">
             Criar Novo Modelo de Lista
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2">
-              <label htmlFor="tpl-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+              <label htmlFor="tpl-name" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
                 Nome do Modelo *
               </label>
               <input
@@ -171,24 +171,24 @@ export function TemplatesLibrary({
                 value={tplName}
                 onChange={(e) => setTplName(e.target.value)}
                 placeholder="Ex.: Auditoria Trimestral de Segurança"
-                className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+                className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
               />
             </div>
             <div>
-              <label htmlFor="tpl-cat" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+              <label htmlFor="tpl-cat" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
                 Categoria
               </label>
               <input
                 id="tpl-cat"
                 value={tplCategory}
                 onChange={(e) => setTplCategory(e.target.value)}
-                className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+                className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="tpl-desc" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+            <label htmlFor="tpl-desc" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
               Descrição
             </label>
             <input
@@ -196,17 +196,17 @@ export function TemplatesLibrary({
               value={tplDesc}
               onChange={(e) => setTplDesc(e.target.value)}
               placeholder="Objetivo e contexto de aplicação deste modelo..."
-              className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+              className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
             />
           </div>
 
           {/* Estrutura do modelo */}
-          <div className="border border-[#E4E6EB] bg-[#F9FAFB] p-3.5 rounded-[2px] space-y-3">
-            <div className="text-[12px] font-semibold text-[#111827]">
+          <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] p-3.5 rounded-[2px] space-y-3">
+            <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
               Itens da Estrutura ({tplItems.length})
             </div>
 
-            <div className="divide-y divide-[#E4E6EB] bg-white border border-[#E4E6EB] rounded-[2px]">
+            <div className="divide-y divide-[#E4E6EB] dark:divide-[#252C38] bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]">
               {tplItems.map((it) => {
                 const parent = it.parentTempId
                   ? tplItems.find((p) => p.tempId === it.parentTempId)
@@ -217,21 +217,21 @@ export function TemplatesLibrary({
                     className="px-3 py-2 flex items-center justify-between gap-2 text-[12px]"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[10px] font-mono uppercase text-[#6B7280] w-14 shrink-0">
+                      <span className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8] w-14 shrink-0">
                         {ITEM_TYPE_LABEL[it.itemType]}
                       </span>
-                      <span className="font-medium text-[#111827] truncate">{it.name}</span>
+                      <span className="font-medium text-[#111827] dark:text-[#F1F5F9] truncate">{it.name}</span>
                       {parent && (
-                        <span className="text-[11px] text-[#6B7280] truncate">
+                        <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
                           em {parent.name}
                         </span>
                       )}
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[11px] text-[#6B7280]">
+                      <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                         {PRIORITY_LABEL[it.priority]}
                       </span>
-                      <span className="text-[11px] font-mono text-[#6B7280]">
+                      <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
                         {it.offsetDays !== null ? `+${it.offsetDays}d` : 'Sem prazo'}
                       </span>
                       <button
@@ -244,7 +244,7 @@ export function TemplatesLibrary({
                           )
                         }
                         aria-label={`Remover ${it.name}`}
-                        className="text-[#9CA3AF] hover:text-[#DC2626] cursor-pointer"
+                        className="text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -260,7 +260,7 @@ export function TemplatesLibrary({
                 aria-label="Tipo do item do modelo"
                 value={newItemType}
                 onChange={(e) => setNewItemType(e.target.value as ItemType)}
-                className="md:col-span-2 px-2 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px]"
+                className="md:col-span-2 px-2 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px]"
               >
                 <option value="etapa">Etapa</option>
                 <option value="tarefa">Tarefa</option>
@@ -273,7 +273,7 @@ export function TemplatesLibrary({
                 placeholder="Nome da etapa, tarefa ou marco..."
                 value={newItemName}
                 onChange={(e) => setNewItemName(e.target.value)}
-                className="md:col-span-4 px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px]"
+                className="md:col-span-4 px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px]"
               />
 
               <select
@@ -281,7 +281,7 @@ export function TemplatesLibrary({
                 disabled={newItemType === 'etapa'}
                 value={newItemType === 'etapa' ? '' : newItemParent}
                 onChange={(e) => setNewItemParent(e.target.value)}
-                className="md:col-span-3 px-2 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] disabled:bg-[#F3F4F6]"
+                className="md:col-span-3 px-2 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430]"
               >
                 <option value="">Sem item pai</option>
                 {tplItems
@@ -297,7 +297,7 @@ export function TemplatesLibrary({
                 aria-label="Prioridade no modelo"
                 value={newItemPriority}
                 onChange={(e) => setNewItemPriority(e.target.value as Priority)}
-                className="md:col-span-1 px-1.5 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px]"
+                className="md:col-span-1 px-1.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px]"
               >
                 <option value="baixa">Baixa</option>
                 <option value="normal">Normal</option>
@@ -311,13 +311,13 @@ export function TemplatesLibrary({
                 placeholder="Dias"
                 value={newItemOffset}
                 onChange={(e) => setNewItemOffset(e.target.value)}
-                className="md:col-span-1 px-2 py-1.5 text-[12px] font-mono border border-[#D1D5DB] bg-white rounded-[2px]"
+                className="md:col-span-1 px-2 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px]"
               />
 
               <button
                 type="button"
                 onClick={handleAddBuilderItem}
-                className="md:col-span-1 px-2 py-1.5 text-[12px] font-medium border border-[#D1D5DB] bg-white hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                className="md:col-span-1 px-2 py-1.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
               >
                 Incluir
               </button>
@@ -328,13 +328,13 @@ export function TemplatesLibrary({
             <button
               type="button"
               onClick={() => setIsCreating(false)}
-              className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#374151] rounded-[2px] cursor-pointer"
+              className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] rounded-[2px] cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] cursor-pointer"
+              className="px-4 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] cursor-pointer"
             >
               Salvar Modelo
             </button>
@@ -343,8 +343,8 @@ export function TemplatesLibrary({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Lista de modelos */}
-          <div className="lg:col-span-5 bg-white border border-[#D1D5DB] rounded-[2px] divide-y divide-[#E4E6EB]">
-            <div className="px-4 py-2.5 bg-[#F9FAFB] text-[11px] font-semibold text-[#6B7280]">
+          <div className="lg:col-span-5 bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] divide-y divide-[#E4E6EB] dark:divide-[#252C38]">
+            <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] text-[11px] font-semibold text-[#6B7280] dark:text-[#94A3B8]">
               Modelos Disponíveis ({templates.length})
             </div>
             {templates.map((tpl) => {
@@ -353,7 +353,7 @@ export function TemplatesLibrary({
                 <div
                   key={tpl.id}
                   className={`p-3.5 flex items-start justify-between gap-2 ${
-                    isSelected ? 'bg-[#EFF6FF]' : 'hover:bg-[#F9FAFB]'
+                    isSelected ? 'bg-[#EFF6FF] dark:bg-[#172554]/55' : 'hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
                   }`}
                 >
                   <button
@@ -364,14 +364,14 @@ export function TemplatesLibrary({
                     }}
                     className="flex-1 text-left min-w-0 cursor-pointer"
                   >
-                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#111827]">
-                      <LayoutTemplate className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
+                      <LayoutTemplate className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
                       <span className="truncate">{tpl.name}</span>
                     </div>
-                    <div className="mt-0.5 text-[11px] text-[#6B7280]">
+                    <div className="mt-0.5 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                       {tpl.category} · {tpl.items.length} itens · Atualizado em {tpl.updatedAt}
                     </div>
-                    <p className="mt-1 text-[12px] text-[#4B5563] line-clamp-2">
+                    <p className="mt-1 text-[12px] text-[#4B5563] dark:text-[#94A3B8] line-clamp-2">
                       {tpl.description}
                     </p>
                   </button>
@@ -380,7 +380,7 @@ export function TemplatesLibrary({
                       type="button"
                       onClick={() => onDeleteTemplate(tpl.id)}
                       aria-label={`Excluir modelo ${tpl.name}`}
-                      className="p-1 text-[#9CA3AF] hover:text-[#DC2626] cursor-pointer"
+                      className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -391,27 +391,27 @@ export function TemplatesLibrary({
           </div>
 
           {/* Detalhes e Instanciação */}
-          <div className="lg:col-span-7 bg-white border border-[#D1D5DB] rounded-[2px] p-5 space-y-4">
+          <div className="lg:col-span-7 bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-5 space-y-4">
             {activeTemplate ? (
               <>
-                <div className="border-b border-[#E4E6EB] pb-3">
-                  <div className="text-[11px] font-medium text-[#6B7280]">
+                <div className="border-b border-[#E4E6EB] dark:border-[#252C38] pb-3">
+                  <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                     {activeTemplate.category} · Criado por {activeTemplate.createdBy}
                   </div>
-                  <h2 className="text-[16px] font-semibold text-[#111827] mt-0.5">
+                  <h2 className="text-[16px] font-semibold text-[#111827] dark:text-[#F1F5F9] mt-0.5">
                     {activeTemplate.name}
                   </h2>
-                  <p className="text-[12px] text-[#4B5563] mt-1">
+                  <p className="text-[12px] text-[#4B5563] dark:text-[#94A3B8] mt-1">
                     {activeTemplate.description}
                   </p>
                 </div>
 
                 {/* Preview da hierarquia */}
                 <div>
-                  <div className="text-[11px] font-semibold text-[#6B7280] mb-2">
+                  <div className="text-[11px] font-semibold text-[#6B7280] dark:text-[#94A3B8] mb-2">
                     Estrutura Hierárquica do Modelo
                   </div>
-                  <div className="border border-[#E4E6EB] divide-y divide-[#F1F3F5] rounded-[2px]">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] divide-y divide-[#F1F3F5] dark:divide-[#1E2430] rounded-[2px]">
                     {activeTemplate.items.map((it) => {
                       const depth =
                         it.parentTempId === null
@@ -428,16 +428,16 @@ export function TemplatesLibrary({
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             {it.itemType === 'marco' && (
-                              <Diamond className="w-3 h-3 text-[#B45309] shrink-0" />
+                              <Diamond className="w-3 h-3 text-[#B45309] dark:text-[#FCD34D] shrink-0" />
                             )}
-                            <span className="text-[10px] font-mono uppercase text-[#6B7280]">
+                            <span className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8]">
                               {ITEM_TYPE_LABEL[it.itemType]}
                             </span>
-                            <span className="font-medium text-[#111827] truncate">
+                            <span className="font-medium text-[#111827] dark:text-[#F1F5F9] truncate">
                               {it.name}
                             </span>
                           </div>
-                          <span className="text-[11px] font-mono text-[#6B7280] shrink-0">
+                          <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] shrink-0">
                             {it.offsetDays !== null ? `+${it.offsetDays}d` : '—'}
                           </span>
                         </div>
@@ -449,16 +449,16 @@ export function TemplatesLibrary({
                 {/* Formulário para instanciar em um projeto */}
                 <form
                   onSubmit={handleApplyTemplate}
-                  className="border border-[#D1D5DB] bg-[#F9FAFB] p-4 rounded-[2px] space-y-3"
+                  className="border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] p-4 rounded-[2px] space-y-3"
                 >
-                  <div className="text-[12px] font-semibold text-[#111827]">
+                  <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                     Instanciar Modelo como Nova Lista
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label
                         htmlFor="apply-project"
-                        className="block text-[11px] font-medium text-[#4B5563] mb-1"
+                        className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1"
                       >
                         Projeto de destino
                       </label>
@@ -467,7 +467,7 @@ export function TemplatesLibrary({
                         value={resolvedTargetProjectId}
                         disabled={projects.length === 0}
                         onChange={(e) => setTargetProjectId(e.target.value)}
-                        className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
+                        className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
                       >
                         {projects.length === 0 ? (
                           <option value="">Nenhum projeto disponível</option>
@@ -483,7 +483,7 @@ export function TemplatesLibrary({
                     <div>
                       <label
                         htmlFor="apply-list-name"
-                        className="block text-[11px] font-medium text-[#4B5563] mb-1"
+                        className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1"
                       >
                         Nome da nova lista (opcional)
                       </label>
@@ -493,12 +493,12 @@ export function TemplatesLibrary({
                         placeholder={activeTemplate.name}
                         value={customListName}
                         onChange={(e) => setCustomListName(e.target.value)}
-                        className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px]"
+                        className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px]"
                       />
                     </div>
                   </div>
                   {projects.length === 0 && (
-                    <p className="text-[11px] text-[#6B7280]">
+                    <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                       Para aplicar um modelo em um projeto, você precisa ser Gestor ou Operador responsável do projeto.
                     </p>
                   )}
@@ -506,7 +506,7 @@ export function TemplatesLibrary({
                     <button
                       type="submit"
                       disabled={!resolvedTargetProjectId}
-                      className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>Aplicar Modelo no Projeto</span>
@@ -515,7 +515,7 @@ export function TemplatesLibrary({
                 </form>
               </>
             ) : (
-              <div className="p-8 text-center text-[12px] text-[#6B7280]">
+              <div className="p-8 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
                 Selecione ou crie um modelo para visualizar sua estrutura.
               </div>
             )}

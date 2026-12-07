@@ -56,14 +56,14 @@ export function FilterToolbar({
     typeof resultsCount === 'number' && filters.search.trim().length > 0;
 
   return (
-    <div className="px-4 sm:px-5 py-2.5 bg-white border-b border-[#E4E6EB] flex flex-wrap items-center justify-between gap-2 min-w-0">
+    <div className="px-4 sm:px-5 py-2.5 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] flex flex-wrap items-center justify-between gap-2 min-w-0">
       <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
         {/* Escopo: Minhas tarefas vs Todos os projetos / Projetos associados / Todas do projeto */}
         {showScopeToggle && (
           <div
             role="group"
             aria-label="Escopo de visualização"
-            className="h-8 inline-flex items-center border border-[#D1D5DB] bg-[#F3F4F6] p-0.5 rounded-[4px] max-w-full"
+            className="h-8 inline-flex items-center border border-[#D1D5DB] dark:border-[#303847] bg-[#F3F4F6] dark:bg-[#1E2430] p-0.5 rounded-[4px] max-w-full"
           >
             <button
               type="button"
@@ -80,8 +80,8 @@ export function FilterToolbar({
               }}
               className={`px-2.5 py-1 text-[11px] font-medium rounded-[1px] transition-colors whitespace-nowrap cursor-pointer ${
                 scope === 'projetos_associados'
-                  ? 'bg-white text-[#111827] border border-[#D1D5DB]'
-                  : 'text-[#4B5563] hover:text-[#111827]'
+                  ? 'bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] border border-[#D1D5DB] dark:border-[#303847]'
+                  : 'text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
               }`}
             >
               {allScopeLabel}
@@ -110,8 +110,8 @@ export function FilterToolbar({
                 }}
                 className={`px-2.5 py-1 text-[11px] font-medium rounded-[1px] transition-colors whitespace-nowrap cursor-pointer ${
                   scope === 'meus_projetos'
-                    ? 'bg-white text-[#111827] border border-[#D1D5DB]'
-                    : 'text-[#4B5563] hover:text-[#111827]'
+                    ? 'bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] border border-[#D1D5DB] dark:border-[#303847]'
+                    : 'text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
                 }`}
               >
                 Meus projetos
@@ -122,8 +122,8 @@ export function FilterToolbar({
               onClick={() => onChangeScope('minhas_tarefas')}
               className={`px-2.5 py-1 text-[11px] font-medium rounded-[1px] transition-colors whitespace-nowrap cursor-pointer ${
                 scope === 'minhas_tarefas'
-                  ? 'bg-white text-[#111827] border border-[#D1D5DB]'
-                  : 'text-[#4B5563] hover:text-[#111827]'
+                  ? 'bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] border border-[#D1D5DB] dark:border-[#303847]'
+                  : 'text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
               }`}
             >
               Minhas tarefas
@@ -132,14 +132,14 @@ export function FilterToolbar({
         )}
 
         {currentUser.role === 'assistente' && (
-          <span className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-[#F9FAFB] text-[#374151] rounded-[2px]">
+          <span className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] text-[#374151] dark:text-[#CBD5E1] rounded-[2px]">
             Somente minhas demandas associadas
           </span>
         )}
 
         {/* Busca em tempo real (nome, descrição e responsável) */}
         <div className="relative flex items-center w-full sm:w-auto min-w-0">
-          <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8] absolute left-2 pointer-events-none" />
           <input
             type="text"
             aria-label="Buscar tarefas por nome, descrição ou responsável"
@@ -151,7 +151,7 @@ export function FilterToolbar({
                 search: e.target.value,
               })
             }
-            className={`h-8 pl-7 text-[12px] border border-[#D1D5DB] bg-white text-[#111827] placeholder-[#9CA3AF] rounded-[4px] w-full sm:w-[240px] md:w-[265px] focus:outline-none focus:border-[#2563EB] ${
+            className={`h-8 pl-7 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] placeholder-[#9CA3AF] dark:placeholder-[#64748B] rounded-[4px] w-full sm:w-[240px] md:w-[265px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA] ${
               filters.search.length > 0 ? 'pr-7' : 'pr-2.5'
             }`}
           />
@@ -160,7 +160,7 @@ export function FilterToolbar({
               type="button"
               aria-label="Limpar busca"
               onClick={() => onChangeFilters({ ...filters, search: '' })}
-              className="absolute right-1.5 p-0.5 text-[#6B7280] hover:text-[#111827] rounded-[3px] cursor-pointer"
+              className="absolute right-1.5 p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[3px] cursor-pointer"
             >
               <X className="w-3 h-3" />
             </button>
@@ -169,8 +169,8 @@ export function FilterToolbar({
 
         {/* Filtro de Equipe (tela consolidada Tarefas) */}
         {showProjectFilter && teams.length > 0 && (
-          <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] bg-white px-2.5 rounded-[4px]">
-            <label htmlFor="filter-team" className="text-[11px] text-[#6B7280] whitespace-nowrap">
+          <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] px-2.5 rounded-[4px]">
+            <label htmlFor="filter-team" className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] whitespace-nowrap">
               Equipe:
             </label>
             <select
@@ -192,7 +192,7 @@ export function FilterToolbar({
                   globalSearch: false,
                 });
               }}
-              className="text-[12px] font-medium text-[#111827] bg-transparent focus:outline-none cursor-pointer"
+              className="text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] bg-transparent focus:outline-none cursor-pointer"
             >
               <option value="all">Todas</option>
               {teams.map((t) => (
@@ -206,8 +206,8 @@ export function FilterToolbar({
 
         {/* Filtro de Projeto */}
         {showProjectFilter && (
-          <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] bg-white px-2.5 rounded-[4px]">
-            <label htmlFor="filter-project" className="text-[11px] text-[#6B7280] whitespace-nowrap">
+          <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] px-2.5 rounded-[4px]">
+            <label htmlFor="filter-project" className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] whitespace-nowrap">
               Projeto:
             </label>
             <select
@@ -221,7 +221,7 @@ export function FilterToolbar({
                   globalSearch: false,
                 })
               }
-              className="text-[12px] font-medium text-[#111827] bg-transparent focus:outline-none cursor-pointer"
+              className="text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] bg-transparent focus:outline-none cursor-pointer"
             >
               <option value="all">Todos</option>
               {filteredProjectOptions.map((p) => (
@@ -235,8 +235,8 @@ export function FilterToolbar({
 
         {/* Filtro de Responsável (oculto para Assistente que vê apenas suas próprias demandas) */}
         {currentUser.role !== 'assistente' && (
-          <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] bg-white px-2.5 rounded-[4px]">
-            <label htmlFor="filter-assignee" className="text-[11px] text-[#6B7280] whitespace-nowrap">
+          <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] px-2.5 rounded-[4px]">
+            <label htmlFor="filter-assignee" className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] whitespace-nowrap">
               Responsável:
             </label>
             <select
@@ -244,7 +244,7 @@ export function FilterToolbar({
               aria-label="Filtrar por responsável"
               value={filters.assigneeId}
               onChange={(e) => onChangeFilters({ ...filters, assigneeId: e.target.value })}
-              className="text-[12px] font-medium text-[#111827] bg-transparent focus:outline-none cursor-pointer"
+              className="text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] bg-transparent focus:outline-none cursor-pointer"
             >
               <option value="all">Todos</option>
               <option value="unassigned">Sem responsável</option>
@@ -258,8 +258,8 @@ export function FilterToolbar({
         )}
 
         {/* Filtro de Vencimento */}
-        <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] bg-white px-2.5 rounded-[4px]">
-          <label htmlFor="filter-due" className="text-[11px] text-[#6B7280] whitespace-nowrap">
+        <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] px-2.5 rounded-[4px]">
+          <label htmlFor="filter-due" className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] whitespace-nowrap">
             Vencimento:
           </label>
           <select
@@ -269,7 +269,7 @@ export function FilterToolbar({
             onChange={(e) =>
               onChangeFilters({ ...filters, dueFilter: e.target.value as DueFilter })
             }
-            className="text-[12px] font-medium text-[#111827] bg-transparent focus:outline-none cursor-pointer"
+            className="text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] bg-transparent focus:outline-none cursor-pointer"
           >
             <option value="all">Todos os prazos</option>
             <option value="overdue">Vencidas</option>
@@ -282,8 +282,8 @@ export function FilterToolbar({
         </div>
 
         {/* Filtro de Status / Situação */}
-        <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] bg-white px-2.5 rounded-[4px]">
-          <label htmlFor="filter-status" className="text-[11px] text-[#6B7280] whitespace-nowrap">
+        <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] px-2.5 rounded-[4px]">
+          <label htmlFor="filter-status" className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] whitespace-nowrap">
             Status:
           </label>
           <select
@@ -296,7 +296,7 @@ export function FilterToolbar({
                 statusFilter: e.target.value as StatusFilter,
               })
             }
-            className="text-[12px] font-medium text-[#111827] bg-transparent focus:outline-none cursor-pointer"
+            className="text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] bg-transparent focus:outline-none cursor-pointer"
           >
             <option value="not_closed">Não encerradas (padrão)</option>
             <option value="all">Todas</option>
@@ -311,7 +311,7 @@ export function FilterToolbar({
         {showLiveCount && (
           <span
             data-testid="filter-results-count"
-            className="text-[11px] font-mono text-[#4B5563] tabular-nums whitespace-nowrap px-1"
+            className="text-[11px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums whitespace-nowrap px-1"
           >
             {resultsCount} resultado(s)
           </span>
@@ -331,7 +331,7 @@ export function FilterToolbar({
                 globalSearch: false,
               })
             }
-            className="h-8 px-2.5 text-[11px] font-medium text-[#4B5563] hover:text-[#111827] border border-[#D1D5DB] bg-[#F9FAFB] rounded-[4px] flex items-center gap-1 transition-colors cursor-pointer"
+            className="h-8 px-2.5 text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[4px] flex items-center gap-1 transition-colors cursor-pointer"
           >
             <X className="w-3 h-3" />
             <span>Limpar</span>

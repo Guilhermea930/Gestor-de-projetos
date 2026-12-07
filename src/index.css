@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -9,6 +10,11 @@
   :root {
     --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-mono: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   html,
@@ -25,6 +31,28 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+  }
+
+  html.dark body {
+    background-color: #0e1117;
+    color: #f1f5f9;
+    letter-spacing: 0.005em;
+  }
+
+  html.dark input,
+  html.dark select,
+  html.dark textarea {
+    color: #f1f5f9;
+  }
+
+  html.dark input::placeholder,
+  html.dark textarea::placeholder {
+    color: #64748b;
+  }
+
+  html.dark option {
+    background-color: #161b22;
+    color: #f1f5f9;
   }
 
   code,
@@ -55,6 +83,14 @@
   background: #9ca3af;
 }
 
+html.dark ::-webkit-scrollbar-thumb {
+  background: #303847;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
 @media print {
   @page {
     size: A4 portrait;
@@ -62,10 +98,14 @@
   }
 
   html,
-  body {
+  html.dark,
+  body,
+  html.dark body {
     height: auto !important;
     overflow: visible !important;
     background: #ffffff !important;
+    color: #111827 !important;
+    color-scheme: light !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -93,5 +133,7 @@
     width: 100% !important;
     max-width: none !important;
     overflow: visible !important;
+    background: #ffffff !important;
+    color: #111827 !important;
   }
 }

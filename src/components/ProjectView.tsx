@@ -318,8 +318,8 @@ export function ProjectView({
   const tabClass = (isActive: boolean) =>
     `px-3 py-2.5 text-[12px] flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
       isActive
-        ? 'border-[#18191C] text-[#111827] font-semibold'
-        : 'border-transparent text-[#6B7280] hover:text-[#111827] font-medium'
+        ? 'border-[#18191C] dark:border-[#2563EB] text-[#111827] dark:text-[#F1F5F9] font-semibold'
+        : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] font-medium'
     }`;
 
   return (
@@ -328,7 +328,7 @@ export function ProjectView({
       <div
         role="tablist"
         aria-label="Abas do projeto"
-        className="px-4 sm:px-5 bg-white border-b border-[#E4E6EB] flex items-center justify-between gap-3 shrink-0 overflow-x-auto"
+        className="px-4 sm:px-5 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-3 shrink-0 overflow-x-auto"
       >
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {showOverview && (
@@ -366,7 +366,7 @@ export function ProjectView({
           >
             <ListTodo className="w-3.5 h-3.5" />
             <span>{isAssistente ? 'Minhas Demandas' : 'Listas de tarefas'}</span>
-            <span className="text-[11px] font-mono text-[#6B7280]">
+            <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
               ({isAssistente ? roleVisibleProjectItems.length : projectLists.length})
             </span>
           </button>
@@ -381,7 +381,7 @@ export function ProjectView({
             >
               <Users className="w-3.5 h-3.5" />
               <span>Pontos Focais</span>
-              <span className="text-[11px] font-mono text-[#6B7280]">
+              <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
                 ({planning.pessoas.length})
               </span>
             </button>
@@ -395,7 +395,7 @@ export function ProjectView({
                 type="button"
                 onClick={() => onOpenEditProject(project.id)}
                 aria-label={`Editar projeto ${project.name}`}
-                className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
               >
                 <Pencil className="w-3 h-3" />
                 <span>Editar Projeto</span>
@@ -406,7 +406,7 @@ export function ProjectView({
                 type="button"
                 onClick={() => onOpenDeleteProject(project.id)}
                 aria-label={`Excluir projeto ${project.name}`}
-                className="h-7 px-2.5 text-[11px] font-medium border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                className="h-7 px-2.5 text-[11px] font-medium border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEE2E2] dark:hover:bg-[#7F1D1D]/50 rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" />
                 <span>Excluir Projeto</span>
@@ -416,7 +416,7 @@ export function ProjectView({
               <button
                 type="button"
                 onClick={() => onOpenCreateList(project.id)}
-                className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
                 <span>Nova Lista</span>
@@ -434,14 +434,14 @@ export function ProjectView({
             data-testid="project-report-reminder-banner"
             className={`mx-4 sm:mx-5 mt-3 px-4 py-3 border-2 rounded-[4px] flex flex-wrap items-center justify-between gap-3 ${
               reportReminder.isOverdue
-                ? 'bg-[#FEF2F2] border-[#DC2626] text-[#7F1D1D]'
-                : 'bg-[#FFFBEB] border-[#D97706] text-[#78350F]'
+                ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#DC2626] text-[#7F1D1D] dark:text-[#FECACA]'
+                : 'bg-[#FFFBEB] dark:bg-[#451A03]/50 border-[#D97706] text-[#78350F] dark:text-[#FDE68A]'
             }`}
           >
             <div className="flex items-start gap-2.5 min-w-0">
               <Bell
                 className={`w-4 h-4 mt-0.5 shrink-0 ${
-                  reportReminder.isOverdue ? 'text-[#DC2626]' : 'text-[#D97706]'
+                  reportReminder.isOverdue ? 'text-[#DC2626] dark:text-[#F87171]' : 'text-[#D97706] dark:text-[#FBBF24]'
                 }`}
               />
               <div className="text-[12px] leading-snug">
@@ -461,7 +461,7 @@ export function ProjectView({
               <button
                 type="button"
                 onClick={() => onChangeTab('planejamento')}
-                className="px-2.5 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                className="px-2.5 py-1.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
               >
                 Ir para Planejamento
               </button>
@@ -469,7 +469,7 @@ export function ProjectView({
                 <button
                   type="button"
                   onClick={() => onMarkReportSent(project.id)}
-                  className="px-3 py-1.5 text-[11px] font-semibold bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 text-[11px] font-semibold bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>Marcar relatório como enviado</span>
@@ -568,8 +568,8 @@ export function ProjectView({
                         onClick={() => onSelectList(null)}
                         className={`px-2.5 py-1 text-[11px] font-medium border rounded-[2px] whitespace-nowrap cursor-pointer ${
                           selectedListId === null
-                            ? 'bg-[#18191C] text-white border-[#18191C]'
-                            : 'bg-white text-[#4B5563] border-[#D1D5DB] hover:text-[#111827]'
+                            ? 'bg-[#18191C] dark:bg-[#2563EB] text-white border-[#18191C] dark:border-[#2563EB]'
+                            : 'bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] border-[#D1D5DB] dark:border-[#303847] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
                         }`}
                       >
                         Todas as listas ({projectLists.length})
@@ -581,8 +581,8 @@ export function ProjectView({
                           onClick={() => onSelectList(l.id)}
                           className={`px-2.5 py-1 text-[11px] font-medium border rounded-[2px] whitespace-nowrap cursor-pointer ${
                             selectedListId === l.id
-                              ? 'bg-[#18191C] text-white border-[#18191C]'
-                              : 'bg-white text-[#4B5563] border-[#D1D5DB] hover:text-[#111827]'
+                              ? 'bg-[#18191C] dark:bg-[#2563EB] text-white border-[#18191C] dark:border-[#2563EB]'
+                              : 'bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] border-[#D1D5DB] dark:border-[#303847] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
                           }`}
                         >
                           {l.name}
@@ -606,7 +606,7 @@ export function ProjectView({
                             : 'Exportar hierarquia de tarefas e marcos visíveis em PDF'
                         }
                         aria-label="Exportar tarefas do projeto em PDF"
-                        className="h-7 w-7 inline-flex items-center justify-center bg-white text-[#374151] hover:text-[#111827] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed border border-[#D1D5DB] rounded-[4px] transition-colors cursor-pointer shrink-0"
+                        className="h-7 w-7 inline-flex items-center justify-center bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] disabled:opacity-50 disabled:cursor-not-allowed border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] transition-colors cursor-pointer shrink-0"
                       >
                         <FileDown className="w-3.5 h-3.5" />
                       </button>

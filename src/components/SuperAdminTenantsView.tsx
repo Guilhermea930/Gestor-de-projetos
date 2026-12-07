@@ -504,13 +504,13 @@ export function SuperAdminTenantsView({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex-1 min-w-0 max-w-4xl">
-          <div className="text-[11px] font-medium text-[#6B7280]">
+          <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
             Administração da Plataforma · SuperAdmin
           </div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug mt-0.5">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug mt-0.5">
             Tenants e Ambientes Isolados
           </h1>
-          <p className="text-[13px] text-[#4B5563] mt-0.5 leading-relaxed">
+          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5 leading-relaxed">
             Crie ambientes isolados por empresa, defina vencimento contratual, cotas de operação/visualização e cadastre gestores.
           </p>
         </div>
@@ -521,7 +521,7 @@ export function SuperAdminTenantsView({
               type="button"
               data-testid="purge-all-tenants-btn"
               onClick={() => setConfirmPurgeAll(true)}
-              className="h-8 px-3 text-[12px] font-medium border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-8 px-3 text-[12px] font-medium border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEE2E2] dark:hover:bg-[#7F1D1D]/50 rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Zerar Banco</span>
@@ -531,7 +531,7 @@ export function SuperAdminTenantsView({
             type="button"
             data-testid="new-tenant-btn"
             onClick={openCreateModal}
-            className="h-8 px-3.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-8 px-3.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Novo Tenant</span>
@@ -542,9 +542,9 @@ export function SuperAdminTenantsView({
       {showDevOriginNotice && (
         <div
           data-testid="superadmin-dev-origin-notice"
-          className="px-3.5 py-2.5 bg-[#EFF6FF] border border-[#BFDBFE] text-[#1E3A8A] text-[12px] rounded-[2px] flex items-start gap-2"
+          className="px-3.5 py-2.5 bg-[#EFF6FF] dark:bg-[#172554]/55 border border-[#BFDBFE] dark:border-[#1D4ED8]/50 text-[#1E3A8A] dark:text-[#BFDBFE] text-[12px] rounded-[2px] flex items-start gap-2"
         >
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#2563EB]" />
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#2563EB] dark:text-[#60A5FA]" />
           <div>
             {isLocalhostOrigin ? (
               <span>
@@ -564,10 +564,10 @@ export function SuperAdminTenantsView({
         <div
           className={`px-3.5 py-2.5 border rounded-[2px] text-[12px] flex items-start justify-between gap-3 ${
             feedbackBanner.kind === 'success'
-              ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
+              ? 'bg-[#F0FDF4] dark:bg-[#052E16]/55 border-[#BBF7D0] dark:border-[#15803D]/50 text-[#15803D] dark:text-[#86EFAC]'
               : feedbackBanner.kind === 'warning'
-                ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
-                : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+                ? 'bg-[#FFFBEB] dark:bg-[#451A03]/50 border-[#FDE68A] dark:border-[#B45309]/50 text-[#92400E] dark:text-[#FCD34D]'
+                : 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FECACA] dark:border-[#B91C1C]/50 text-[#B91C1C] dark:text-[#FCA5A5]'
           }`}
         >
           <div className="flex items-start gap-2">
@@ -591,33 +591,33 @@ export function SuperAdminTenantsView({
 
       {/* KPIs da Plataforma */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white border border-[#E4E6EB] p-3.5 rounded-[2px]">
-          <div className="text-[11px] font-medium text-[#6B7280]">Tenants Ativos</div>
-          <div className="mt-1 text-[20px] font-semibold text-[#111827] font-mono tabular-nums">
+        <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] p-3.5 rounded-[2px]">
+          <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">Tenants Ativos</div>
+          <div className="mt-1 text-[20px] font-semibold text-[#111827] dark:text-[#F1F5F9] font-mono tabular-nums">
             {activeTenantsCount}
           </div>
         </div>
-        <div className="bg-white border border-[#E4E6EB] p-3.5 rounded-[2px]">
-          <div className="text-[11px] font-medium text-[#6B7280]">
+        <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] p-3.5 rounded-[2px]">
+          <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
             Expirados / Desativados
           </div>
-          <div className="mt-1 text-[20px] font-semibold text-[#111827] font-mono tabular-nums">
+          <div className="mt-1 text-[20px] font-semibold text-[#111827] dark:text-[#F1F5F9] font-mono tabular-nums">
             {expiredOrDisabledCount}
           </div>
         </div>
-        <div className="bg-white border border-[#E4E6EB] p-3.5 rounded-[2px]">
-          <div className="text-[11px] font-medium text-[#6B7280]">
+        <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] p-3.5 rounded-[2px]">
+          <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
             Usuários de Operação
           </div>
-          <div className="mt-1 text-[20px] font-semibold text-[#111827] font-mono tabular-nums">
+          <div className="mt-1 text-[20px] font-semibold text-[#111827] dark:text-[#F1F5F9] font-mono tabular-nums">
             {totalOpUsers}
           </div>
         </div>
-        <div className="bg-white border border-[#E4E6EB] p-3.5 rounded-[2px]">
-          <div className="text-[11px] font-medium text-[#6B7280]">
+        <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] p-3.5 rounded-[2px]">
+          <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
             Usuários de Visualização
           </div>
-          <div className="mt-1 text-[20px] font-semibold text-[#111827] font-mono tabular-nums">
+          <div className="mt-1 text-[20px] font-semibold text-[#111827] dark:text-[#F1F5F9] font-mono tabular-nums">
             {totalViewUsers}
           </div>
         </div>
@@ -627,16 +627,16 @@ export function SuperAdminTenantsView({
       {tenants.length === 0 ? (
         <div
           data-testid="empty-tenants-state"
-          className="bg-white border border-[#D1D5DB] rounded-[4px] p-10 text-center space-y-3"
+          className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] p-10 text-center space-y-3"
         >
-          <div className="w-10 h-10 bg-[#F3F4F6] text-[#374151] rounded-[4px] mx-auto flex items-center justify-center">
+          <div className="w-10 h-10 bg-[#F3F4F6] dark:bg-[#1E2430] text-[#374151] dark:text-[#CBD5E1] rounded-[4px] mx-auto flex items-center justify-center">
             <Building2 className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <h2 className="text-[15px] font-semibold text-[#111827]">
+            <h2 className="text-[15px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
               Nenhum tenant cadastrado
             </h2>
-            <p className="text-[13px] text-[#6B7280] max-w-md mx-auto">
+            <p className="text-[13px] text-[#6B7280] dark:text-[#94A3B8] max-w-md mx-auto">
               O sistema está zerado e pronto para uso. Clique em <strong>Novo Tenant</strong> no canto superior direito para criar seu primeiro ambiente isolado e convidar o Gestor responsável.
             </p>
           </div>
@@ -654,34 +654,34 @@ export function SuperAdminTenantsView({
               <section
                 key={tenant.id}
                 data-testid={`tenant-card-${tenant.id}`}
-                className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+                className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden"
               >
-                <div className="px-4 py-3 bg-[#F9FAFB] border-b border-[#E4E6EB] flex flex-wrap items-center justify-between gap-3">
+                <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-7 h-7 bg-[#18191C] text-white flex items-center justify-center rounded-[2px] shrink-0">
+                    <div className="w-7 h-7 bg-[#18191C] dark:bg-[#2563EB] text-white flex items-center justify-center rounded-[2px] shrink-0">
                       <Building2 className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-[14px] font-semibold text-[#111827]">
+                        <h2 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                           {tenant.name}
                         </h2>
-                        <span className="text-[11px] font-mono text-[#6B7280] bg-white border border-[#E4E6EB] px-1.5 py-0.5 rounded-[2px]">
+                        <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] px-1.5 py-0.5 rounded-[2px]">
                           /{tenant.slug}
                         </span>
                         {active ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] rounded-[2px]">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium bg-[#F0FDF4] dark:bg-[#052E16]/55 text-[#15803D] dark:text-[#86EFAC] border border-[#BBF7D0] dark:border-[#15803D]/50 rounded-[2px]">
                             <CheckCircle2 className="w-3 h-3" />
                             <span>Ativo</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] rounded-[2px]">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#B91C1C] dark:text-[#FCA5A5] border border-[#FECACA] dark:border-[#B91C1C]/50 rounded-[2px]">
                             <ShieldAlert className="w-3 h-3" />
                             <span>{expired ? 'Contrato expirado' : 'Desativado'}</span>
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-[#6B7280] mt-0.5">
+                      <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
                         Criado em {formatShortDate(tenant.createdAt)} · Ambiente de dados isolado
                       </div>
                     </div>
@@ -700,7 +700,7 @@ export function SuperAdminTenantsView({
                     <button
                       type="button"
                       onClick={() => openEditRules(tenant)}
-                      className="px-2.5 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 cursor-pointer"
                     >
                       <Edit3 className="w-3 h-3" />
                       <span>Editar Regras</span>
@@ -708,7 +708,7 @@ export function SuperAdminTenantsView({
                     <button
                       type="button"
                       onClick={() => openAddGestor(tenant)}
-                      className="px-2.5 py-1.5 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1.5 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] flex items-center gap-1 cursor-pointer"
                     >
                       <UserPlus className="w-3 h-3" />
                       <span>Cadastrar Gestor</span>
@@ -717,7 +717,7 @@ export function SuperAdminTenantsView({
                       <button
                         type="button"
                         onClick={() => setDeletingTenant(tenant)}
-                        className="px-2 py-1.5 text-[11px] font-medium border border-[#FECACA] bg-white text-[#B91C1C] hover:bg-[#FEF2F2] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1.5 text-[11px] font-medium border border-[#FECACA] dark:border-[#B91C1C]/50 bg-white dark:bg-[#161B22] text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#7F1D1D]/45 rounded-[2px] flex items-center gap-1 cursor-pointer"
                         title="Excluir tenant"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -729,15 +729,15 @@ export function SuperAdminTenantsView({
 
                 <div className="p-4 grid grid-cols-1 lg:grid-cols-3 gap-4">
                   {/* Regra 1: Contrato / Desativar no dia */}
-                  <div className="p-3 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px]">
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280]">
+                  <div className="p-3 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px]">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                       <CalendarOff className="w-3.5 h-3.5" />
                       <span>Desativar no dia (Contrato)</span>
                     </div>
-                    <div className="mt-1.5 text-[13px] font-mono font-semibold text-[#111827] tabular-nums">
+                    <div className="mt-1.5 text-[13px] font-mono font-semibold text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                       {tenant.expiresAt ? tenant.expiresAt : 'Sem data de vencimento'}
                     </div>
-                    <div className="text-[11px] text-[#6B7280] mt-0.5">
+                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
                       {tenant.manuallyDisabled
                         ? 'Desativado manualmente pelo SuperAdmin.'
                         : expired
@@ -747,34 +747,34 @@ export function SuperAdminTenantsView({
                   </div>
 
                   {/* Regra 2: Cotas de Usuários */}
-                  <div className="p-3 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px] space-y-2">
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280]">
+                  <div className="p-3 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px] space-y-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                       <Users className="w-3.5 h-3.5" />
                       <span>Limites de Usuários (Regras do Tenant)</span>
                     </div>
                     <div className="flex items-center justify-between text-[12px]">
-                      <span className="text-[#374151]">
+                      <span className="text-[#374151] dark:text-[#CBD5E1]">
                         Operação (Gestor / Operador / Assistente)
                       </span>
-                      <span className="font-mono font-semibold text-[#111827] tabular-nums">
+                      <span className="font-mono font-semibold text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                         {usage.operationUsed} / {usage.operationMax}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-[12px]">
-                      <span className="text-[#374151]">Visualização (Visualizador)</span>
-                      <span className="font-mono font-semibold text-[#111827] tabular-nums">
+                      <span className="text-[#374151] dark:text-[#CBD5E1]">Visualização (Visualizador)</span>
+                      <span className="font-mono font-semibold text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                         {usage.viewerUsed} / {usage.viewerMax}
                       </span>
                     </div>
                     {usage.inactiveCount > 0 && (
-                      <div className="pt-1 border-t border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                      <div className="pt-1 border-t border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                         {usage.inactiveCount} usuário(s) inativo(s) · vagas repostas na cota
                       </div>
                     )}
                   </div>
 
                   {/* Gestores e usuários do tenant */}
-                  <div className="p-3 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px]">
+                  <div className="p-3 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px]">
                     {(() => {
                       const showAllUsers = Boolean(expandedUsersByTenant[tenant.id]);
                       const displayedUsers = showAllUsers ? tenantUsers : gestores;
@@ -783,7 +783,7 @@ export function SuperAdminTenantsView({
                       return (
                         <>
                           <div className="flex items-center justify-between gap-2 mb-2">
-                            <div className="text-[11px] font-medium text-[#6B7280]">
+                            <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                               {showAllUsers
                                 ? `Usuários do Tenant (${tenantUsers.length})`
                                 : `Gestores Responsáveis (${gestores.length})`}
@@ -798,7 +798,7 @@ export function SuperAdminTenantsView({
                                     [tenant.id]: !showAllUsers,
                                   }))
                                 }
-                                className="text-[10px] font-medium text-[#2563EB] hover:underline cursor-pointer"
+                                className="text-[10px] font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
                               >
                                 {showAllUsers
                                   ? `Somente gestores (${gestores.length})`
@@ -808,7 +808,7 @@ export function SuperAdminTenantsView({
                           </div>
 
                           {displayedUsers.length === 0 ? (
-                            <p className="text-[12px] text-[#9CA3AF]">
+                            <p className="text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
                               Nenhum gestor cadastrado.
                             </p>
                           ) : (
@@ -836,8 +836,8 @@ export function SuperAdminTenantsView({
                                   <div
                                     key={u.id}
                                     data-testid={`sa-user-card-${u.id}`}
-                                    className={`border border-[#E4E6EB] px-2.5 py-2 rounded-[2px] space-y-1.5 ${
-                                      isInactive ? 'bg-[#F9FAFB] text-[#6B7280]' : 'bg-white'
+                                    className={`border border-[#E4E6EB] dark:border-[#252C38] px-2.5 py-2 rounded-[2px] space-y-1.5 ${
+                                      isInactive ? 'bg-[#F9FAFB] dark:bg-[#1C212B] text-[#6B7280] dark:text-[#94A3B8]' : 'bg-white dark:bg-[#161B22]'
                                     }`}
                                   >
                                     <div className="flex items-center justify-between gap-2">
@@ -847,13 +847,13 @@ export function SuperAdminTenantsView({
                                           <div
                                             className={`text-[12px] font-medium truncate ${
                                               isInactive
-                                                ? 'text-[#6B7280] line-through'
-                                                : 'text-[#111827]'
+                                                ? 'text-[#6B7280] dark:text-[#94A3B8] line-through'
+                                                : 'text-[#111827] dark:text-[#F1F5F9]'
                                             }`}
                                           >
                                             {u.name}
                                           </div>
-                                          <div className="text-[10px] text-[#6B7280] truncate">
+                                          <div className="text-[10px] text-[#6B7280] dark:text-[#94A3B8] truncate">
                                             {u.email || inv?.email}
                                           </div>
                                           {onChangeUserTitle && editingTitleUserId === u.id ? (
@@ -878,14 +878,14 @@ export function SuperAdminTenantsView({
                                                   }
                                                 }}
                                                 placeholder="Cargo / função"
-                                                className="flex-1 min-w-0 px-1.5 py-0.5 text-[10px] border border-[#2563EB] bg-white text-[#111827] rounded-[2px] focus:outline-none"
+                                                className="flex-1 min-w-0 px-1.5 py-0.5 text-[10px] border border-[#2563EB] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] rounded-[2px] focus:outline-none"
                                               />
                                               <button
                                                 type="button"
                                                 disabled={isBusy || !editingTitleDraft.trim()}
                                                 aria-label={`Salvar função de ${u.name}`}
                                                 onClick={() => void handleSaveUserTitle(tenant.id, u)}
-                                                className="p-0.5 bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-50 rounded-[2px] cursor-pointer"
+                                                className="p-0.5 bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-50 rounded-[2px] cursor-pointer"
                                               >
                                                 <Check className="w-2.5 h-2.5" />
                                               </button>
@@ -897,14 +897,14 @@ export function SuperAdminTenantsView({
                                                   setEditingTitleUserId(null);
                                                   setEditingTitleDraft('');
                                                 }}
-                                                className="p-0.5 border border-[#D1D5DB] bg-white text-[#4B5563] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                                                className="p-0.5 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
                                               >
                                                 <X className="w-2.5 h-2.5" />
                                               </button>
                                             </div>
                                           ) : (
                                             <div className="flex items-center gap-1 mt-0.5">
-                                              <span className="text-[10px] text-[#4B5563] truncate">
+                                              <span className="text-[10px] text-[#4B5563] dark:text-[#94A3B8] truncate">
                                                 {u.title || 'Sem função'}
                                               </span>
                                               {onChangeUserTitle && (
@@ -918,7 +918,7 @@ export function SuperAdminTenantsView({
                                                     setEditingTitleUserId(u.id);
                                                     setEditingTitleDraft(u.title || '');
                                                   }}
-                                                  className="p-0.5 text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer shrink-0"
+                                                  className="p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer shrink-0"
                                                 >
                                                   <Pencil className="w-2.5 h-2.5" />
                                                 </button>
@@ -930,10 +930,10 @@ export function SuperAdminTenantsView({
                                       <span
                                         className={`px-1.5 py-0.5 text-[9px] font-medium border rounded-[2px] shrink-0 ${
                                           isInactive
-                                            ? 'bg-[#F3F4F6] text-[#4B5563] border-[#D1D5DB]'
+                                            ? 'bg-[#F3F4F6] dark:bg-[#1E2430] text-[#4B5563] dark:text-[#94A3B8] border-[#D1D5DB] dark:border-[#303847]'
                                             : isPendingInvite
-                                              ? 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]'
-                                              : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                                              ? 'bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD] border-[#BFDBFE] dark:border-[#1D4ED8]/50'
+                                              : 'bg-[#F0FDF4] dark:bg-[#052E16]/55 text-[#15803D] dark:text-[#86EFAC] border-[#BBF7D0] dark:border-[#15803D]/50'
                                         }`}
                                       >
                                         {isInactive
@@ -945,7 +945,7 @@ export function SuperAdminTenantsView({
                                     </div>
 
                                     {(onChangeUserRole || onToggleUserStatus) && (
-                                      <div className="pt-1 border-t border-[#F3F4F6] flex items-center justify-between gap-1.5 flex-wrap">
+                                      <div className="pt-1 border-t border-[#F3F4F6] dark:border-[#1E2430] flex items-center justify-between gap-1.5 flex-wrap">
                                         {onChangeUserRole ? (
                                           <select
                                             aria-label={`Alterar tipo de ${u.name}`}
@@ -959,7 +959,7 @@ export function SuperAdminTenantsView({
                                                 e.target.value as Exclude<Role, 'superadmin'>
                                               )
                                             }
-                                            className="px-1.5 py-0.5 text-[10px] font-medium border border-[#D1D5DB] bg-white text-[#111827] rounded-[2px] focus:outline-none focus:border-[#2563EB] disabled:opacity-60 cursor-pointer"
+                                            className="px-1.5 py-0.5 text-[10px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA] disabled:opacity-60 cursor-pointer"
                                           >
                                             {(
                                               [
@@ -989,7 +989,7 @@ export function SuperAdminTenantsView({
                                             })}
                                           </select>
                                         ) : (
-                                          <span className="text-[10px] text-[#6B7280]">
+                                          <span className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                                             {ROLE_METADATA[u.role].label}
                                           </span>
                                         )}
@@ -1015,8 +1015,8 @@ export function SuperAdminTenantsView({
                                             }
                                             className={`px-1.5 py-0.5 text-[10px] font-medium border rounded-[2px] inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer ${
                                               isInactive
-                                                ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] hover:bg-[#DCFCE7]'
-                                                : 'border-[#FECACA] bg-white text-[#B91C1C] hover:bg-[#FEF2F2]'
+                                                ? 'border-[#BBF7D0] dark:border-[#15803D]/50 bg-[#F0FDF4] dark:bg-[#052E16]/55 text-[#15803D] dark:text-[#86EFAC] hover:bg-[#DCFCE7]'
+                                                : 'border-[#FECACA] dark:border-[#B91C1C]/50 bg-white dark:bg-[#161B22] text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#7F1D1D]/45'
                                             }`}
                                           >
                                             {isInactive ? (
@@ -1036,21 +1036,21 @@ export function SuperAdminTenantsView({
                                     )}
 
                                     {isInactive && (
-                                      <div className="text-[10px] text-[#6B7280]">
+                                      <div className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                                         Licença reposta na cota do tenant
                                       </div>
                                     )}
 
                                     {inv && isPendingInvite && (
-                                      <div className="pt-1 border-t border-[#F3F4F6] space-y-1">
+                                      <div className="pt-1 border-t border-[#F3F4F6] dark:border-[#1E2430] space-y-1">
                                         <div className="flex items-center justify-between gap-2">
                                           <span
                                             className={`text-[10px] ${
                                               emailStatus === 'enviado'
-                                                ? 'text-[#15803D]'
+                                                ? 'text-[#15803D] dark:text-[#86EFAC]'
                                                 : emailStatus === 'falha'
-                                                  ? 'text-[#B45309]'
-                                                  : 'text-[#6B7280]'
+                                                  ? 'text-[#B45309] dark:text-[#FCD34D]'
+                                                  : 'text-[#6B7280] dark:text-[#94A3B8]'
                                             }`}
                                           >
                                             {emailStatus === 'enviado'
@@ -1065,7 +1065,7 @@ export function SuperAdminTenantsView({
                                                 type="button"
                                                 disabled={resendingId === inv.id}
                                                 onClick={() => void handleResend(inv)}
-                                                className="px-1.5 py-0.5 text-[10px] border border-[#D1D5DB] text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
+                                                className="px-1.5 py-0.5 text-[10px] border border-[#D1D5DB] dark:border-[#303847] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
                                               >
                                                 <RefreshCw className="w-2.5 h-2.5" />
                                                 <span>
@@ -1083,7 +1083,7 @@ export function SuperAdminTenantsView({
                                                   u.email || inv.email
                                                 )
                                               }
-                                              className="px-1.5 py-0.5 text-[10px] border border-[#D1D5DB] text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
+                                              className="px-1.5 py-0.5 text-[10px] border border-[#D1D5DB] dark:border-[#303847] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
                                             >
                                               <Copy className="w-2.5 h-2.5" />
                                               <span>{copiedId === u.id ? 'Copiado!' : 'Link'}</span>
@@ -1094,7 +1094,7 @@ export function SuperAdminTenantsView({
                                                 tenant.id,
                                                 tenant.name
                                               )}
-                                              className="px-1.5 py-0.5 text-[10px] border border-[#D1D5DB] text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] inline-flex items-center gap-1"
+                                              className="px-1.5 py-0.5 text-[10px] border border-[#D1D5DB] dark:border-[#303847] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1"
                                               title="Enviar pelo seu aplicativo de e-mail"
                                             >
                                               <Mail className="w-2.5 h-2.5" />
@@ -1103,7 +1103,7 @@ export function SuperAdminTenantsView({
                                           </div>
                                         </div>
                                         {emailStatus === 'falha' && inv.emailDeliveryError && (
-                                          <p className="text-[10px] text-[#92400E] leading-snug break-words">
+                                          <p className="text-[10px] text-[#92400E] dark:text-[#FCD34D] leading-snug break-words">
                                             {inv.emailDeliveryError}
                                           </p>
                                         )}
@@ -1131,21 +1131,21 @@ export function SuperAdminTenantsView({
           role="dialog"
           aria-modal="true"
           aria-label="Criar Novo Tenant"
-          className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/35 dark:bg-black/65 flex items-center justify-center p-4"
         >
           <form
             onSubmit={(e) => void handleCreateSubmit(e)}
-            className="w-full max-w-xl bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+            className="w-full max-w-xl bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden"
           >
-            <div className="px-4 py-3 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
-              <h2 className="text-[14px] font-semibold text-[#111827]">
+            <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+              <h2 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Novo Tenant e Usuário Gestor
               </h2>
               <button
                 type="button"
                 onClick={() => setIsCreateOpen(false)}
                 aria-label="Fechar modal de novo tenant"
-                className="p-1 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1153,20 +1153,20 @@ export function SuperAdminTenantsView({
 
             <div className="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
               {createError && (
-                <div className="px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12px] rounded-[2px]">
+                <div className="px-3 py-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 text-[#B91C1C] dark:text-[#FCA5A5] text-[12px] rounded-[2px]">
                   {createError}
                 </div>
               )}
 
               <div className="space-y-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280] dark:text-[#94A3B8]">
                   1. Identificação e Regras do Tenant
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label
                       htmlFor="tenant-name"
-                      className="block text-[12px] font-medium text-[#111827] mb-1"
+                      className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                     >
                       Nome do Tenant *
                     </label>
@@ -1180,13 +1180,13 @@ export function SuperAdminTenantsView({
                         if (!slugEdited) setSlug(slugifyTenantName(val));
                       }}
                       placeholder="Ex.: Acme Compliance"
-                      className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                      className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="tenant-slug"
-                      className="block text-[12px] font-medium text-[#111827] mb-1"
+                      className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                     >
                       Identificador (Slug)
                     </label>
@@ -1199,7 +1199,7 @@ export function SuperAdminTenantsView({
                         setSlugEdited(true);
                       }}
                       placeholder="acme-compliance"
-                      className="w-full px-3 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                      className="w-full px-3 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                     />
                   </div>
                 </div>
@@ -1208,7 +1208,7 @@ export function SuperAdminTenantsView({
                   <div>
                     <label
                       htmlFor="tenant-expires"
-                      className="block text-[12px] font-medium text-[#111827] mb-1"
+                      className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                     >
                       Desativar no dia (Contrato)
                     </label>
@@ -1217,13 +1217,13 @@ export function SuperAdminTenantsView({
                       type="date"
                       value={expiresAt}
                       onChange={(e) => setExpiresAt(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="tenant-max-op"
-                      className="block text-[12px] font-medium text-[#111827] mb-1"
+                      className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                     >
                       Máx. usuários operação *
                     </label>
@@ -1233,13 +1233,13 @@ export function SuperAdminTenantsView({
                       min={1}
                       value={maxOp}
                       onChange={(e) => setMaxOp(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="tenant-max-view"
-                      className="block text-[12px] font-medium text-[#111827] mb-1"
+                      className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                     >
                       Máx. usuários visualização *
                     </label>
@@ -1249,21 +1249,21 @@ export function SuperAdminTenantsView({
                       min={0}
                       value={maxView}
                       onChange={(e) => setMaxView(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="border-t border-[#E4E6EB] pt-3 space-y-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
+              <div className="border-t border-[#E4E6EB] dark:border-[#252C38] pt-3 space-y-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280] dark:text-[#94A3B8]">
                   2. Usuário Gestor Inicial do Tenant
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label
                       htmlFor="tenant-gestor-name"
-                      className="block text-[12px] font-medium text-[#111827] mb-1"
+                      className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                     >
                       Nome do Gestor *
                     </label>
@@ -1273,13 +1273,13 @@ export function SuperAdminTenantsView({
                       value={gestorName}
                       onChange={(e) => setGestorName(e.target.value)}
                       placeholder="Ex.: Marcos Silva"
-                      className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                      className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="tenant-gestor-email"
-                      className="block text-[12px] font-medium text-[#111827] mb-1"
+                      className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                     >
                       E-mail do Gestor *
                     </label>
@@ -1289,14 +1289,14 @@ export function SuperAdminTenantsView({
                       value={gestorEmail}
                       onChange={(e) => setGestorEmail(e.target.value)}
                       placeholder="marcos@acme.com.br"
-                      className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                      className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                     />
                   </div>
                 </div>
                 <div>
                   <label
                     htmlFor="tenant-gestor-title"
-                    className="block text-[12px] font-medium text-[#111827] mb-1"
+                    className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                   >
                     Cargo / Função
                   </label>
@@ -1305,24 +1305,24 @@ export function SuperAdminTenantsView({
                     type="text"
                     value={gestorTitle}
                     onChange={(e) => setGestorTitle(e.target.value)}
-                    className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                    className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2">
+            <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setIsCreateOpen(false)}
-                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-60 rounded-[2px] cursor-pointer"
+                className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-60 rounded-[2px] cursor-pointer"
               >
                 {isSubmitting ? 'Criando e enviando convite...' : 'Criar Tenant e Enviar Convite'}
               </button>
@@ -1337,21 +1337,21 @@ export function SuperAdminTenantsView({
           role="dialog"
           aria-modal="true"
           aria-label={`Editar Regras de ${editingTenant.name}`}
-          className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/35 dark:bg-black/65 flex items-center justify-center p-4"
         >
           <form
             onSubmit={handleSaveRules}
-            className="w-full max-w-md bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+            className="w-full max-w-md bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden"
           >
-            <div className="px-4 py-3 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
-              <h2 className="text-[14px] font-semibold text-[#111827]">
+            <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+              <h2 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Regras do Tenant · {editingTenant.name}
               </h2>
               <button
                 type="button"
                 onClick={() => setEditingTenant(null)}
                 aria-label="Fechar modal de regras"
-                className="p-1 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1359,7 +1359,7 @@ export function SuperAdminTenantsView({
 
             <div className="p-4 space-y-3">
               {editError && (
-                <div className="px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12px] rounded-[2px]">
+                <div className="px-3 py-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 text-[#B91C1C] dark:text-[#FCA5A5] text-[12px] rounded-[2px]">
                   {editError}
                 </div>
               )}
@@ -1367,7 +1367,7 @@ export function SuperAdminTenantsView({
               <div>
                 <label
                   htmlFor="edit-tenant-name"
-                  className="block text-[12px] font-medium text-[#111827] mb-1"
+                  className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                 >
                   Nome do Tenant
                 </label>
@@ -1376,14 +1376,14 @@ export function SuperAdminTenantsView({
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+                  className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="edit-tenant-expires"
-                  className="block text-[12px] font-medium text-[#111827] mb-1"
+                  className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                 >
                   Desativar no dia (Vencimento de contrato)
                 </label>
@@ -1392,7 +1392,7 @@ export function SuperAdminTenantsView({
                   type="date"
                   value={editExpiresAt}
                   onChange={(e) => setEditExpiresAt(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px]"
+                  className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
                 />
               </div>
 
@@ -1400,7 +1400,7 @@ export function SuperAdminTenantsView({
                 <div>
                   <label
                     htmlFor="edit-tenant-max-op"
-                    className="block text-[12px] font-medium text-[#111827] mb-1"
+                    className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                   >
                     Máx. operação
                   </label>
@@ -1410,13 +1410,13 @@ export function SuperAdminTenantsView({
                     min={1}
                     value={editMaxOp}
                     onChange={(e) => setEditMaxOp(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px]"
+                    className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="edit-tenant-max-view"
-                    className="block text-[12px] font-medium text-[#111827] mb-1"
+                    className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                   >
                     Máx. visualização
                   </label>
@@ -1426,12 +1426,12 @@ export function SuperAdminTenantsView({
                     min={0}
                     value={editMaxView}
                     onChange={(e) => setEditMaxView(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px]"
+                    className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
                   />
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 pt-1 text-[12px] text-[#374151] cursor-pointer">
+              <label className="flex items-center gap-2 pt-1 text-[12px] text-[#374151] dark:text-[#CBD5E1] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editDisabled}
@@ -1441,17 +1441,17 @@ export function SuperAdminTenantsView({
               </label>
             </div>
 
-            <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2">
+            <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditingTenant(null)}
-                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white text-[#374151] rounded-[2px] cursor-pointer"
+                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] rounded-[2px] cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] cursor-pointer"
+                className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] cursor-pointer"
               >
                 Salvar Regras
               </button>
@@ -1466,21 +1466,21 @@ export function SuperAdminTenantsView({
           role="dialog"
           aria-modal="true"
           aria-label={`Cadastrar Gestor em ${gestorModalTenant.name}`}
-          className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/35 dark:bg-black/65 flex items-center justify-center p-4"
         >
           <form
             onSubmit={(e) => void handleRegisterGestor(e)}
-            className="w-full max-w-md bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+            className="w-full max-w-md bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden"
           >
-            <div className="px-4 py-3 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
-              <h2 className="text-[14px] font-semibold text-[#111827]">
+            <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+              <h2 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Cadastrar Gestor · {gestorModalTenant.name}
               </h2>
               <button
                 type="button"
                 onClick={() => setGestorModalTenant(null)}
                 aria-label="Fechar modal de cadastro de gestor"
-                className="p-1 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1488,14 +1488,14 @@ export function SuperAdminTenantsView({
 
             <div className="p-4 space-y-3">
               {gestorError && (
-                <div className="px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[12px] rounded-[2px]">
+                <div className="px-3 py-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 text-[#B91C1C] dark:text-[#FCA5A5] text-[12px] rounded-[2px]">
                   {gestorError}
                 </div>
               )}
               <div>
                 <label
                   htmlFor="add-gestor-name"
-                  className="block text-[12px] font-medium text-[#111827] mb-1"
+                  className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                 >
                   Nome completo *
                 </label>
@@ -1505,13 +1505,13 @@ export function SuperAdminTenantsView({
                   value={newGestorName}
                   onChange={(e) => setNewGestorName(e.target.value)}
                   placeholder="Ex.: Juliana Costa"
-                  className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+                  className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
                 />
               </div>
               <div>
                 <label
                   htmlFor="add-gestor-email"
-                  className="block text-[12px] font-medium text-[#111827] mb-1"
+                  className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                 >
                   E-mail corporativo *
                 </label>
@@ -1521,13 +1521,13 @@ export function SuperAdminTenantsView({
                   value={newGestorEmail}
                   onChange={(e) => setNewGestorEmail(e.target.value)}
                   placeholder="juliana@empresa.com.br"
-                  className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+                  className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
                 />
               </div>
               <div>
                 <label
                   htmlFor="add-gestor-title"
-                  className="block text-[12px] font-medium text-[#111827] mb-1"
+                  className="block text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] mb-1"
                 >
                   Cargo / Função
                 </label>
@@ -1536,23 +1536,23 @@ export function SuperAdminTenantsView({
                   type="text"
                   value={newGestorTitle}
                   onChange={(e) => setNewGestorTitle(e.target.value)}
-                  className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+                  className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
                 />
               </div>
             </div>
 
-            <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2">
+            <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setGestorModalTenant(null)}
-                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white text-[#374151] rounded-[2px] cursor-pointer"
+                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] rounded-[2px] cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-60 rounded-[2px] cursor-pointer"
+                className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-60 rounded-[2px] cursor-pointer"
               >
                 {isSubmitting ? 'Enviando convite...' : 'Cadastrar e Enviar Convite'}
               </button>
@@ -1567,31 +1567,31 @@ export function SuperAdminTenantsView({
           role="dialog"
           aria-modal="true"
           aria-label="Excluir Tenant"
-          className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/35 dark:bg-black/65 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-            <div className="px-4 py-3 bg-[#FEF2F2] border-b border-[#FECACA] flex items-center justify-between">
-              <h2 className="text-[14px] font-semibold text-[#991B1B]">
+          <div className="w-full max-w-md bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+            <div className="px-4 py-3 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-b border-[#FECACA] dark:border-[#B91C1C]/50 flex items-center justify-between">
+              <h2 className="text-[14px] font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
                 Excluir Tenant · {deletingTenant.name}
               </h2>
               <button
                 type="button"
                 onClick={() => setDeletingTenant(null)}
-                className="p-1 text-[#991B1B] cursor-pointer"
+                className="p-1 text-[#991B1B] dark:text-[#FCA5A5] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 text-[13px] text-[#374151] space-y-2">
+            <div className="p-4 text-[13px] text-[#374151] dark:text-[#CBD5E1] space-y-2">
               <p>
                 Esta ação remove permanentemente o tenant <strong>{deletingTenant.name}</strong> e todos os seus usuários, equipes, projetos, cronogramas e históricos no Firestore.
               </p>
             </div>
-            <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2">
+            <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeletingTenant(null)}
-                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white text-[#374151] rounded-[2px] cursor-pointer"
+                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] rounded-[2px] cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1614,31 +1614,31 @@ export function SuperAdminTenantsView({
           role="dialog"
           aria-modal="true"
           aria-label="Zerar Banco de Dados"
-          className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/35 dark:bg-black/65 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden">
-            <div className="px-4 py-3 bg-[#FEF2F2] border-b border-[#FECACA] flex items-center justify-between">
-              <h2 className="text-[14px] font-semibold text-[#991B1B]">
+          <div className="w-full max-w-md bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
+            <div className="px-4 py-3 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-b border-[#FECACA] dark:border-[#B91C1C]/50 flex items-center justify-between">
+              <h2 className="text-[14px] font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
                 Zerar Banco de Dados
               </h2>
               <button
                 type="button"
                 onClick={() => setConfirmPurgeAll(false)}
-                className="p-1 text-[#991B1B] cursor-pointer"
+                className="p-1 text-[#991B1B] dark:text-[#FCA5A5] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 text-[13px] text-[#374151] space-y-2">
+            <div className="p-4 text-[13px] text-[#374151] dark:text-[#CBD5E1] space-y-2">
               <p>
                 Todos os tenants, usuários convidados, equipes, projetos e tarefas serão excluídos permanentemente do Firestore, mantendo apenas a sua conta SuperAdmin.
               </p>
             </div>
-            <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2">
+            <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmPurgeAll(false)}
-                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white text-[#374151] rounded-[2px] cursor-pointer"
+                className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] rounded-[2px] cursor-pointer"
               >
                 Cancelar
               </button>

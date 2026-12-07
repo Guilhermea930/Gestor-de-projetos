@@ -52,11 +52,11 @@ export const STATUS_LABEL: Record<ItemStatus, string> = {
 };
 
 export const STATUS_STYLE: Record<ItemStatus, string> = {
-  pendente: 'text-[#4B5563] border-[#D1D5DB] bg-[#F9FAFB]',
-  em_andamento: 'text-[#1D4ED8] border-[#BFDBFE] bg-[#EFF6FF]',
-  revisao: 'text-[#B45309] border-[#FDE68A] bg-[#FFFBEB]',
-  concluido: 'text-[#15803D] border-[#BBF7D0] bg-[#F0FDF4]',
-  encerrado: 'text-[#334155] border-[#CBD5E1] bg-[#F1F5F9]',
+  pendente: 'text-[#4B5563] dark:text-[#94A3B8] border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B]',
+  em_andamento: 'text-[#1D4ED8] dark:text-[#93C5FD] border-[#BFDBFE] dark:border-[#1D4ED8]/50 bg-[#EFF6FF] dark:bg-[#172554]/55',
+  revisao: 'text-[#B45309] dark:text-[#FCD34D] border-[#FDE68A] dark:border-[#B45309]/50 bg-[#FFFBEB] dark:bg-[#451A03]/50',
+  concluido: 'text-[#15803D] dark:text-[#86EFAC] border-[#BBF7D0] dark:border-[#15803D]/50 bg-[#F0FDF4] dark:bg-[#052E16]/55',
+  encerrado: 'text-[#334155] dark:text-[#CBD5E1] border-[#CBD5E1] dark:border-[#303847] bg-[#F1F5F9] dark:bg-[#1E2430]',
 };
 
 export const PRIORITY_LABEL: Record<Priority, string> = {
@@ -67,10 +67,10 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
 };
 
 export const PRIORITY_COLOR: Record<Priority, string> = {
-  baixa: 'text-[#6B7280]',
-  normal: 'text-[#374151]',
-  alta: 'text-[#B45309]',
-  urgente: 'text-[#B91C1C]',
+  baixa: 'text-[#6B7280] dark:text-[#94A3B8]',
+  normal: 'text-[#374151] dark:text-[#CBD5E1]',
+  alta: 'text-[#B45309] dark:text-[#FCD34D]',
+  urgente: 'text-[#B91C1C] dark:text-[#FCA5A5]',
 };
 
 export function nowTimestamp(): string {

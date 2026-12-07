@@ -53,7 +53,7 @@ export function BulkActionToolbar({
       role="region"
       aria-label="Ações em lote"
       data-testid="bulk-action-toolbar"
-      className="mx-4 sm:mx-5 mt-3 px-3.5 py-2 bg-[#18191C] text-white border border-[#18191C] rounded-[4px] flex flex-wrap items-center justify-between gap-2.5"
+      className="mx-4 sm:mx-5 mt-3 px-3.5 py-2 bg-[#18191C] dark:bg-[#1E293B] text-white border border-[#18191C] dark:border-[#334155] rounded-[4px] flex flex-wrap items-center justify-between gap-2.5"
     >
       <div className="flex items-center gap-2.5">
         <span
@@ -77,7 +77,7 @@ export function BulkActionToolbar({
       <div className="flex flex-wrap items-center gap-2">
         {canBulkStatus && (
           <div className="flex items-center gap-1 bg-[#23252A] border border-[#374151] px-2 py-1 rounded-[2px]">
-            <label htmlFor="bulk-status-select" className="text-[11px] text-[#9CA3AF] whitespace-nowrap">
+            <label htmlFor="bulk-status-select" className="text-[11px] text-[#9CA3AF] dark:text-[#64748B] whitespace-nowrap">
               Status:
             </label>
             <select
@@ -87,19 +87,19 @@ export function BulkActionToolbar({
               onChange={(e) => setSelectedStatus(e.target.value as ItemStatus)}
               className="text-[11px] font-medium text-white bg-transparent focus:outline-none cursor-pointer"
             >
-              <option value="pendente" className="text-[#111827]">
+              <option value="pendente" className="text-[#111827] dark:text-[#F1F5F9]">
                 Pendente
               </option>
-              <option value="em_andamento" className="text-[#111827]">
+              <option value="em_andamento" className="text-[#111827] dark:text-[#F1F5F9]">
                 Em andamento
               </option>
-              <option value="revisao" className="text-[#111827]">
+              <option value="revisao" className="text-[#111827] dark:text-[#F1F5F9]">
                 Em revisão
               </option>
-              <option value="concluido" className="text-[#111827]">
+              <option value="concluido" className="text-[#111827] dark:text-[#F1F5F9]">
                 Concluído
               </option>
-              <option value="encerrado" className="text-[#111827]">
+              <option value="encerrado" className="text-[#111827] dark:text-[#F1F5F9]">
                 Encerrado
               </option>
             </select>
@@ -117,7 +117,7 @@ export function BulkActionToolbar({
 
         {canBulkMove && selectableLists.length > 0 && (
           <div className="flex items-center gap-1 bg-[#23252A] border border-[#374151] px-2 py-1 rounded-[2px]">
-            <label htmlFor="bulk-move-list-select" className="text-[11px] text-[#9CA3AF] whitespace-nowrap">
+            <label htmlFor="bulk-move-list-select" className="text-[11px] text-[#9CA3AF] dark:text-[#64748B] whitespace-nowrap">
               Lista:
             </label>
             <select
@@ -128,7 +128,7 @@ export function BulkActionToolbar({
               className="text-[11px] font-medium text-white bg-transparent focus:outline-none cursor-pointer max-w-[160px]"
             >
               {selectableLists.map((list) => (
-                <option key={list.id} value={list.id} className="text-[#111827]">
+                <option key={list.id} value={list.id} className="text-[#111827] dark:text-[#F1F5F9]">
                   {list.name}
                 </option>
               ))}
@@ -138,7 +138,7 @@ export function BulkActionToolbar({
               data-testid="bulk-move-apply-btn"
               disabled={!targetListId}
               onClick={() => onBulkMoveToList(targetListId)}
-              className="ml-1 px-2 py-0.5 text-[11px] font-medium bg-white text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50 rounded-[2px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              className="ml-1 px-2 py-0.5 text-[11px] font-medium bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] disabled:opacity-50 rounded-[2px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
             >
               <FolderInput className="w-3 h-3" />
               <span>Mover</span>

@@ -270,15 +270,15 @@ export function OverviewReportModal({
       {step === 'configure' && (
         <form
           onSubmit={handleGenerate}
-          className="w-full max-w-2xl bg-white border border-[#D1D5DB] rounded-[2px] flex flex-col max-h-[92vh]"
+          className="w-full max-w-2xl bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] flex flex-col max-h-[92vh]"
         >
           {/* Cabeçalho */}
-          <div className="px-4 sm:px-5 py-3.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between gap-2 shrink-0">
+          <div className="px-4 sm:px-5 py-3.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
-              <h2 className="text-[14px] sm:text-[15px] font-semibold text-[#111827] truncate">
+              <h2 className="text-[14px] sm:text-[15px] font-semibold text-[#111827] dark:text-[#F1F5F9] truncate">
                 Gerar Relatório — {scopeTitle}
               </h2>
-              <p className="text-[11px] text-[#6B7280] mt-0.5">
+              <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
                 {scopeSubtitle} · Selecione o tipo, o período e informe justificativas se houver atrasos.
               </p>
             </div>
@@ -286,7 +286,7 @@ export function OverviewReportModal({
               type="button"
               onClick={onClose}
               aria-label="Fechar gerador de relatório"
-              className="p-1.5 text-[#6B7280] hover:text-[#111827] shrink-0 cursor-pointer"
+              className="p-1.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -295,7 +295,7 @@ export function OverviewReportModal({
           <div className="p-4 sm:p-5 overflow-y-auto space-y-5">
             {/* 1. Tipo de Relatório */}
             <div className="space-y-2">
-              <div className="text-[12px] font-semibold text-[#111827]">
+              <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 1. Tipo de Relatório
               </div>
               <div
@@ -317,25 +317,25 @@ export function OverviewReportModal({
                       }}
                       className={`text-left p-3 border rounded-[2px] transition-colors cursor-pointer ${
                         selected
-                          ? 'border-[#18191C] bg-[#F9FAFB]'
-                          : 'border-[#D1D5DB] bg-white hover:border-[#9CA3AF]'
+                          ? 'border-[#18191C] dark:border-[#2563EB] bg-[#F9FAFB] dark:bg-[#1C212B]'
+                          : 'border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] hover:border-[#9CA3AF] dark:hover:border-[#475569]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12px] font-semibold text-[#111827]">
+                        <span className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                           {opt.label}
                         </span>
                         <span
                           className={`w-3 h-3 border rounded-[2px] flex items-center justify-center ${
                             selected
-                              ? 'border-[#18191C] bg-[#18191C]'
-                              : 'border-[#9CA3AF] bg-white'
+                              ? 'border-[#18191C] dark:border-[#2563EB] bg-[#18191C] dark:bg-[#2563EB]'
+                              : 'border-[#9CA3AF] dark:border-[#475569] bg-white dark:bg-[#161B22]'
                           }`}
                         >
-                          {selected && <span className="w-1.5 h-1.5 bg-white" />}
+                          {selected && <span className="w-1.5 h-1.5 bg-white dark:bg-[#161B22]" />}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#6B7280] mt-1 leading-snug">
+                      <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-1 leading-snug">
                         {opt.description}
                       </p>
                     </button>
@@ -347,10 +347,10 @@ export function OverviewReportModal({
             {/* 2. Período do Relatório */}
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[12px] font-semibold text-[#111827]">
+                <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                   2. Período do Relatório
                 </div>
-                <div className="text-[11px] font-mono text-[#4B5563] tabular-nums">
+                <div className="text-[11px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
                   {resolvedPeriod.label}
                 </div>
               </div>
@@ -373,8 +373,8 @@ export function OverviewReportModal({
                       }}
                       className={`px-3 py-1.5 text-[11px] font-medium border rounded-[2px] whitespace-nowrap cursor-pointer ${
                         active
-                          ? 'bg-[#18191C] text-white border-[#18191C]'
-                          : 'bg-white text-[#374151] border-[#D1D5DB] hover:bg-[#F3F4F6]'
+                          ? 'bg-[#18191C] dark:bg-[#2563EB] text-white border-[#18191C] dark:border-[#2563EB]'
+                          : 'bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] border-[#D1D5DB] dark:border-[#303847] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38]'
                       }`}
                     >
                       {p.label}
@@ -387,7 +387,7 @@ export function OverviewReportModal({
                 <div className="pt-1 flex items-center gap-3">
                   <label
                     htmlFor="report-month-input"
-                    className="text-[12px] font-medium text-[#374151]"
+                    className="text-[12px] font-medium text-[#374151] dark:text-[#CBD5E1]"
                   >
                     Selecione o mês:
                   </label>
@@ -399,7 +399,7 @@ export function OverviewReportModal({
                       setMonthISO(e.target.value);
                       setValidationError(null);
                     }}
-                    className="px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827]"
+                    className="px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]"
                   />
                 </div>
               )}
@@ -409,7 +409,7 @@ export function OverviewReportModal({
                   <div>
                     <label
                       htmlFor="report-custom-start"
-                      className="block text-[11px] font-medium text-[#374151] mb-1"
+                      className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] mb-1"
                     >
                       Data inicial (De)
                     </label>
@@ -421,13 +421,13 @@ export function OverviewReportModal({
                         setCustomStartISO(e.target.value);
                         setValidationError(null);
                       }}
-                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827]"
+                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="report-custom-end"
-                      className="block text-[11px] font-medium text-[#374151] mb-1"
+                      className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] mb-1"
                     >
                       Data final (Até)
                     </label>
@@ -439,7 +439,7 @@ export function OverviewReportModal({
                         setCustomEndISO(e.target.value);
                         setValidationError(null);
                       }}
-                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827]"
+                      className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]"
                     />
                   </div>
                 </div>
@@ -447,31 +447,31 @@ export function OverviewReportModal({
 
               {/* Resumo prévio do período */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                     Previstas no período
                   </div>
-                  <div className="text-[16px] font-semibold font-mono text-[#111827] tabular-nums">
+                  <div className="text-[16px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {previewDraft.plannedItems.length}
                   </div>
                 </div>
-                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                     Realizadas no período
                   </div>
-                  <div className="text-[16px] font-semibold font-mono text-[#15803D] tabular-nums">
+                  <div className="text-[16px] font-semibold font-mono text-[#15803D] dark:text-[#86EFAC] tabular-nums">
                     {previewDraft.completedItems.length}
                   </div>
                 </div>
-                <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                     Em atraso no período
                   </div>
                   <div
                     className={`text-[16px] font-semibold font-mono tabular-nums ${
                       previewDraft.delayedItems.length > 0
-                        ? 'text-[#DC2626]'
-                        : 'text-[#111827]'
+                        ? 'text-[#DC2626] dark:text-[#F87171]'
+                        : 'text-[#111827] dark:text-[#F1F5F9]'
                     }`}
                   >
                     {previewDraft.delayedItems.length}
@@ -482,14 +482,14 @@ export function OverviewReportModal({
 
             {/* 3. Pergunta dinâmica sobre os atrasos antes de gerar */}
             {previewDraft.delayedItems.length > 0 ? (
-              <div className="border border-[#FECACA] bg-[#FEF2F2]/60 p-4 rounded-[2px] space-y-3">
+              <div className="border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2]/60 p-4 rounded-[2px] space-y-3">
                 <div className="flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
+                  <AlertCircle className="w-4 h-4 text-[#DC2626] dark:text-[#F87171] shrink-0 mt-0.5" />
                   <div>
-                    <h3 className="text-[12px] font-semibold text-[#991B1B]">
+                    <h3 className="text-[12px] font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
                       3. Atividades em Atraso Detectadas — Qual o motivo?
                     </h3>
-                    <p className="text-[11px] text-[#7F1D1D] mt-0.5">
+                    <p className="text-[11px] text-[#7F1D1D] dark:text-[#FECACA] mt-0.5">
                       Foram encontradas {previewDraft.delayedItems.length} atividade(s) vencida(s) neste período.{' '}
                       {requiresDelayReasons
                         ? 'Informe o porquê de cada atraso antes de gerar o relatório.'
@@ -506,23 +506,23 @@ export function OverviewReportModal({
                     return (
                       <div
                         key={row.item.id}
-                        className="bg-white border border-[#E5E7EB] p-3 rounded-[2px] space-y-1.5"
+                        className="bg-white dark:bg-[#161B22] border border-[#E5E7EB] dark:border-[#252C38] p-3 rounded-[2px] space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-[12px] font-semibold text-[#111827]">
+                          <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                             [{row.itemTypeLabel}] {row.item.name}
                           </div>
-                          <div className="text-[11px] font-mono text-[#DC2626] tabular-nums">
+                          <div className="text-[11px] font-mono text-[#DC2626] dark:text-[#F87171] tabular-nums">
                             Venceu em {row.dueDateLabel} · {row.daysOverdue} dia(s) de atraso
                           </div>
                         </div>
-                        <div className="text-[11px] text-[#6B7280]">
+                        <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                           {row.containerName} · Responsável: {row.assigneeName}
                         </div>
                         <div>
                           <label
                             htmlFor={`delay-reason-${row.item.id}`}
-                            className="block text-[11px] font-medium text-[#374151] mb-1"
+                            className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] mb-1"
                           >
                             Motivo do atraso {requiresDelayReasons ? '*' : '(opcional)'}
                           </label>
@@ -538,10 +538,10 @@ export function OverviewReportModal({
                               setValidationError(null);
                             }}
                             placeholder="Descreva o motivo do atraso desta atividade..."
-                            className={`w-full px-2.5 py-1.5 text-[12px] border rounded-[2px] bg-white text-[#111827] focus:outline-none ${
+                            className={`w-full px-2.5 py-1.5 text-[12px] border rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none ${
                               isMissing
                                 ? 'border-[#DC2626] focus:border-[#DC2626]'
-                                : 'border-[#D1D5DB] focus:border-[#18191C]'
+                                : 'border-[#D1D5DB] dark:border-[#303847] focus:border-[#18191C]'
                             }`}
                           />
                         </div>
@@ -551,13 +551,13 @@ export function OverviewReportModal({
                 </div>
               </div>
             ) : (
-              <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3.5 py-2.5 rounded-[2px] text-[12px] text-[#4B5563]">
+              <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3.5 py-2.5 rounded-[2px] text-[12px] text-[#4B5563] dark:text-[#94A3B8]">
                 Nenhuma atividade em atraso identificada para este período.
               </div>
             )}
 
             {/* 4. Pontos de Atenção */}
-            <div className="border border-[#E4E6EB] bg-[#F9FAFB] p-3.5 rounded-[2px] space-y-2.5">
+            <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] p-3.5 rounded-[2px] space-y-2.5">
               <label className="flex items-start gap-2.5 cursor-pointer select-none">
                 <input
                   id="report-attention-checkbox"
@@ -571,10 +571,10 @@ export function OverviewReportModal({
                   className="mt-0.5 w-3.5 h-3.5 accent-[#18191C] rounded-[2px] cursor-pointer"
                 />
                 <div>
-                  <span className="block text-[12px] font-semibold text-[#111827]">
+                  <span className="block text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                     Houve pontos de atenção?
                   </span>
-                  <span className="block text-[11px] text-[#6B7280] mt-0.5">
+                  <span className="block text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
                     Marque esta opção para abrir um campo de texto livre que será anexado ao relatório.
                   </span>
                 </div>
@@ -584,7 +584,7 @@ export function OverviewReportModal({
                 <div>
                   <label
                     htmlFor="report-attention-points"
-                    className="block text-[11px] font-medium text-[#374151] mb-1"
+                    className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] mb-1"
                   >
                     Descrição dos pontos de atenção
                   </label>
@@ -595,7 +595,7 @@ export function OverviewReportModal({
                     value={attentionPoints}
                     onChange={(e) => setAttentionPoints(e.target.value)}
                     placeholder="Descreva bloqueios, riscos, dependências externas ou alinhamentos que merecem destaque no relatório..."
-                    className="w-full px-2.5 py-2 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827] focus:outline-none focus:border-[#18191C] resize-y"
+                    className="w-full px-2.5 py-2 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#18191C] resize-y"
                   />
                 </div>
               )}
@@ -604,24 +604,24 @@ export function OverviewReportModal({
             {validationError && (
               <div
                 role="alert"
-                className="px-3 py-2 border border-[#FCA5A5] bg-[#FEF2F2] text-[12px] font-medium text-[#B91C1C] rounded-[2px]"
+                className="px-3 py-2 border border-[#FCA5A5] dark:border-[#B91C1C]/60 bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[12px] font-medium text-[#B91C1C] dark:text-[#FCA5A5] rounded-[2px]"
               >
                 {validationError}
               </div>
             )}
           </div>
 
-          <div className="px-5 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex items-center justify-end gap-2 shrink-0">
+          <div className="px-5 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+              className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Gerar Relatório</span>
@@ -633,20 +633,20 @@ export function OverviewReportModal({
       {step === 'preview' && generatedReport && (
         <div
           id="overview-report-printable"
-          className="w-full max-w-4xl bg-white border border-[#D1D5DB] rounded-[2px] flex flex-col max-h-[92vh] print:max-h-none print:border-0 print:w-full print:max-w-none"
+          className="w-full max-w-4xl bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] flex flex-col max-h-[92vh] print:max-h-none print:border-0 print:w-full print:max-w-none"
         >
           {/* Barra superior da pré-visualização */}
-          <div className="px-5 py-3 bg-[#F9FAFB] border-b border-[#E4E6EB] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
+          <div className="px-5 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setStep('configure')}
-                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 cursor-pointer"
               >
                 <ArrowLeft className="w-3 h-3" />
                 <span>Ajustar parâmetros</span>
               </button>
-              <span className="text-[12px] font-semibold text-[#111827]">
+              <span className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Visualização do Relatório
               </span>
             </div>
@@ -655,10 +655,10 @@ export function OverviewReportModal({
               <button
                 type="button"
                 onClick={handleCopyMarkdown}
-                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
               >
                 {copied ? (
-                  <Check className="w-3 h-3 text-[#16A34A]" />
+                  <Check className="w-3 h-3 text-[#16A34A] dark:text-[#4ADE80]" />
                 ) : (
                   <Copy className="w-3 h-3" />
                 )}
@@ -668,7 +668,7 @@ export function OverviewReportModal({
               <button
                 type="button"
                 onClick={handlePrint}
-                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-3 h-3" />
                 <span>Imprimir</span>
@@ -677,7 +677,7 @@ export function OverviewReportModal({
               <button
                 type="button"
                 onClick={handleDownloadMarkdown}
-                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3 h-3" />
                 <span>Baixar (.md)</span>
@@ -686,7 +686,7 @@ export function OverviewReportModal({
               <button
                 type="button"
                 onClick={handleDownloadPDF}
-                className="px-3 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3 h-3" />
                 <span>Baixar PDF</span>
@@ -696,7 +696,7 @@ export function OverviewReportModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Fechar visualização do relatório"
-                className="p-1 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -704,11 +704,11 @@ export function OverviewReportModal({
           </div>
 
           {/* Conteúdo do Documento */}
-          <div className="p-4 sm:p-6 overflow-y-auto space-y-6 bg-white print:overflow-visible print:p-0">
+          <div className="p-4 sm:p-6 overflow-y-auto space-y-6 bg-white dark:bg-[#161B22] print:overflow-visible print:p-0">
             {/* Cabeçalho do Relatório */}
-            <div className="border-b border-[#E4E6EB] pb-4 flex flex-wrap items-start justify-between gap-4">
+            <div className="border-b border-[#E4E6EB] dark:border-[#252C38] pb-4 flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1">
-                <div className="text-[11px] font-medium text-[#6B7280]">
+                <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                   {generatedReport.scopeSubtitle} ·{' '}
                   {generatedReport.reportType === 'cliente'
                     ? 'Relatório do Cliente'
@@ -718,14 +718,14 @@ export function OverviewReportModal({
                         ? 'Relatório de Cronograma'
                         : 'Relatório de Indicadores'}
                 </div>
-                <h1 className="text-[18px] sm:text-[20px] font-semibold text-[#111827]">
+                <h1 className="text-[18px] sm:text-[20px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                   {generatedReport.scopeTitle}
                 </h1>
-                <div className="text-[12px] text-[#374151] font-mono tabular-nums">
+                <div className="text-[12px] text-[#374151] dark:text-[#CBD5E1] font-mono tabular-nums">
                   Período: {generatedReport.period.label}
                 </div>
               </div>
-              <div className="sm:text-right text-[11px] text-[#6B7280] font-mono tabular-nums">
+              <div className="sm:text-right text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums">
                 <div>Emitido por: {generatedReport.authorName}</div>
                 <div>Data/Hora: {generatedReport.generatedAt}</div>
               </div>
@@ -734,24 +734,24 @@ export function OverviewReportModal({
             {/* LINHA DE BASE (BASELINE DO CRONOGRAMA) */}
             <section
               data-testid="report-baseline-section"
-              className="border border-[#E4E6EB] bg-[#F9FAFB]/70 p-4 rounded-[2px] space-y-3"
+              className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB]/70 p-4 rounded-[2px] space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-[13px] font-semibold text-[#111827]">
+                  <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                     Linha de Base (Baseline do Cronograma)
                   </h2>
-                  <p className="text-[11px] text-[#6B7280]">
+                  <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                     Comparativo entre a curva prevista do cronograma e o avanço realizado até {formatBRDate(referenceDateISO)}.
                   </p>
                 </div>
                 <span
                   className={`inline-flex items-center px-2 py-0.5 text-[11px] font-semibold border rounded-[2px] ${
                     generatedReport.baseline.status === 'adiantado'
-                      ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]'
+                      ? 'border-[#BBF7D0] dark:border-[#15803D]/50 bg-[#F0FDF4] dark:bg-[#052E16]/55 text-[#15803D] dark:text-[#86EFAC]'
                       : generatedReport.baseline.status === 'atrasado'
-                        ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
-                        : 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]'
+                        ? 'border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#DC2626] dark:text-[#F87171]'
+                        : 'border-[#BFDBFE] dark:border-[#1D4ED8]/50 bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD]'
                   }`}
                 >
                   {generatedReport.baseline.statusLabel}
@@ -759,33 +759,33 @@ export function OverviewReportModal({
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="border border-[#E4E6EB] bg-white px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                     Previsto até a data
                   </div>
-                  <div className="text-[16px] font-semibold font-mono text-[#475569] tabular-nums">
+                  <div className="text-[16px] font-semibold font-mono text-[#475569] dark:text-[#94A3B8] tabular-nums">
                     {generatedReport.baseline.plannedPercent}%
                   </div>
                 </div>
-                <div className="border border-[#E4E6EB] bg-white px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                     Realizado atual
                   </div>
-                  <div className="text-[16px] font-semibold font-mono text-[#2563EB] tabular-nums">
+                  <div className="text-[16px] font-semibold font-mono text-[#2563EB] dark:text-[#60A5FA] tabular-nums">
                     {generatedReport.baseline.actualPercent}%
                   </div>
                 </div>
-                <div className="border border-[#E4E6EB] bg-white px-3 py-2 rounded-[2px]">
-                  <div className="text-[10px] font-medium text-[#6B7280]">
+                <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                     Desvio (Baseline)
                   </div>
                   <div
                     className={`text-[16px] font-semibold font-mono tabular-nums ${
                       generatedReport.baseline.status === 'adiantado'
-                        ? 'text-[#15803D]'
+                        ? 'text-[#15803D] dark:text-[#86EFAC]'
                         : generatedReport.baseline.status === 'atrasado'
-                          ? 'text-[#DC2626]'
-                          : 'text-[#1D4ED8]'
+                          ? 'text-[#DC2626] dark:text-[#F87171]'
+                          : 'text-[#1D4ED8] dark:text-[#93C5FD]'
                     }`}
                   >
                     {generatedReport.baseline.deltaPercent >= 0
@@ -827,13 +827,13 @@ export function OverviewReportModal({
                   .join(' ');
 
                 return (
-                  <div className="bg-white border border-[#E4E6EB] rounded-[2px] p-3">
+                  <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                      <span className="text-[11px] font-medium text-[#4B5563]">
+                      <span className="text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]">
                         Evolução Acumulada (%) — {formatBRDate(generatedReport.baseline.startDateISO)} a{' '}
                         {formatBRDate(generatedReport.baseline.endDateISO)}
                       </span>
-                      <div className="flex items-center gap-4 text-[11px] text-[#374151]">
+                      <div className="flex items-center gap-4 text-[11px] text-[#374151] dark:text-[#CBD5E1]">
                         <span className="inline-flex items-center gap-1.5">
                           <span className="w-4 border-t-2 border-dashed border-[#64748B]" />
                           <span>Previsto (Cronograma)</span>
@@ -946,19 +946,19 @@ export function OverviewReportModal({
             {generatedReport.reportType === 'cliente' && (
               <section className="space-y-5" data-testid="client-report-preview">
                 <div className="space-y-3">
-                  <h2 className="text-[14px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1.5">
+                  <h2 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-1.5">
                     Indicadores Gerais
                   </h2>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div className="border border-[#E4E6EB] bg-[#F9FAFB] p-3 rounded-[2px]">
-                      <div className="text-[11px] font-medium text-[#6B7280]">
+                    <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] p-3 rounded-[2px]">
+                      <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                         Porcentagem geral da conclusão
                       </div>
-                      <div className="text-[24px] font-semibold font-mono text-[#16A34A] tabular-nums leading-tight mt-0.5">
+                      <div className="text-[24px] font-semibold font-mono text-[#16A34A] dark:text-[#4ADE80] tabular-nums leading-tight mt-0.5">
                         {generatedReport.indicators.overallProgressPercent}%
                       </div>
-                      <div className="w-full h-1.5 bg-[#E5E7EB] mt-1.5 rounded-[1px] overflow-hidden">
+                      <div className="w-full h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] mt-1.5 rounded-[1px] overflow-hidden">
                         <div
                           className="h-full bg-[#16A34A]"
                           style={{
@@ -966,47 +966,47 @@ export function OverviewReportModal({
                           }}
                         />
                       </div>
-                      <div className="text-[11px] text-[#6B7280] font-mono tabular-nums mt-1">
+                      <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums mt-1">
                         {generatedReport.indicators.totalCompletedItems}/
                         {generatedReport.indicators.totalItems} atividades concluídas
                       </div>
                     </div>
 
-                    <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
-                      <div className="text-[11px] text-[#6B7280]">Esperadas no Período</div>
-                      <div className="text-[22px] font-semibold font-mono text-[#111827] tabular-nums mt-0.5">
+                    <div className="border border-[#E4E6EB] dark:border-[#252C38] p-3 rounded-[2px]">
+                      <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">Esperadas no Período</div>
+                      <div className="text-[22px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums mt-0.5">
                         {generatedReport.indicators.periodPlannedCount}
                       </div>
-                      <div className="text-[11px] text-[#6B7280] font-mono tabular-nums mt-1">
+                      <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums mt-1">
                         Aderência: {generatedReport.indicators.periodAdherencePercent}%
                       </div>
                     </div>
 
-                    <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
-                      <div className="text-[11px] text-[#6B7280]">Realizadas / Adiantadas</div>
-                      <div className="text-[22px] font-semibold font-mono text-[#2563EB] tabular-nums mt-0.5">
+                    <div className="border border-[#E4E6EB] dark:border-[#252C38] p-3 rounded-[2px]">
+                      <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">Realizadas / Adiantadas</div>
+                      <div className="text-[22px] font-semibold font-mono text-[#2563EB] dark:text-[#60A5FA] tabular-nums mt-0.5">
                         {generatedReport.indicators.periodCompletedCount}{' '}
-                        <span className="text-[14px] text-[#6B7280]">
+                        <span className="text-[14px] text-[#6B7280] dark:text-[#94A3B8]">
                           / {generatedReport.earlyItems.length}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#6B7280] font-mono tabular-nums mt-1">
+                      <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums mt-1">
                         realizadas / adiantadas no período
                       </div>
                     </div>
 
-                    <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
-                      <div className="text-[11px] text-[#6B7280]">Em Atraso no Período</div>
+                    <div className="border border-[#E4E6EB] dark:border-[#252C38] p-3 rounded-[2px]">
+                      <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">Em Atraso no Período</div>
                       <div
                         className={`text-[22px] font-semibold font-mono tabular-nums mt-0.5 ${
                           generatedReport.indicators.periodDelayedCount > 0
-                            ? 'text-[#DC2626]'
-                            : 'text-[#111827]'
+                            ? 'text-[#DC2626] dark:text-[#F87171]'
+                            : 'text-[#111827] dark:text-[#F1F5F9]'
                         }`}
                       >
                         {generatedReport.indicators.periodDelayedCount}
                       </div>
-                      <div className="text-[11px] text-[#6B7280] font-mono tabular-nums mt-1">
+                      <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums mt-1">
                         {generatedReport.indicators.periodOnTrackPendingCount} no prazo em aberto
                       </div>
                     </div>
@@ -1014,7 +1014,7 @@ export function OverviewReportModal({
                 </div>
 
                 {generatedReport.byListSections.length === 0 ? (
-                  <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-4 py-3 text-[12px] text-[#6B7280] rounded-[2px]">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-4 py-3 text-[12px] text-[#6B7280] dark:text-[#94A3B8] rounded-[2px]">
                     Nenhuma lista disponível para este escopo.
                   </div>
                 ) : (
@@ -1026,38 +1026,38 @@ export function OverviewReportModal({
                       return (
                         <div
                           key={sec.listId}
-                          className="border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+                          className="border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden"
                         >
-                          <div className="px-4 py-2.5 bg-[#F3F4F6] border-b border-[#D1D5DB] flex flex-wrap items-center justify-between gap-2">
+                          <div className="px-4 py-2.5 bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-[13px] font-semibold text-[#111827]">
+                              <h3 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                 Lista: {headingTitle}
                               </h3>
-                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#D1D5DB] bg-white text-[#4B5563] rounded-[2px]">
+                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] rounded-[2px]">
                                 {sec.listTypeLabel}
                               </span>
                             </div>
-                            <span className="text-[11px] font-mono font-medium text-[#2563EB] tabular-nums">
+                            <span className="text-[11px] font-mono font-medium text-[#2563EB] dark:text-[#60A5FA] tabular-nums">
                               {sec.progressPercent}% concluída ({sec.completedTotalCount}/
                               {sec.totalItems})
                             </span>
                           </div>
 
-                          <div className="p-4 space-y-4 bg-white">
+                          <div className="p-4 space-y-4 bg-white dark:bg-[#161B22]">
                             {/* 1. Esperadas */}
                             <div className="space-y-1.5">
-                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                              <h4 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                 No período eram esperadas realizar estas atividades:
                               </h4>
                               {sec.plannedItems.length === 0 ? (
-                                <p className="text-[12px] text-[#6B7280] bg-[#F9FAFB] border border-[#E4E6EB] px-3 py-2 rounded-[2px]">
+                                <p className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] bg-[#F9FAFB] dark:bg-[#1C212B] border border-[#E4E6EB] dark:border-[#252C38] px-3 py-2 rounded-[2px]">
                                   Nenhuma atividade esperada no período nesta lista.
                                 </p>
                               ) : (
-                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                                   <table className="w-full min-w-[480px] text-left border-collapse text-[12px]">
                                     <thead>
-                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                      <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                                         <th className="py-1.5 px-3 font-medium">Atividade</th>
                                         <th className="py-1.5 px-2 font-medium">Responsável</th>
                                         <th className="py-1.5 px-2 font-medium">Situação</th>
@@ -1068,15 +1068,15 @@ export function OverviewReportModal({
                                       {sec.plannedItems.map((row) => (
                                         <tr
                                           key={row.item.id}
-                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                          className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0"
                                         >
-                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
-                                            <span className="text-[10px] font-mono uppercase text-[#6B7280] mr-1.5">
+                                          <td className="py-1.5 px-3 text-[#111827] dark:text-[#F1F5F9] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8] mr-1.5">
                                               {row.itemTypeLabel}
                                             </span>
                                             {row.item.name}
                                           </td>
-                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                          <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">
                                             {row.assigneeName}
                                           </td>
                                           <td className="py-1.5 px-2">
@@ -1088,7 +1088,7 @@ export function OverviewReportModal({
                                               {row.statusLabel}
                                             </span>
                                           </td>
-                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#374151]">
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#374151] dark:text-[#CBD5E1]">
                                             {row.dueDateLabel}
                                           </td>
                                         </tr>
@@ -1101,18 +1101,18 @@ export function OverviewReportModal({
 
                             {/* 2. Realizadas */}
                             <div className="space-y-1.5">
-                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                              <h4 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                 Foram realizadas estas atividades:
                               </h4>
                               {sec.completedItems.length === 0 ? (
-                                <p className="text-[12px] text-[#6B7280] bg-[#F9FAFB] border border-[#E4E6EB] px-3 py-2 rounded-[2px]">
+                                <p className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] bg-[#F9FAFB] dark:bg-[#1C212B] border border-[#E4E6EB] dark:border-[#252C38] px-3 py-2 rounded-[2px]">
                                   Nenhuma atividade realizada no período nesta lista.
                                 </p>
                               ) : (
-                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                                   <table className="w-full min-w-[440px] text-left border-collapse text-[12px]">
                                     <thead>
-                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                      <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                                         <th className="py-1.5 px-3 font-medium">
                                           Atividade Concluída
                                         </th>
@@ -1126,18 +1126,18 @@ export function OverviewReportModal({
                                       {sec.completedItems.map((row) => (
                                         <tr
                                           key={row.item.id}
-                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                          className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0"
                                         >
-                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
-                                            <span className="text-[10px] font-mono uppercase text-[#15803D] mr-1.5">
+                                          <td className="py-1.5 px-3 text-[#111827] dark:text-[#F1F5F9] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#15803D] dark:text-[#86EFAC] mr-1.5">
                                               {row.itemTypeLabel}
                                             </span>
                                             {row.item.name}
                                           </td>
-                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                          <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">
                                             {row.assigneeName}
                                           </td>
-                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#15803D]">
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#15803D] dark:text-[#86EFAC]">
                                             {formatBRDate(
                                               row.completionDateISO ?? row.item.dueDate
                                             )}
@@ -1152,18 +1152,18 @@ export function OverviewReportModal({
 
                             {/* 3. Adiantadas */}
                             <div className="space-y-1.5">
-                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                              <h4 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                 Estas atividades foram adiantadas:
                               </h4>
                               {sec.earlyItems.length === 0 ? (
-                                <p className="text-[12px] text-[#6B7280] bg-[#F9FAFB] border border-[#E4E6EB] px-3 py-2 rounded-[2px]">
+                                <p className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] bg-[#F9FAFB] dark:bg-[#1C212B] border border-[#E4E6EB] dark:border-[#252C38] px-3 py-2 rounded-[2px]">
                                   Nenhuma atividade adiantada nesta lista no período.
                                 </p>
                               ) : (
-                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                                   <table className="w-full min-w-[480px] text-left border-collapse text-[12px]">
                                     <thead>
-                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                      <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                                         <th className="py-1.5 px-3 font-medium">
                                           Atividade Adiantada
                                         </th>
@@ -1180,21 +1180,21 @@ export function OverviewReportModal({
                                       {sec.earlyItems.map((row) => (
                                         <tr
                                           key={row.item.id}
-                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                          className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0"
                                         >
-                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
-                                            <span className="text-[10px] font-mono uppercase text-[#2563EB] mr-1.5">
+                                          <td className="py-1.5 px-3 text-[#111827] dark:text-[#F1F5F9] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#2563EB] dark:text-[#60A5FA] mr-1.5">
                                               {row.itemTypeLabel}
                                             </span>
                                             {row.item.name}
                                           </td>
-                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                          <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">
                                             {row.assigneeName}
                                           </td>
-                                          <td className="py-1.5 px-2 text-right font-mono tabular-nums text-[#6B7280]">
+                                          <td className="py-1.5 px-2 text-right font-mono tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
                                             {row.dueDateLabel}
                                           </td>
-                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#2563EB]">
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#2563EB] dark:text-[#60A5FA]">
                                             {formatBRDate(row.completionDateISO)}
                                           </td>
                                         </tr>
@@ -1207,11 +1207,11 @@ export function OverviewReportModal({
 
                             {/* 4. Atrasadas e o porquê */}
                             <div className="space-y-1.5">
-                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                              <h4 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                 Estas estão atrasadas e o porquê:
                               </h4>
                               {sec.delayedItems.length === 0 ? (
-                                <div className="border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-[12px] text-[#15803D] rounded-[2px]">
+                                <div className="border border-[#BBF7D0] dark:border-[#15803D]/50 bg-[#F0FDF4] dark:bg-[#052E16]/55 px-3 py-2 text-[12px] text-[#15803D] dark:text-[#86EFAC] rounded-[2px]">
                                   Nenhuma atividade atrasada nesta lista para este período.
                                 </div>
                               ) : (
@@ -1219,17 +1219,17 @@ export function OverviewReportModal({
                                   {sec.delayedItems.map((row) => (
                                     <div
                                       key={row.item.id}
-                                      className="border border-[#FECACA] bg-[#FEF2F2]/60 p-3 rounded-[2px] space-y-1"
+                                      className="border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2]/60 p-3 rounded-[2px] space-y-1"
                                     >
                                       <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="text-[12px] font-semibold text-[#111827]">
+                                        <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                           [{row.itemTypeLabel}] {row.item.name}
                                         </div>
-                                        <div className="text-[11px] font-mono text-[#DC2626] tabular-nums">
+                                        <div className="text-[11px] font-mono text-[#DC2626] dark:text-[#F87171] tabular-nums">
                                           Prazo: {row.dueDateLabel} · {row.daysOverdue} dia(s) de atraso
                                         </div>
                                       </div>
-                                      <div className="text-[12px] text-[#7F1D1D]">
+                                      <div className="text-[12px] text-[#7F1D1D] dark:text-[#FECACA]">
                                         <span className="font-semibold">Por quê:</span>{' '}
                                         {row.delayReason || 'Motivo não informado.'}
                                       </div>
@@ -1251,54 +1251,54 @@ export function OverviewReportModal({
             {(generatedReport.reportType === 'indicadores' ||
               generatedReport.reportType === 'completo') && (
               <section className="space-y-4">
-                <h2 className="text-[14px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1.5">
+                <h2 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-1.5">
                   Indicadores de Desempenho
                 </h2>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
-                    <div className="text-[11px] text-[#6B7280]">Progresso Geral</div>
-                    <div className="text-[22px] font-semibold font-mono text-[#111827] tabular-nums">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] p-3 rounded-[2px]">
+                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">Progresso Geral</div>
+                    <div className="text-[22px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                       {generatedReport.indicators.overallProgressPercent}%
                     </div>
-                    <div className="text-[11px] text-[#6B7280] font-mono tabular-nums">
+                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums">
                       {generatedReport.indicators.totalCompletedItems}/
                       {generatedReport.indicators.totalItems} itens concluídos
                     </div>
                   </div>
 
-                  <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
-                    <div className="text-[11px] text-[#6B7280]">Previstas no Período</div>
-                    <div className="text-[22px] font-semibold font-mono text-[#111827] tabular-nums">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] p-3 rounded-[2px]">
+                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">Previstas no Período</div>
+                    <div className="text-[22px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                       {generatedReport.indicators.periodPlannedCount}
                     </div>
-                    <div className="text-[11px] text-[#6B7280] font-mono tabular-nums">
+                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums">
                       Aderência: {generatedReport.indicators.periodAdherencePercent}%
                     </div>
                   </div>
 
-                  <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
-                    <div className="text-[11px] text-[#6B7280]">Realizadas no Período</div>
-                    <div className="text-[22px] font-semibold font-mono text-[#15803D] tabular-nums">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] p-3 rounded-[2px]">
+                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">Realizadas no Período</div>
+                    <div className="text-[22px] font-semibold font-mono text-[#15803D] dark:text-[#86EFAC] tabular-nums">
                       {generatedReport.indicators.periodCompletedCount}
                     </div>
-                    <div className="text-[11px] text-[#6B7280] font-mono tabular-nums">
+                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums">
                       concluídas no intervalo
                     </div>
                   </div>
 
-                  <div className="border border-[#E4E6EB] p-3 rounded-[2px]">
-                    <div className="text-[11px] text-[#6B7280]">Em Atraso no Período</div>
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] p-3 rounded-[2px]">
+                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">Em Atraso no Período</div>
                     <div
                       className={`text-[22px] font-semibold font-mono tabular-nums ${
                         generatedReport.indicators.periodDelayedCount > 0
-                          ? 'text-[#DC2626]'
-                          : 'text-[#111827]'
+                          ? 'text-[#DC2626] dark:text-[#F87171]'
+                          : 'text-[#111827] dark:text-[#F1F5F9]'
                       }`}
                     >
                       {generatedReport.indicators.periodDelayedCount}
                     </div>
-                    <div className="text-[11px] text-[#6B7280] font-mono tabular-nums">
+                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums">
                       {generatedReport.indicators.periodOnTrackPendingCount} no prazo em aberto
                     </div>
                   </div>
@@ -1307,38 +1307,38 @@ export function OverviewReportModal({
                 {/* Tabelas de Indicadores */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   {/* Distribuição por Hierarquia e Status */}
-                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
-                    <div className="px-3.5 py-2 bg-[#F9FAFB] border-b border-[#E4E6EB] text-[12px] font-semibold text-[#111827]">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
+                    <div className="px-3.5 py-2 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                       Distribuição por Hierarquia e Status
                     </div>
                     <table className="w-full min-w-[360px] text-left border-collapse text-[12px]">
                       <tbody>
-                        <tr className="border-b border-[#F1F3F5]">
-                          <td className="py-2 px-3.5 text-[#374151]">Etapas</td>
+                        <tr className="border-b border-[#F1F3F5] dark:border-[#1E2430]">
+                          <td className="py-2 px-3.5 text-[#374151] dark:text-[#CBD5E1]">Etapas</td>
                           <td className="py-2 px-3.5 text-right font-mono tabular-nums">
                             {generatedReport.indicators.byType.etapa.completed}/
                             {generatedReport.indicators.byType.etapa.total} concluídas
                           </td>
                         </tr>
-                        <tr className="border-b border-[#F1F3F5]">
-                          <td className="py-2 px-3.5 text-[#374151]">Tarefas</td>
+                        <tr className="border-b border-[#F1F3F5] dark:border-[#1E2430]">
+                          <td className="py-2 px-3.5 text-[#374151] dark:text-[#CBD5E1]">Tarefas</td>
                           <td className="py-2 px-3.5 text-right font-mono tabular-nums">
                             {generatedReport.indicators.byType.tarefa.completed}/
                             {generatedReport.indicators.byType.tarefa.total} concluídas
                           </td>
                         </tr>
-                        <tr className="border-b border-[#E4E6EB]">
-                          <td className="py-2 px-3.5 text-[#374151]">Marcos</td>
+                        <tr className="border-b border-[#E4E6EB] dark:border-[#252C38]">
+                          <td className="py-2 px-3.5 text-[#374151] dark:text-[#CBD5E1]">Marcos</td>
                           <td className="py-2 px-3.5 text-right font-mono tabular-nums">
                             {generatedReport.indicators.byType.marco.completed}/
                             {generatedReport.indicators.byType.marco.total} atingidos
                           </td>
                         </tr>
-                        <tr className="border-b border-[#F1F3F5] bg-[#FAFAFA]">
-                          <td className="py-1.5 px-3.5 text-[11px] text-[#6B7280]">
+                        <tr className="border-b border-[#F1F3F5] dark:border-[#1E2430] bg-[#FAFAFA] dark:bg-[#1A1F28]">
+                          <td className="py-1.5 px-3.5 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                             Pendente / Em andamento / Revisão / Concluído / Encerrado
                           </td>
-                          <td className="py-1.5 px-3.5 text-right text-[11px] font-mono text-[#111827] tabular-nums">
+                          <td className="py-1.5 px-3.5 text-right text-[11px] font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                             {generatedReport.indicators.byStatus.pendente} ·{' '}
                             {generatedReport.indicators.byStatus.em_andamento} ·{' '}
                             {generatedReport.indicators.byStatus.revisao} ·{' '}
@@ -1351,13 +1351,13 @@ export function OverviewReportModal({
                   </div>
 
                   {/* Andamento por Lista / Projeto */}
-                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
-                    <div className="px-3.5 py-2 bg-[#F9FAFB] border-b border-[#E4E6EB] text-[12px] font-semibold text-[#111827]">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
+                    <div className="px-3.5 py-2 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                       Andamento por {generatedReport.scopeKind === 'projeto' ? 'Lista' : 'Projeto'}
                     </div>
                     <table className="w-full min-w-[380px] text-left border-collapse text-[12px]">
                       <thead>
-                        <tr className="border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                        <tr className="border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                           <th className="py-1.5 px-3.5 font-medium">Nome</th>
                           <th className="py-1.5 px-2 text-right font-medium">Itens</th>
                           <th className="py-1.5 px-2 text-right font-medium">Atraso</th>
@@ -1366,21 +1366,21 @@ export function OverviewReportModal({
                       </thead>
                       <tbody>
                         {generatedReport.indicators.byContainer.map((c) => (
-                          <tr key={c.id} className="border-b border-[#F1F3F5] last:border-b-0">
-                            <td className="py-1.5 px-3.5 text-[#111827] font-medium">
+                          <tr key={c.id} className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0">
+                            <td className="py-1.5 px-3.5 text-[#111827] dark:text-[#F1F5F9] font-medium">
                               {c.name}
                             </td>
-                            <td className="py-1.5 px-2 text-right font-mono tabular-nums text-[#4B5563]">
+                            <td className="py-1.5 px-2 text-right font-mono tabular-nums text-[#4B5563] dark:text-[#94A3B8]">
                               {c.completed}/{c.total}
                             </td>
                             <td
                               className={`py-1.5 px-2 text-right font-mono tabular-nums ${
-                                c.delayed > 0 ? 'text-[#DC2626] font-semibold' : 'text-[#6B7280]'
+                                c.delayed > 0 ? 'text-[#DC2626] dark:text-[#F87171] font-semibold' : 'text-[#6B7280] dark:text-[#94A3B8]'
                               }`}
                             >
                               {c.delayed}
                             </td>
-                            <td className="py-1.5 px-3.5 text-right font-mono tabular-nums font-medium text-[#111827]">
+                            <td className="py-1.5 px-3.5 text-right font-mono tabular-nums font-medium text-[#111827] dark:text-[#F1F5F9]">
                               {c.percent}%
                             </td>
                           </tr>
@@ -1392,13 +1392,13 @@ export function OverviewReportModal({
 
                 {/* Distribuição por Responsável (no modo Indicadores ou Completo) */}
                 {generatedReport.indicators.byAssignee.length > 0 && (
-                  <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
-                    <div className="px-3.5 py-2 bg-[#F9FAFB] border-b border-[#E4E6EB] text-[12px] font-semibold text-[#111827]">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
+                    <div className="px-3.5 py-2 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                       Carga e Entregas por Responsável
                     </div>
                     <table className="w-full min-w-[400px] text-left border-collapse text-[12px]">
                       <thead>
-                        <tr className="border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                        <tr className="border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                           <th className="py-1.5 px-3.5 font-medium">Responsável</th>
                           <th className="py-1.5 px-3 text-right font-medium">Total</th>
                           <th className="py-1.5 px-3 text-right font-medium">Concluídas</th>
@@ -1407,17 +1407,17 @@ export function OverviewReportModal({
                       </thead>
                       <tbody>
                         {generatedReport.indicators.byAssignee.map((a) => (
-                          <tr key={a.id} className="border-b border-[#F1F3F5] last:border-b-0">
-                            <td className="py-1.5 px-3.5 text-[#111827]">{a.name}</td>
+                          <tr key={a.id} className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0">
+                            <td className="py-1.5 px-3.5 text-[#111827] dark:text-[#F1F5F9]">{a.name}</td>
                             <td className="py-1.5 px-3 text-right font-mono tabular-nums">
                               {a.total}
                             </td>
-                            <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#15803D]">
+                            <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#15803D] dark:text-[#86EFAC]">
                               {a.completed}
                             </td>
                             <td
                               className={`py-1.5 px-3.5 text-right font-mono tabular-nums ${
-                                a.delayed > 0 ? 'text-[#DC2626] font-semibold' : 'text-[#6B7280]'
+                                a.delayed > 0 ? 'text-[#DC2626] dark:text-[#F87171] font-semibold' : 'text-[#6B7280] dark:text-[#94A3B8]'
                               }`}
                             >
                               {a.delayed}
@@ -1435,7 +1435,7 @@ export function OverviewReportModal({
             {(generatedReport.reportType === 'cronograma' ||
               generatedReport.reportType === 'completo') && (
               <section className="space-y-5">
-                <h2 className="text-[14px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1.5">
+                <h2 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-1.5">
                   Cronograma e Execução do Período (
                   <span className="font-mono tabular-nums font-normal text-[13px]">
                     {formatBRDate(generatedReport.period.startISO)} a{' '}
@@ -1445,7 +1445,7 @@ export function OverviewReportModal({
                 </h2>
 
                 {generatedReport.byListSections.length === 0 ? (
-                  <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-4 py-3 text-[12px] text-[#6B7280] rounded-[2px]">
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-4 py-3 text-[12px] text-[#6B7280] dark:text-[#94A3B8] rounded-[2px]">
                     Nenhuma lista disponível para este escopo.
                   </div>
                 ) : (
@@ -1458,38 +1458,38 @@ export function OverviewReportModal({
                         <div
                           key={sec.listId}
                           data-testid={`schedule-report-list-${sec.listId}`}
-                          className="border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+                          className="border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden"
                         >
-                          <div className="px-4 py-2.5 bg-[#F3F4F6] border-b border-[#D1D5DB] flex flex-wrap items-center justify-between gap-2">
+                          <div className="px-4 py-2.5 bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-[13px] font-semibold text-[#111827]">
+                              <h3 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                 Lista: {headingTitle}
                               </h3>
-                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#D1D5DB] bg-white text-[#4B5563] rounded-[2px]">
+                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] rounded-[2px]">
                                 {sec.listTypeLabel}
                               </span>
                             </div>
-                            <span className="text-[11px] font-mono font-medium text-[#2563EB] tabular-nums">
+                            <span className="text-[11px] font-mono font-medium text-[#2563EB] dark:text-[#60A5FA] tabular-nums">
                               {sec.progressPercent}% concluída ({sec.completedTotalCount}/
                               {sec.totalItems})
                             </span>
                           </div>
 
-                          <div className="p-4 space-y-4 bg-white">
+                          <div className="p-4 space-y-4 bg-white dark:bg-[#161B22]">
                             {/* 1. Previstas */}
                             <div className="space-y-1.5">
-                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                              <h4 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                 Conforme cronograma, as atividades previstas para o período eram:
                               </h4>
                               {sec.plannedItems.length === 0 ? (
-                                <p className="text-[12px] text-[#6B7280] bg-[#F9FAFB] border border-[#E4E6EB] px-3 py-2 rounded-[2px]">
+                                <p className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] bg-[#F9FAFB] dark:bg-[#1C212B] border border-[#E4E6EB] dark:border-[#252C38] px-3 py-2 rounded-[2px]">
                                   Nenhuma atividade prevista com vencimento neste período nesta lista.
                                 </p>
                               ) : (
-                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                                   <table className="w-full min-w-[480px] text-left border-collapse text-[12px]">
                                     <thead>
-                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                      <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                                         <th className="py-1.5 px-3 font-medium">Atividade</th>
                                         <th className="py-1.5 px-2 font-medium">Responsável</th>
                                         <th className="py-1.5 px-2 font-medium">Situação</th>
@@ -1500,15 +1500,15 @@ export function OverviewReportModal({
                                       {sec.plannedItems.map((row) => (
                                         <tr
                                           key={row.item.id}
-                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                          className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0"
                                         >
-                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
-                                            <span className="text-[10px] font-mono uppercase text-[#6B7280] mr-1.5">
+                                          <td className="py-1.5 px-3 text-[#111827] dark:text-[#F1F5F9] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8] mr-1.5">
                                               {row.itemTypeLabel}
                                             </span>
                                             {row.item.name}
                                           </td>
-                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                          <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">
                                             {row.assigneeName}
                                           </td>
                                           <td className="py-1.5 px-2">
@@ -1520,7 +1520,7 @@ export function OverviewReportModal({
                                               {row.statusLabel}
                                             </span>
                                           </td>
-                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#374151]">
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#374151] dark:text-[#CBD5E1]">
                                             {row.dueDateLabel}
                                           </td>
                                         </tr>
@@ -1533,18 +1533,18 @@ export function OverviewReportModal({
 
                             {/* 2. Realizadas */}
                             <div className="space-y-1.5">
-                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                              <h4 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                 Foram realizadas estas no período:
                               </h4>
                               {sec.completedItems.length === 0 ? (
-                                <p className="text-[12px] text-[#6B7280] bg-[#F9FAFB] border border-[#E4E6EB] px-3 py-2 rounded-[2px]">
+                                <p className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] bg-[#F9FAFB] dark:bg-[#1C212B] border border-[#E4E6EB] dark:border-[#252C38] px-3 py-2 rounded-[2px]">
                                   Nenhuma atividade concluída neste período nesta lista.
                                 </p>
                               ) : (
-                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                                   <table className="w-full min-w-[440px] text-left border-collapse text-[12px]">
                                     <thead>
-                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                      <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                                         <th className="py-1.5 px-3 font-medium">
                                           Atividade Concluída
                                         </th>
@@ -1558,18 +1558,18 @@ export function OverviewReportModal({
                                       {sec.completedItems.map((row) => (
                                         <tr
                                           key={row.item.id}
-                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                          className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0"
                                         >
-                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
-                                            <span className="text-[10px] font-mono uppercase text-[#15803D] mr-1.5">
+                                          <td className="py-1.5 px-3 text-[#111827] dark:text-[#F1F5F9] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#15803D] dark:text-[#86EFAC] mr-1.5">
                                               {row.itemTypeLabel}
                                             </span>
                                             {row.item.name}
                                           </td>
-                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                          <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">
                                             {row.assigneeName}
                                           </td>
-                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#15803D]">
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#15803D] dark:text-[#86EFAC]">
                                             {formatBRDate(
                                               row.completionDateISO ?? row.item.dueDate
                                             )}
@@ -1585,13 +1585,13 @@ export function OverviewReportModal({
                             {/* 3. Adiantadas */}
                             {sec.earlyItems.length > 0 && (
                               <div className="space-y-1.5">
-                                <h4 className="text-[12px] font-semibold text-[#111827]">
+                                <h4 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                   Atividades adiantadas no período:
                                 </h4>
-                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                <div className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] overflow-x-auto">
                                   <table className="w-full min-w-[480px] text-left border-collapse text-[12px]">
                                     <thead>
-                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                      <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                                         <th className="py-1.5 px-3 font-medium">
                                           Atividade Adiantada
                                         </th>
@@ -1608,21 +1608,21 @@ export function OverviewReportModal({
                                       {sec.earlyItems.map((row) => (
                                         <tr
                                           key={row.item.id}
-                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                          className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0"
                                         >
-                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
-                                            <span className="text-[10px] font-mono uppercase text-[#2563EB] mr-1.5">
+                                          <td className="py-1.5 px-3 text-[#111827] dark:text-[#F1F5F9] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#2563EB] dark:text-[#60A5FA] mr-1.5">
                                               {row.itemTypeLabel}
                                             </span>
                                             {row.item.name}
                                           </td>
-                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                          <td className="py-1.5 px-2 text-[#4B5563] dark:text-[#94A3B8]">
                                             {row.assigneeName}
                                           </td>
-                                          <td className="py-1.5 px-2 text-right font-mono tabular-nums text-[#6B7280]">
+                                          <td className="py-1.5 px-2 text-right font-mono tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
                                             {row.dueDateLabel}
                                           </td>
-                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#2563EB]">
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#2563EB] dark:text-[#60A5FA]">
                                             {formatBRDate(row.completionDateISO)}
                                           </td>
                                         </tr>
@@ -1635,13 +1635,13 @@ export function OverviewReportModal({
 
                             {/* 4. Atrasadas e Motivos */}
                             <div className="space-y-1.5">
-                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                              <h4 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                 {sec.delayedItems.length > 0
                                   ? 'Tais atividades estão atrasadas pelos seguintes motivos:'
                                   : 'Situação de atrasos no período:'}
                               </h4>
                               {sec.delayedItems.length === 0 ? (
-                                <div className="border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-[12px] text-[#15803D] rounded-[2px]">
+                                <div className="border border-[#BBF7D0] dark:border-[#15803D]/50 bg-[#F0FDF4] dark:bg-[#052E16]/55 px-3 py-2 text-[12px] text-[#15803D] dark:text-[#86EFAC] rounded-[2px]">
                                   Nenhuma atividade em atraso identificada nesta lista para o período selecionado.
                                 </div>
                               ) : (
@@ -1649,20 +1649,20 @@ export function OverviewReportModal({
                                   {sec.delayedItems.map((row) => (
                                     <div
                                       key={row.item.id}
-                                      className="border border-[#FECACA] bg-[#FEF2F2]/50 p-3 rounded-[2px] space-y-1"
+                                      className="border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2]/50 p-3 rounded-[2px] space-y-1"
                                     >
                                       <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="text-[12px] font-semibold text-[#111827]">
+                                        <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                                           [{row.itemTypeLabel}] {row.item.name}
                                         </div>
-                                        <div className="text-[11px] font-mono text-[#DC2626] tabular-nums">
+                                        <div className="text-[11px] font-mono text-[#DC2626] dark:text-[#F87171] tabular-nums">
                                           Prazo: {row.dueDateLabel} · {row.daysOverdue} dia(s) de atraso
                                         </div>
                                       </div>
-                                      <div className="text-[11px] text-[#6B7280]">
+                                      <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                                         Responsável: {row.assigneeName}
                                       </div>
-                                      <div className="text-[12px] text-[#7F1D1D] pt-1">
+                                      <div className="text-[12px] text-[#7F1D1D] dark:text-[#FECACA] pt-1">
                                         <span className="font-semibold">Motivo:</span>{' '}
                                         {row.delayReason || 'Motivo não informado.'}
                                       </div>
@@ -1684,12 +1684,12 @@ export function OverviewReportModal({
             {generatedReport.attentionPoints && (
               <section
                 data-testid="report-attention-preview"
-                className="border border-[#FCD34D] bg-[#FFFBEB] p-4 rounded-[2px] space-y-1.5"
+                className="border border-[#FCD34D] bg-[#FFFBEB] dark:bg-[#451A03]/50 p-4 rounded-[2px] space-y-1.5"
               >
-                <h2 className="text-[13px] font-semibold text-[#92400E]">
+                <h2 className="text-[13px] font-semibold text-[#92400E] dark:text-[#FCD34D]">
                   Pontos de Atenção
                 </h2>
-                <p className="text-[12px] text-[#78350F] whitespace-pre-wrap leading-relaxed">
+                <p className="text-[12px] text-[#78350F] dark:text-[#FDE68A] whitespace-pre-wrap leading-relaxed">
                   {generatedReport.attentionPoints}
                 </p>
               </section>

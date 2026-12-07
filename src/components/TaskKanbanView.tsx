@@ -163,24 +163,24 @@ export function TaskKanbanView({
                   }
                 }
               }}
-              className={`bg-[#F7F8FA] border rounded-[4px] flex flex-col min-h-[420px] transition-colors ${
+              className={`bg-[#F7F8FA] dark:bg-[#11151C] border rounded-[4px] flex flex-col min-h-[420px] transition-colors ${
                 isDropActive
-                  ? 'border-[#2563EB] bg-[#EFF6FF]'
-                  : 'border-[#D1D5DB]'
+                  ? 'border-[#2563EB] bg-[#EFF6FF] dark:bg-[#172554]/55'
+                  : 'border-[#D1D5DB] dark:border-[#303847]'
               }`}
             >
               {/* Cabeçalho da coluna */}
-              <div className="px-3 py-2.5 bg-white border-b border-[#E4E6EB] flex items-center justify-between gap-2">
+              <div className="px-3 py-2.5 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span
                     className="w-2 h-2 rounded-[1px] shrink-0"
                     style={{ backgroundColor: col.accentHex }}
                     aria-hidden="true"
                   />
-                  <h3 className="text-[12px] font-semibold text-[#111827] truncate">
+                  <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] truncate">
                     {col.label}
                   </h3>
-                  <span className="text-[11px] font-mono text-[#6B7280] tabular-nums">
+                  <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
                     {colItems.length}
                   </span>
                 </div>
@@ -197,7 +197,7 @@ export function TaskKanbanView({
                     }
                     aria-label="Nova ação em Pendente"
                     title="Nova ação"
-                    className="w-6 h-6 inline-flex items-center justify-center border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                    className="w-6 h-6 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -207,7 +207,7 @@ export function TaskKanbanView({
               {/* Cartões da coluna */}
               <div className="p-2 space-y-2 flex-1">
                 {colItems.length === 0 ? (
-                  <div className="py-8 px-3 text-center text-[11px] text-[#9CA3AF] border border-dashed border-[#D1D5DB] bg-white/60 rounded-[2px]">
+                  <div className="py-8 px-3 text-center text-[11px] text-[#9CA3AF] dark:text-[#64748B] border border-dashed border-[#D1D5DB] dark:border-[#303847] bg-white/60 rounded-[2px]">
                     Nenhum item em {col.label.toLowerCase()}.
                   </div>
                 ) : (
@@ -267,12 +267,12 @@ export function TaskKanbanView({
                           setDraggingId(null);
                           setDragOverCol(null);
                         }}
-                        className={`bg-white border border-[#D1D5DB] rounded-[2px] p-3 space-y-2 hover:border-[#9CA3AF] transition-colors ${
+                        className={`bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-3 space-y-2 hover:border-[#9CA3AF] dark:hover:border-[#475569] transition-colors ${
                           allowStatusEdit ? 'cursor-grab active:cursor-grabbing' : ''
                         } ${draggingId === item.id ? 'opacity-60' : ''}`}
                       >
                         {/* Kicker discreto sem pills */}
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B7280]">
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                           <div className="truncate min-w-0">
                             <span>{listName}</span>
                             <span aria-hidden="true"> · </span>
@@ -280,13 +280,13 @@ export function TaskKanbanView({
                             {parentItem && (
                               <>
                                 <span aria-hidden="true"> · </span>
-                                <span className="text-[#9CA3AF]">{parentItem.name}</span>
+                                <span className="text-[#9CA3AF] dark:text-[#64748B]">{parentItem.name}</span>
                               </>
                             )}
                           </div>
                           {item.attachments.length > 0 && (
                             <span
-                              className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#6B7280] shrink-0"
+                              className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] shrink-0"
                               title={`${item.attachments.length} anexo(s)`}
                             >
                               <Paperclip className="w-3 h-3" />
@@ -320,10 +320,10 @@ export function TaskKanbanView({
                                 prog.isCompleted
                                   ? 'bg-[#16A34A] border-[#16A34A] text-white'
                                   : depSummary.isFinishBlocked
-                                    ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                                    ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
                                     : allowComplete
-                                      ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
-                                      : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                                      ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
+                                      : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
                               }`}
                             >
                               {prog.isCompleted ? (
@@ -336,15 +336,15 @@ export function TaskKanbanView({
 
                           <div className="min-w-0 flex-1 flex items-start gap-1">
                             {item.itemType === 'marco' && (
-                              <Diamond className="w-3 h-3 text-[#B45309] mt-0.5 shrink-0" />
+                              <Diamond className="w-3 h-3 text-[#B45309] dark:text-[#FCD34D] mt-0.5 shrink-0" />
                             )}
                             <button
                               type="button"
                               onClick={() => onOpenItem(item.id)}
-                              className={`text-left text-[13px] leading-snug hover:text-[#2563EB] cursor-pointer ${
+                              className={`text-left text-[13px] leading-snug hover:text-[#2563EB] dark:hover:text-[#93C5FD] cursor-pointer ${
                                 prog.isCompleted
-                                  ? 'line-through text-[#6B7280]'
-                                  : 'font-medium text-[#111827]'
+                                  ? 'line-through text-[#6B7280] dark:text-[#94A3B8]'
+                                  : 'font-medium text-[#111827] dark:text-[#F1F5F9]'
                               }`}
                             >
                               {item.name}
@@ -358,7 +358,7 @@ export function TaskKanbanView({
                               <span
                                 data-testid={`kanban-blocked-${item.id}`}
                                 title={`Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`}
-                                className="inline-flex items-center gap-1 font-medium text-[#DC2626]"
+                                className="inline-flex items-center gap-1 font-medium text-[#DC2626] dark:text-[#F87171]"
                               >
                                 <Lock className="w-2.5 h-2.5 shrink-0" />
                                 <span>Bloqueada ({depSummary.activeBlockers.length})</span>
@@ -368,7 +368,7 @@ export function TaskKanbanView({
                               <span
                                 data-testid={`kanban-blocking-${item.id}`}
                                 title={`Bloqueia: ${depSummary.activeBlocking.map((b) => b.name).join(', ')}`}
-                                className="inline-flex items-center gap-1 font-medium text-[#B45309]"
+                                className="inline-flex items-center gap-1 font-medium text-[#B45309] dark:text-[#FCD34D]"
                               >
                                 <ArrowRight className="w-2.5 h-2.5 shrink-0" />
                                 <span>Bloqueia {depSummary.activeBlocking.length}</span>
@@ -380,7 +380,7 @@ export function TaskKanbanView({
                         {/* Progresso proporcional (etapa/pai maior; quebra da atividade menor) */}
                         {hasChildren || item.itemType === 'etapa' ? (
                           <div className="flex items-center gap-2 pt-0.5">
-                            <div className="flex-1 h-1.5 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
+                            <div className="flex-1 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
                               <div
                                 className={`h-full ${
                                   prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#2563EB]'
@@ -388,14 +388,14 @@ export function TaskKanbanView({
                                 style={{ width: `${prog.percent}%` }}
                               />
                             </div>
-                            <span className="text-[11px] font-mono text-[#374151] tabular-nums whitespace-nowrap">
+                            <span className="text-[11px] font-mono text-[#374151] dark:text-[#CBD5E1] tabular-nums whitespace-nowrap">
                               {prog.percent}%
                               {hasChildren ? ` (${prog.completedUnits}/${prog.totalUnits})` : ''}
                             </span>
                           </div>
                         ) : breakdown ? (
                           <div className="flex items-center gap-1.5 pt-0.5">
-                            <div className="w-12 h-1 bg-[#E5E7EB] rounded-[1px] overflow-hidden shrink-0">
+                            <div className="w-12 h-1 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden shrink-0">
                               <div
                                 className={`h-full ${
                                   prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#3B82F6]'
@@ -403,14 +403,14 @@ export function TaskKanbanView({
                                 style={{ width: `${prog.percent}%` }}
                               />
                             </div>
-                            <span className="text-[10px] font-mono text-[#4B5563] tabular-nums whitespace-nowrap">
+                            <span className="text-[10px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums whitespace-nowrap">
                               {prog.percent}% ({breakdown.completedUnits}/{breakdown.totalUnits})
                             </span>
                           </div>
                         ) : null}
 
                         {/* Rodapé: Prioridade, Vencimento, Responsável e Seletor de coluna */}
-                        <div className="pt-2 border-t border-[#F1F3F5] flex flex-wrap items-center justify-between gap-2">
+                        <div className="pt-2 border-t border-[#F1F3F5] dark:border-[#1E2430] flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 text-[11px]">
                             <span className={`font-medium ${PRIORITY_COLOR[item.priority]}`}>
                               {PRIORITY_LABEL[item.priority]}
@@ -421,10 +421,10 @@ export function TaskKanbanView({
                             <span
                               className={`font-mono tabular-nums ${
                                 dueTone === 'overdue'
-                                  ? 'text-[#DC2626] font-semibold'
+                                  ? 'text-[#DC2626] dark:text-[#F87171] font-semibold'
                                   : dueTone === 'soon'
-                                    ? 'text-[#D97706] font-medium'
-                                    : 'text-[#4B5563]'
+                                    ? 'text-[#D97706] dark:text-[#FBBF24] font-medium'
+                                    : 'text-[#4B5563] dark:text-[#94A3B8]'
                               }`}
                             >
                               {formatShortDate(item.dueDate)}
@@ -435,7 +435,7 @@ export function TaskKanbanView({
                             {assignee ? (
                               <span
                                 title={assignee.name}
-                                className="w-5 h-5 bg-[#E5E7EB] text-[#1F2937] text-[10px] font-semibold flex items-center justify-center rounded-[2px]"
+                                className="w-5 h-5 bg-[#E5E7EB] dark:bg-[#2B3240] text-[#1F2937] dark:text-[#E2E8F0] text-[10px] font-semibold flex items-center justify-center rounded-[2px]"
                               >
                                 {assignee.initials}
                               </span>
@@ -443,13 +443,13 @@ export function TaskKanbanView({
                               <button
                                 type="button"
                                 onClick={() => onAssumeItem(item.id)}
-                                className="px-1.5 py-0.5 text-[10px] font-medium border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8] hover:bg-[#DBEAFE] rounded-[2px] flex items-center gap-0.5 cursor-pointer"
+                                className="px-1.5 py-0.5 text-[10px] font-medium border border-[#BFDBFE] dark:border-[#1D4ED8]/50 bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#DBEAFE] dark:hover:bg-[#1E3A8A]/60 rounded-[2px] flex items-center gap-0.5 cursor-pointer"
                               >
                                 <UserPlus className="w-2.5 h-2.5" />
                                 <span>Assumir</span>
                               </button>
                             ) : (
-                              <span className="text-[10px] text-[#9CA3AF]">Sem resp.</span>
+                              <span className="text-[10px] text-[#9CA3AF] dark:text-[#64748B]">Sem resp.</span>
                             )}
 
                             {allowStatusEdit && (
@@ -459,7 +459,7 @@ export function TaskKanbanView({
                                 onChange={(e) =>
                                   onChangeStatus(item.id, e.target.value as ItemStatus)
                                 }
-                                className="text-[11px] border border-[#D1D5DB] bg-[#F9FAFB] text-[#374151] px-1.5 py-0.5 rounded-[2px] cursor-pointer focus:outline-none focus:border-[#2563EB]"
+                                className="text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] text-[#374151] dark:text-[#CBD5E1] px-1.5 py-0.5 rounded-[2px] cursor-pointer focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                               >
                                 {KANBAN_COLUMNS.map((opt) => {
                                   const blockedByFinish =

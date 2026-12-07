@@ -146,11 +146,11 @@ export function CreateModals({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/35 dark:bg-black/65 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-md bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden max-h-[92vh] flex flex-col">
         {modal.kind === 'create-team' && (
           <CreateTeamForm users={users} onClose={onClose} onSubmit={onCreateTeam} />
         )}
@@ -227,13 +227,13 @@ export function CreateModals({
 
 function ModalHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
-    <div className="px-4 py-3 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between shrink-0">
-      <h2 className="text-[14px] font-semibold text-[#111827]">{title}</h2>
+    <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between shrink-0">
+      <h2 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9]">{title}</h2>
       <button
         type="button"
         onClick={onClose}
         aria-label="Fechar modal"
-        className="p-1 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+        className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] cursor-pointer"
       >
         <X className="w-4 h-4" />
       </button>
@@ -261,7 +261,7 @@ function MemberCheckboxes({
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-[#4B5563]">
+        <span className="text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]">
           {label} ({memberIds.length}/{selectableUsers.length})
         </span>
         <div className="flex items-center gap-2 text-[11px]">
@@ -278,7 +278,7 @@ function MemberCheckboxes({
                   )
                 )
               }
-              className="text-[#2563EB] hover:underline cursor-pointer"
+              className="text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
             >
               Incluir da equipe
             </button>
@@ -286,23 +286,23 @@ function MemberCheckboxes({
           <button
             type="button"
             onClick={() => onChange(selectableUsers.map((u) => u.id))}
-            className="text-[#2563EB] hover:underline cursor-pointer"
+            className="text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
           >
             Todos
           </button>
           <button
             type="button"
             onClick={() => onChange([])}
-            className="text-[#6B7280] hover:underline cursor-pointer"
+            className="text-[#6B7280] dark:text-[#94A3B8] hover:underline cursor-pointer"
           >
             Limpar
           </button>
         </div>
       </div>
 
-      <div className="space-y-1 border border-[#E4E6EB] p-2 rounded-[2px] max-h-40 overflow-y-auto">
+      <div className="space-y-1 border border-[#E4E6EB] dark:border-[#252C38] p-2 rounded-[2px] max-h-40 overflow-y-auto">
         {selectableUsers.length === 0 ? (
-          <div className="text-[11px] text-[#6B7280] py-1">
+          <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] py-1">
             Nenhum usuário disponível no tenant.
           </div>
         ) : (
@@ -321,7 +321,7 @@ function MemberCheckboxes({
               />
               <span className="truncate">
                 {u.name}{' '}
-                <span className="text-[#6B7280]">
+                <span className="text-[#6B7280] dark:text-[#94A3B8]">
                   ({ROLE_METADATA[u.role].label}
                   {u.status === 'inativo'
                     ? ' · inativo'
@@ -360,7 +360,7 @@ function ResponsibleOperatorSelector({
   return (
     <div className="space-y-1.5" data-testid="project-responsible-operators-section">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-[#4B5563]">
+        <span className="text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]">
           Operador(es) responsável(eis) ({responsibleOperatorIds.length}/{eligibleOperators.length})
         </span>
         {eligibleOperators.length > 0 && (
@@ -368,26 +368,26 @@ function ResponsibleOperatorSelector({
             <button
               type="button"
               onClick={() => onChange(eligibleOperators.map((u) => u.id))}
-              className="text-[#2563EB] hover:underline cursor-pointer"
+              className="text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
             >
               Todos
             </button>
             <button
               type="button"
               onClick={() => onChange([])}
-              className="text-[#6B7280] hover:underline cursor-pointer"
+              className="text-[#6B7280] dark:text-[#94A3B8] hover:underline cursor-pointer"
             >
               Limpar
             </button>
           </div>
         )}
       </div>
-      <p className="text-[10px] text-[#6B7280] leading-snug">
+      <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8] leading-snug">
         Somente o Gestor e os Operadores responsáveis marcados abaixo podem editar o cronograma e direcionar tarefas deste projeto.
       </p>
-      <div className="space-y-1 border border-[#E4E6EB] bg-[#FFFBEB]/50 p-2 rounded-[2px] max-h-32 overflow-y-auto">
+      <div className="space-y-1 border border-[#E4E6EB] dark:border-[#252C38] bg-[#FFFBEB]/50 p-2 rounded-[2px] max-h-32 overflow-y-auto">
         {eligibleOperators.length === 0 ? (
-          <div className="text-[11px] text-[#6B7280] py-1">
+          <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] py-1">
             Vincule ao menos um usuário com perfil Operador na equipe vinculada para selecioná-lo como responsável.
           </div>
         ) : (
@@ -405,9 +405,9 @@ function ResponsibleOperatorSelector({
                   )
                 }
               />
-              <span className="truncate font-medium text-[#111827]">
+              <span className="truncate font-medium text-[#111827] dark:text-[#F1F5F9]">
                 {u.name}
-                <span className="text-[#6B7280] font-normal">
+                <span className="text-[#6B7280] dark:text-[#94A3B8] font-normal">
                   {u.status === 'convidado' ? ' (convidado)' : ''}
                 </span>
               </span>
@@ -441,12 +441,12 @@ function TeamColorField({
 }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-[11px] font-medium text-[#4B5563]">
+      <label htmlFor={id} className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]">
         Cor identificadora
       </label>
       <div className="flex items-center gap-2">
         <span
-          className="w-6 h-6 rounded-[2px] border border-[#D1D5DB] shrink-0"
+          className="w-6 h-6 rounded-[2px] border border-[#D1D5DB] dark:border-[#303847] shrink-0"
           style={{ backgroundColor: value }}
           aria-hidden="true"
         />
@@ -454,7 +454,7 @@ function TeamColorField({
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+          className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
         >
           {TEAM_COLOR_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -477,7 +477,7 @@ function TeamColorField({
               className={`w-6 h-6 rounded-[2px] border cursor-pointer transition-transform ${
                 isSelected
                   ? 'border-[#111827] ring-2 ring-[#2563EB] ring-offset-1 scale-105'
-                  : 'border-[#D1D5DB] hover:scale-105'
+                  : 'border-[#D1D5DB] dark:border-[#303847] hover:scale-105'
               }`}
               style={{ backgroundColor: opt.value }}
             />
@@ -519,7 +519,7 @@ function CreateTeamForm({
       <ModalHeader title="Nova Equipe" onClose={onClose} />
       <div className="p-4 space-y-3 overflow-y-auto">
         <div>
-          <label htmlFor="team-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="team-name" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Nome da Equipe *
           </label>
           <input
@@ -528,23 +528,23 @@ function CreateTeamForm({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Ex.: Operações Financeiras"
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
         <TeamColorField id="team-color" value={color} onChange={setColor} />
         <MemberCheckboxes users={users} memberIds={memberIds} onChange={setMemberIds} />
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white rounded-[2px] cursor-pointer"
         >
           Criar Equipe
         </button>
@@ -593,7 +593,7 @@ function EditTeamForm({
       <div className="p-4 space-y-3 overflow-y-auto">
         <div className="grid grid-cols-[1fr_84px] gap-2.5">
           <div>
-            <label htmlFor="edit-team-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+            <label htmlFor="edit-team-name" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
               Nome da Equipe *
             </label>
             <input
@@ -601,11 +601,11 @@ function EditTeamForm({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+              className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
             />
           </div>
           <div>
-            <label htmlFor="edit-team-code" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+            <label htmlFor="edit-team-code" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
               Sigla
             </label>
             <input
@@ -613,24 +613,24 @@ function EditTeamForm({
               maxLength={4}
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              className="w-full px-2.5 py-1.5 text-[12px] font-mono uppercase border border-[#D1D5DB] rounded-[2px]"
+              className="w-full px-2.5 py-1.5 text-[12px] font-mono uppercase border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
             />
           </div>
         </div>
         <TeamColorField id="edit-team-color" value={color} onChange={setColor} />
         <MemberCheckboxes users={users} memberIds={memberIds} onChange={setMemberIds} />
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white rounded-[2px] cursor-pointer"
         >
           Salvar Equipe
         </button>
@@ -692,14 +692,14 @@ function CreateProjectForm({
       <ModalHeader title="Novo Projeto" onClose={onClose} />
       <div className="p-4 space-y-3 overflow-y-auto">
         <div>
-          <label htmlFor="proj-team" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="proj-team" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Equipe *
           </label>
           <select
             id="proj-team"
             value={teamId}
             onChange={(e) => setTeamId(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           >
             {teams.map((t) => (
               <option key={t.id} value={t.id}>
@@ -709,7 +709,7 @@ function CreateProjectForm({
           </select>
         </div>
         <div>
-          <label htmlFor="proj-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="proj-name" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Nome do Projeto *
           </label>
           <input
@@ -718,11 +718,11 @@ function CreateProjectForm({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Ex.: Adequação PCI-DSS"
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
         <div>
-          <label htmlFor="proj-desc" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="proj-desc" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Descrição
           </label>
           <textarea
@@ -730,7 +730,7 @@ function CreateProjectForm({
             rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
         <MemberCheckboxes
@@ -747,17 +747,17 @@ function CreateProjectForm({
           onChange={setResponsibleOperatorIds}
         />
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white rounded-[2px] cursor-pointer"
         >
           Criar Projeto
         </button>
@@ -821,14 +821,14 @@ function EditProjectForm({
       <ModalHeader title={`Editar Projeto — ${project.name}`} onClose={onClose} />
       <div className="p-4 space-y-3 overflow-y-auto">
         <div>
-          <label htmlFor="edit-proj-team" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="edit-proj-team" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Equipe responsável *
           </label>
           <select
             id="edit-proj-team"
             value={teamId}
             onChange={(e) => setTeamId(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           >
             {teams.map((t) => (
               <option key={t.id} value={t.id}>
@@ -838,7 +838,7 @@ function EditProjectForm({
           </select>
         </div>
         <div>
-          <label htmlFor="edit-proj-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="edit-proj-name" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Nome do Projeto *
           </label>
           <input
@@ -846,11 +846,11 @@ function EditProjectForm({
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
         <div>
-          <label htmlFor="edit-proj-desc" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="edit-proj-desc" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Descrição
           </label>
           <textarea
@@ -858,7 +858,7 @@ function EditProjectForm({
             rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
         <MemberCheckboxes
@@ -875,17 +875,17 @@ function EditProjectForm({
           onChange={setResponsibleOperatorIds}
         />
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white rounded-[2px] cursor-pointer"
         >
           Salvar Alterações
         </button>
@@ -910,22 +910,22 @@ function DeleteProjectConfirm({
   return (
     <div>
       <ModalHeader title="Excluir Projeto" onClose={onClose} />
-      <div className="p-4 space-y-2.5 text-[12px] text-[#374151]">
+      <div className="p-4 space-y-2.5 text-[12px] text-[#374151] dark:text-[#CBD5E1]">
         <p>
           Tem certeza que deseja excluir o projeto{' '}
-          <strong className="text-[#111827]">{project.name}</strong>
+          <strong className="text-[#111827] dark:text-[#F1F5F9]">{project.name}</strong>
           {team ? ` (${team.name})` : ''}?
         </p>
-        <p className="p-2.5 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] rounded-[2px]">
+        <p className="p-2.5 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 text-[#991B1B] dark:text-[#FCA5A5] rounded-[2px]">
           Esta ação remove permanentemente todas as listas, planejamento, histórico e{' '}
           <strong>{itemCount}</strong> demanda(s) vinculadas a este projeto.
         </p>
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2">
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2">
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
         >
           Cancelar
         </button>
@@ -985,7 +985,7 @@ function ListTypeSelector({
 
   return (
     <div className="space-y-2">
-      <span className="block text-[11px] font-medium text-[#4B5563]">
+      <span className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]">
         Tipo da Lista *
       </span>
       <div className="grid grid-cols-1 gap-1.5" role="radiogroup" aria-label="Tipo da lista">
@@ -1001,21 +1001,21 @@ function ListTypeSelector({
               onClick={() => onChange(opt.value)}
               className={`w-full text-left px-3 py-2 border rounded-[2px] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                 isSelected
-                  ? 'border-[#18191C] bg-[#F3F4F6] text-[#111827]'
-                  : 'border-[#E4E6EB] bg-white text-[#374151] hover:bg-[#F9FAFB]'
+                  ? 'border-[#18191C] dark:border-[#2563EB] bg-[#F3F4F6] dark:bg-[#1E2430] text-[#111827] dark:text-[#F1F5F9]'
+                  : 'border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
               }`}
             >
               <span className="text-[12px] font-semibold">{opt.label}</span>
-              <span className="text-[10px] font-mono text-[#6B7280]">{opt.tag}</span>
+              <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">{opt.tag}</span>
             </button>
           );
         })}
       </div>
       <div
         data-testid={`${idPrefix}-type-description`}
-        className="p-2.5 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px] text-[11px] text-[#374151] leading-relaxed"
+        className="p-2.5 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px] text-[11px] text-[#374151] dark:text-[#CBD5E1] leading-relaxed"
       >
-        <strong className="text-[#111827]">{activeOption.label}:</strong>{' '}
+        <strong className="text-[#111827] dark:text-[#F1F5F9]">{activeOption.label}:</strong>{' '}
         {activeOption.description}
       </div>
     </div>
@@ -1063,7 +1063,7 @@ function CreateListForm({
       <ModalHeader title="Nova Lista de Tarefas" onClose={onClose} />
       <div className="p-4 space-y-3 overflow-y-auto">
         <div>
-          <label htmlFor="list-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="list-name" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Nome da Lista *
           </label>
           <input
@@ -1072,19 +1072,19 @@ function CreateListForm({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Ex.: Plano de Contingência"
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
         {templates.length > 0 && (
           <div>
-            <label htmlFor="list-tpl" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+            <label htmlFor="list-tpl" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
               Iniciar a partir de um modelo (opcional)
             </label>
             <select
               id="list-tpl"
               value={templateId}
               onChange={(e) => setTemplateId(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
             >
               <option value="">Lista em branco</option>
               {templates.map((t) => (
@@ -1096,29 +1096,29 @@ function CreateListForm({
           </div>
         )}
         <div>
-          <label htmlFor="list-desc" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="list-desc" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Descrição
           </label>
           <input
             id="list-desc"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
         <ListTypeSelector value={listType} onChange={setListType} idPrefix="create-list" />
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white rounded-[2px] cursor-pointer"
         >
           Criar Lista
         </button>
@@ -1163,7 +1163,7 @@ function EditListForm({
       <ModalHeader title={`Editar Lista — ${list.name}`} onClose={onClose} />
       <div className="p-4 space-y-3 overflow-y-auto">
         <div>
-          <label htmlFor="edit-list-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="edit-list-name" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Nome da Lista *
           </label>
           <input
@@ -1171,33 +1171,33 @@ function EditListForm({
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
         <div>
-          <label htmlFor="edit-list-desc" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="edit-list-desc" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Descrição
           </label>
           <input
             id="edit-list-desc"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
         <ListTypeSelector value={listType} onChange={setListType} idPrefix="edit-list" />
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white rounded-[2px] cursor-pointer"
         >
           Salvar Lista
         </button>
@@ -1305,34 +1305,34 @@ function CreateItemForm({
       <div className="p-4 space-y-3 overflow-y-auto">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="item-type" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+            <label htmlFor="item-type" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
               Nível hierárquico
             </label>
             <select
               id="item-type"
               value={itemType}
               onChange={(e) => setItemType(e.target.value as ItemType)}
-              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
             >
               {allowedTypes.includes('etapa') && <option value="etapa">Etapa</option>}
               {allowedTypes.includes('tarefa') && <option value="tarefa">Tarefa</option>}
               {allowedTypes.includes('marco') && <option value="marco">Marco</option>}
             </select>
             {allowedTypes.length === 1 && allowedTypes[0] === 'tarefa' && (
-              <p className="mt-1 text-[10px] text-[#6B7280]">
+              <p className="mt-1 text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                 A lista &ldquo;Ações extras&rdquo; aceita apenas atividades do tipo Tarefa.
               </p>
             )}
           </div>
           <div>
-            <label htmlFor="item-prio" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+            <label htmlFor="item-prio" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
               Prioridade
             </label>
             <select
               id="item-prio"
               value={priority}
               onChange={(e) => setPriority(e.target.value as Priority)}
-              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
             >
               <option value="baixa">Baixa</option>
               <option value="normal">Normal</option>
@@ -1344,7 +1344,7 @@ function CreateItemForm({
 
         {itemType === 'etapa' && (
           <div>
-            <label htmlFor="item-weight" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+            <label htmlFor="item-weight" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
               Peso da etapa no progresso total
             </label>
             <input
@@ -1354,16 +1354,16 @@ function CreateItemForm({
               step="0.1"
               value={weightInput}
               onChange={(e) => setWeightInput(e.target.value)}
-              className="w-full px-3 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px]"
+              className="w-full px-3 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
             />
-            <p className="mt-1 text-[10px] text-[#6B7280]">
+            <p className="mt-1 text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
               Define a representatividade desta etapa no cálculo da porcentagem total da lista e do projeto (padrão: 1).
             </p>
           </div>
         )}
 
         <div>
-          <label htmlFor="item-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="item-name" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Nome da Ação *
           </label>
           <input
@@ -1372,14 +1372,14 @@ function CreateItemForm({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Ex.: Validar evidências de conformidade"
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {itemType !== 'marco' && (
             <div>
-              <label htmlFor="item-start" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+              <label htmlFor="item-start" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
                 Data de início
               </label>
               <input
@@ -1393,12 +1393,12 @@ function CreateItemForm({
                     setDueDate(val);
                   }
                 }}
-                className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px]"
+                className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
               />
             </div>
           )}
           <div>
-            <label htmlFor="item-due" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+            <label htmlFor="item-due" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
               {itemType === 'marco' ? 'Data do marco' : 'Vencimento'}
             </label>
             <input
@@ -1412,11 +1412,11 @@ function CreateItemForm({
                   setStartDate(val);
                 }
               }}
-              className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px]"
+              className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
             />
           </div>
           <div className={itemType === 'marco' ? '' : 'sm:col-span-2'}>
-            <label htmlFor="item-assignee" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+            <label htmlFor="item-assignee" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
               Responsável
             </label>
             <AssigneePicker
@@ -1439,7 +1439,7 @@ function CreateItemForm({
         </div>
 
         <div>
-          <label htmlFor="item-desc" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+          <label htmlFor="item-desc" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Descrição
           </label>
           <textarea
@@ -1447,13 +1447,13 @@ function CreateItemForm({
             rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
 
         {projectItems.length > 0 && (
           <div className="space-y-1.5">
-            <label htmlFor="item-blockedby" className="block text-[11px] font-medium text-[#4B5563]">
+            <label htmlFor="item-blockedby" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]">
               Dependência / Bloqueada por (opcional)
             </label>
             <div className="grid grid-cols-[150px_1fr] gap-2">
@@ -1462,7 +1462,7 @@ function CreateItemForm({
                 aria-label="Tipo de dependência"
                 value={depType}
                 onChange={(e) => setDepType(e.target.value as DependencyType)}
-                className="px-2 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-[#F9FAFB] rounded-[2px]"
+                className="px-2 py-1.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px]"
               >
                 {DEPENDENCY_TYPE_OPTIONS.map((opt) => (
                   <option key={opt.type} value={opt.type}>
@@ -1479,7 +1479,7 @@ function CreateItemForm({
                     setSelectedDeps((prev) => [...prev, { itemId: val, type: depType }]);
                   }
                 }}
-                className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+                className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
               >
                 <option value="">Selecionar atividade predecessora...</option>
                 {projectItems
@@ -1491,7 +1491,7 @@ function CreateItemForm({
                   ))}
               </select>
             </div>
-            <p className="text-[10px] text-[#6B7280]">{selectedDepRule}</p>
+            <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">{selectedDepRule}</p>
             {selectedDeps.length > 0 && (
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 {selectedDeps.map((dep) => {
@@ -1501,7 +1501,7 @@ function CreateItemForm({
                   return (
                     <span
                       key={dep.itemId}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] rounded-[2px]"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#991B1B] dark:text-[#FCA5A5] rounded-[2px]"
                     >
                       <span className="font-mono font-semibold text-[10px]">[{dep.type}]</span>
                       <span className="truncate max-w-[200px]" title={targetLabel}>
@@ -1525,17 +1525,17 @@ function CreateItemForm({
           </div>
         )}
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white rounded-[2px] cursor-pointer"
+          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white rounded-[2px] cursor-pointer"
         >
           Adicionar
         </button>

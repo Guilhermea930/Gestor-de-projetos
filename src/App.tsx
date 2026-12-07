@@ -4226,7 +4226,7 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#F8F9FB] text-[13px] text-[#4B5563]">
+      <div className="h-screen w-screen flex items-center justify-center bg-[#F8F9FB] dark:bg-[#0E1117] text-[13px] text-[#4B5563] dark:text-[#94A3B8]">
         Carregando MainProject...
       </div>
     );
@@ -4287,7 +4287,7 @@ export default function App() {
 
   if (bootstrapping || bootstrapDoneUid !== firebaseUser.uid || !tenantsLoaded || awaitingRosters) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#F8F9FB] text-[13px] text-[#4B5563]">
+      <div className="h-screen w-screen flex items-center justify-center bg-[#F8F9FB] dark:bg-[#0E1117] text-[13px] text-[#4B5563] dark:text-[#94A3B8]">
         Sincronizando ambientes e dados no Firebase...
       </div>
     );
@@ -4451,7 +4451,7 @@ export default function App() {
     canInviteUsers(currentUser.role) || (isSuperAdminRole && showMobileTenantNav);
 
   return (
-    <div className="h-dvh w-full overflow-hidden flex bg-[#F8F9FB] text-[#111827]">
+    <div className="h-dvh w-full overflow-hidden flex bg-[#F8F9FB] dark:bg-[#0E1117] text-[#111827] dark:text-[#F1F5F9]">
       {/* Coluna 1: Dark Left Rail */}
       <LeftRail
         activeSection={activeSection}
@@ -4568,7 +4568,7 @@ export default function App() {
             <div
               role="status"
               data-testid="membership-consistency-warning"
-              className="mx-4 mt-3 px-3 py-2 bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[12px] rounded-[2px] flex items-center justify-between gap-3 shrink-0 flex-wrap"
+              className="mx-4 mt-3 px-3 py-2 bg-[#FFFBEB] dark:bg-[#451A03]/50 border border-[#FDE68A] dark:border-[#B45309]/50 text-[#92400E] dark:text-[#FCD34D] text-[12px] rounded-[2px] flex items-center justify-between gap-3 shrink-0 flex-wrap"
             >
               <span>{membershipConsistencyWarning}</span>
               <div className="flex items-center gap-3 shrink-0">
@@ -4593,7 +4593,7 @@ export default function App() {
           {syncError && (
             <div
               role="alert"
-              className="mx-4 mt-3 px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-[12px] rounded-[2px] flex items-center justify-between gap-3 shrink-0"
+              className="mx-4 mt-3 px-3 py-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 text-[#991B1B] dark:text-[#FCA5A5] text-[12px] rounded-[2px] flex items-center justify-between gap-3 shrink-0"
             >
               <span>{syncError}</span>
               <button
@@ -4608,15 +4608,15 @@ export default function App() {
           {isTenantBlocked ? (
             <div
               data-testid="tenant-deactivated-banner"
-              className="m-6 p-6 bg-white border border-[#FECACA] rounded-[2px] max-w-xl space-y-2"
+              className="m-6 p-6 bg-white dark:bg-[#161B22] border border-[#FECACA] dark:border-[#B91C1C]/50 rounded-[2px] max-w-xl space-y-2"
             >
-              <div className="text-[12px] font-mono uppercase text-[#B91C1C] font-semibold">
+              <div className="text-[12px] font-mono uppercase text-[#B91C1C] dark:text-[#FCA5A5] font-semibold">
                 Tenant Desativado
               </div>
-              <h1 className="text-[18px] font-semibold text-[#111827]">
+              <h1 className="text-[18px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 {activeTenant?.name} está com acesso suspenso
               </h1>
-              <p className="text-[13px] text-[#4B5563]">
+              <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8]">
                 {activeTenant?.manuallyDisabled
                   ? 'Este ambiente foi desativado manualmente pelo SuperAdmin.'
                   : `O contrato deste tenant venceu na data ${activeTenant?.expiresAt ?? ''}. Solicite renovação ao SuperAdmin para reativar o ambiente.`}
@@ -4760,7 +4760,7 @@ export default function App() {
               )}
 
               {activeSection === 'project' && !activeProject && (
-                <div className="p-8 text-center text-[13px] text-[#6B7280] space-y-3">
+                <div className="p-8 text-center text-[13px] text-[#6B7280] dark:text-[#94A3B8] space-y-3">
                   <p>Nenhum projeto cadastrado ou associado neste tenant.</p>
                   <div className="flex items-center justify-center gap-2">
                     {canManageStructure(workspaceActor.role) && activeTeam && (
@@ -4772,7 +4772,7 @@ export default function App() {
                             defaultTeamId: activeTeam.id,
                           })
                         }
-                        className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] cursor-pointer"
+                        className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] cursor-pointer"
                       >
                         Criar primeiro projeto
                       </button>
@@ -4781,7 +4781,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setModal({ kind: 'create-team' })}
-                        className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] cursor-pointer"
+                        className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] cursor-pointer"
                       >
                         Criar primeira equipe
                       </button>
@@ -4855,8 +4855,8 @@ export default function App() {
                           }}
                           className={`px-2.5 py-1 text-[11px] font-medium border rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                             digestConfigs[workspaceActor.id]?.enabled
-                              ? 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8] hover:bg-[#DBEAFE]'
-                              : 'border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6]'
+                              ? 'border-[#BFDBFE] dark:border-[#1D4ED8]/50 bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#DBEAFE] dark:hover:bg-[#1E3A8A]/60'
+                              : 'border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38]'
                           }`}
                         >
                           <Mail className="w-3.5 h-3.5" />
@@ -5010,14 +5010,14 @@ export default function App() {
         <nav
           aria-label="Navegação rápida mobile"
           data-testid="mobile-bottom-nav"
-          className="lg:hidden h-[54px] shrink-0 bg-[#18191C] text-white border-t border-[#272A30] flex items-center justify-around px-1 z-30"
+          className="lg:hidden h-[54px] shrink-0 bg-[#18191C] dark:bg-[#0B0E14] text-white border-t border-[#272A30] dark:border-[#1E2430] flex items-center justify-around px-1 z-30"
         >
           {isSuperAdminRole && (
             <button
               type="button"
               onClick={() => handleExitTenant()}
               className={`min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                activeSection === 'tenants' ? 'text-[#60A5FA]' : 'text-[#9CA3AF]'
+                activeSection === 'tenants' ? 'text-[#60A5FA]' : 'text-[#9CA3AF] dark:text-[#64748B]'
               }`}
             >
               <Building2 className="w-4 h-4" />
@@ -5030,7 +5030,7 @@ export default function App() {
                 type="button"
                 onClick={() => handleSelectMainSection('project')}
                 className={`min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                  activeSection === 'project' ? 'text-[#60A5FA]' : 'text-[#9CA3AF]'
+                  activeSection === 'project' ? 'text-[#60A5FA]' : 'text-[#9CA3AF] dark:text-[#64748B]'
                 }`}
               >
                 <FolderKanban className="w-4 h-4" />
@@ -5042,7 +5042,7 @@ export default function App() {
                     type="button"
                     onClick={() => handleSelectMainSection('scope')}
                     className={`min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                      activeSection === 'scope' ? 'text-[#60A5FA]' : 'text-[#9CA3AF]'
+                      activeSection === 'scope' ? 'text-[#60A5FA]' : 'text-[#9CA3AF] dark:text-[#64748B]'
                     }`}
                   >
                     <CheckSquare className="w-4 h-4" />
@@ -5052,7 +5052,7 @@ export default function App() {
                     type="button"
                     onClick={() => handleSelectMainSection('personal')}
                     className={`min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                      activeSection === 'personal' ? 'text-[#60A5FA]' : 'text-[#9CA3AF]'
+                      activeSection === 'personal' ? 'text-[#60A5FA]' : 'text-[#9CA3AF] dark:text-[#64748B]'
                     }`}
                   >
                     <ListChecks className="w-4 h-4" />
@@ -5066,7 +5066,7 @@ export default function App() {
                 className={`min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
                   activeSection === 'teams' || activeSection === 'team'
                     ? 'text-[#60A5FA]'
-                    : 'text-[#9CA3AF]'
+                    : 'text-[#9CA3AF] dark:text-[#64748B]'
                 }`}
               >
                 <Users className="w-4 h-4" />
@@ -5077,7 +5077,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
-            className="min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#9CA3AF] cursor-pointer"
+            className="min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#9CA3AF] dark:text-[#64748B] cursor-pointer"
           >
             <Menu className="w-4 h-4" />
             <span>Menu</span>
@@ -5095,11 +5095,11 @@ export default function App() {
           className="fixed inset-0 z-50 lg:hidden flex"
         >
           <div
-            className="fixed inset-0 bg-black/45"
+            className="fixed inset-0 bg-black/45 dark:bg-black/70"
             onClick={() => setMobileNavOpen(false)}
           />
-          <div className="relative z-10 w-[290px] max-w-[86vw] h-full bg-white border-r border-[#D1D5DB] flex flex-col overflow-hidden">
-            <div className="px-3 py-2.5 bg-[#18191C] text-white flex items-center justify-between gap-2 shrink-0">
+          <div className="relative z-10 w-[290px] max-w-[86vw] h-full bg-white dark:bg-[#161B22] border-r border-[#D1D5DB] dark:border-[#303847] flex flex-col overflow-hidden">
+            <div className="px-3 py-2.5 bg-[#18191C] dark:bg-[#0B0E14] text-white border-b border-transparent dark:border-[#1E2430] flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-7 h-7 bg-[#2563EB] text-white text-xs font-bold flex items-center justify-center rounded-[2px] shrink-0">
                   MP
@@ -5108,7 +5108,7 @@ export default function App() {
                   <div className="text-[12px] font-semibold truncate">
                     {currentUser.name}
                   </div>
-                  <div className="text-[10px] text-[#9CA3AF] truncate">
+                  <div className="text-[10px] text-[#9CA3AF] dark:text-[#64748B] truncate">
                     {ROLE_METADATA[currentUser.role].label}
                   </div>
                 </div>
@@ -5117,7 +5117,7 @@ export default function App() {
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
                 aria-label="Fechar menu de navegação"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center text-[#9CA3AF] hover:text-white rounded-[2px] cursor-pointer"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center text-[#9CA3AF] dark:text-[#64748B] hover:text-white rounded-[2px] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -5132,7 +5132,7 @@ export default function App() {
                     className={`px-2 py-2 rounded-[4px] flex items-center justify-center gap-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
                       activeSection === 'templates'
                         ? 'bg-[#2563EB] text-white'
-                        : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
+                        : 'text-[#D1D5DB] hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6]'
                     }`}
                   >
                     <LayoutTemplate className="w-3.5 h-3.5" />
@@ -5146,7 +5146,7 @@ export default function App() {
                     className={`px-2 py-2 rounded-[4px] flex items-center justify-center gap-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
                       activeSection === 'users'
                         ? 'bg-[#2563EB] text-white'
-                        : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
+                        : 'text-[#D1D5DB] hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6]'
                     }`}
                   >
                     <UserPlus className="w-3.5 h-3.5" />
@@ -5192,8 +5192,8 @@ export default function App() {
               }}
             />
 
-            <div className="px-3 py-2 bg-[#F9FAFB] border-t border-[#E4E6EB] flex items-center justify-between gap-2 shrink-0">
-              <span className="text-[10px] font-mono text-[#6B7280] truncate">
+            <div className="px-3 py-2 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-2 shrink-0">
+              <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] truncate">
                 {firebaseUser.email ?? 'Conta autenticada'}
               </span>
               <button
@@ -5205,7 +5205,7 @@ export default function App() {
                     await signOutUser();
                   })();
                 }}
-                className="px-2.5 py-1.5 text-[11px] font-medium text-[#374151] hover:text-[#111827] hover:bg-[#E5E7EB] rounded-[2px] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                className="px-2.5 py-1.5 text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#E5E7EB] dark:hover:bg-[#2A3241] rounded-[2px] inline-flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sair</span>

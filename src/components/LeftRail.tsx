@@ -87,11 +87,11 @@ export function LeftRail({
   return (
     <aside
       aria-label="Navegação principal"
-      className="hidden lg:flex relative w-[58px] shrink-0 bg-[#18191C] text-white flex-col justify-between border-r border-[#272A30] select-none z-30"
+      className="hidden lg:flex relative w-[58px] shrink-0 bg-[#18191C] dark:bg-[#0B0E14] text-white flex-col justify-between border-r border-[#272A30] dark:border-[#1E2430] select-none z-30"
     >
       <div className="flex flex-col items-center">
         <div
-          className="h-[48px] w-full flex items-center justify-center border-b border-[#272A30]"
+          className="h-[48px] w-full flex items-center justify-center border-b border-[#272A30] dark:border-[#1E2430]"
           title="MainProject"
         >
           <span className="w-7 h-7 bg-[#2563EB] text-white text-[12px] font-bold flex items-center justify-center rounded-[4px] tracking-tight">
@@ -220,26 +220,26 @@ export function LeftRail({
             data-testid="role-switcher-popover"
             role="dialog"
             aria-label="Conta autenticada e acesso a tenants"
-            className="fixed left-[64px] bottom-2 z-50 w-[300px] max-h-[75vh] bg-white text-[#111827] border border-[#D1D5DB] rounded-[2px] shadow-md flex flex-col overflow-hidden"
+            className="fixed left-[64px] bottom-2 z-50 w-[300px] max-h-[75vh] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] shadow-md flex flex-col overflow-hidden"
           >
-            <div className="px-3 py-2 bg-[#F9FAFB] border-b border-[#E4E6EB] flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#4B5563]">
+            <div className="px-3 py-2 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#4B5563] dark:text-[#94A3B8]">
                 {isSuperAdmin ? 'Conta & Tenants' : 'Conta Autenticada'}
               </span>
-              <span className="text-[10px] font-mono text-[#6B7280]">
+              <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
                 {ROLE_METADATA[currentUser.role].label}
               </span>
             </div>
 
-            <div className="overflow-y-auto divide-y divide-[#E5E7EB]">
+            <div className="overflow-y-auto divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
               <div className="p-3 space-y-1.5">
                 <div className="flex items-center gap-2">
                   <RoleShieldBadge role={currentUser.role} size="sm" tone="light" />
                   <div className="min-w-0">
-                    <div className="text-[12px] font-medium text-[#111827] truncate">
+                    <div className="text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] truncate">
                       {currentUser.name}
                     </div>
-                    <div className="text-[10px] text-[#6B7280]">
+                    <div className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                       {ROLE_METADATA[currentUser.role].label}
                     </div>
                   </div>
@@ -248,7 +248,7 @@ export function LeftRail({
 
               {isSuperAdmin && (
                 <div className="p-2 space-y-1">
-                  <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                  <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#6B7280] dark:text-[#94A3B8]">
                     Acesso aos Tenants
                   </div>
 
@@ -265,8 +265,8 @@ export function LeftRail({
                     }}
                     className={`w-full px-2 py-1.5 rounded-[2px] flex items-center justify-between gap-2 text-left cursor-pointer ${
                       activeSection === 'tenants'
-                        ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                        : 'hover:bg-[#F3F4F6] text-[#111827]'
+                        ? 'bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD]'
+                        : 'hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] text-[#111827] dark:text-[#F1F5F9]'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -293,15 +293,15 @@ export function LeftRail({
                         }}
                         className={`w-full px-2 py-1.5 rounded-[2px] flex items-center justify-between gap-2 text-left cursor-pointer ${
                           selected
-                            ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                            : 'hover:bg-[#F3F4F6] text-[#111827]'
+                            ? 'bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD]'
+                            : 'hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] text-[#111827] dark:text-[#F1F5F9]'
                         }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="text-[12px] font-medium truncate">
                             {tenant.name}
                           </div>
-                          <div className="text-[10px] font-mono text-[#6B7280] truncate">
+                          <div className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] truncate">
                             {tenant.slug}
                           </div>
                         </div>
@@ -309,8 +309,8 @@ export function LeftRail({
                           <span
                             className={`text-[9px] font-mono px-1 border rounded-[2px] ${
                               active
-                                ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                                : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+                                ? 'bg-[#F0FDF4] dark:bg-[#052E16]/55 text-[#15803D] dark:text-[#86EFAC] border-[#BBF7D0] dark:border-[#15803D]/50'
+                                : 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#B91C1C] dark:text-[#FCA5A5] border-[#FECACA] dark:border-[#B91C1C]/50'
                             }`}
                           >
                             {active ? 'Ativo' : 'Expirado'}
@@ -325,8 +325,8 @@ export function LeftRail({
             </div>
 
             {onSignOut && (
-              <div className="px-3 py-2 bg-[#F9FAFB] border-t border-[#E4E6EB] flex items-center justify-between gap-2">
-                <span className="text-[10px] font-mono text-[#6B7280] truncate">
+              <div className="px-3 py-2 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-2">
+                <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] truncate">
                   {firebaseEmail ?? 'Conta autenticada'}
                 </span>
                 <button
@@ -336,7 +336,7 @@ export function LeftRail({
                     setIsSwitcherOpen(false);
                     onSignOut();
                   }}
-                  className="px-2 py-1 text-[11px] font-medium text-[#374151] hover:text-[#111827] hover:bg-[#E5E7EB] rounded-[2px] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  className="px-2 py-1 text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#E5E7EB] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1 shrink-0 cursor-pointer"
                 >
                   <LogOut className="w-3 h-3" />
                   <span>Sair</span>

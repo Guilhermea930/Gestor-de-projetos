@@ -292,8 +292,8 @@ export function TaskGanttView({
 
   if (displayedLists.length === 0) {
     return (
-      <div className="p-8 text-center bg-white border border-[#E4E6EB] m-4 rounded-[2px]">
-        <p className="text-[13px] text-[#4B5563]">
+      <div className="p-8 text-center bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] m-4 rounded-[2px]">
+        <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8]">
           Nenhuma lista encontrada para exibição no Gantt.
         </p>
       </div>
@@ -304,15 +304,15 @@ export function TaskGanttView({
     <div className="w-full p-4 sm:p-5">
       <div
         data-testid="gantt-view"
-        className="bg-white border border-[#D1D5DB] rounded-[4px] overflow-hidden"
+        className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] overflow-hidden"
       >
         {/* Barra de controles do Gantt (inspirada no ClickUp) */}
-        <div className="px-3 py-2 bg-[#F3F4F6] border-b border-[#D1D5DB] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-3 py-2 bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleJumpToday}
-              className="px-2.5 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] cursor-pointer"
+              className="px-2.5 py-1 text-[11px] font-medium bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] rounded-[2px] cursor-pointer"
             >
               Hoje
             </button>
@@ -320,7 +320,7 @@ export function TaskGanttView({
             <div
               role="group"
               aria-label="Escala do Gantt"
-              className="inline-flex border border-[#D1D5DB] bg-white rounded-[2px] p-0.5"
+              className="inline-flex border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] p-0.5"
             >
               {(
                 [
@@ -336,8 +336,8 @@ export function TaskGanttView({
                   aria-pressed={scale === opt.id}
                   className={`px-2 py-0.5 text-[11px] font-medium rounded-[1px] cursor-pointer ${
                     scale === opt.id
-                      ? 'bg-[#18191C] text-white'
-                      : 'text-[#4B5563] hover:text-[#111827]'
+                      ? 'bg-[#18191C] dark:bg-[#2563EB] text-white'
+                      : 'text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
                   }`}
                 >
                   {opt.label}
@@ -346,7 +346,7 @@ export function TaskGanttView({
             </div>
 
             {defaultListId && (
-              <div className="flex items-center gap-1.5 pl-1 border-l border-[#D1D5DB]">
+              <div className="flex items-center gap-1.5 pl-1 border-l border-[#D1D5DB] dark:border-[#303847]">
                 {allowEtapaInDefaultList && (
                   <button
                     type="button"
@@ -357,7 +357,7 @@ export function TaskGanttView({
                         defaultType: 'etapa',
                       })
                     }
-                    className="px-2 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-1 text-[11px] font-medium bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] rounded-[2px] flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>Nova Etapa</span>
@@ -372,7 +372,7 @@ export function TaskGanttView({
                       defaultType: 'tarefa',
                     })
                   }
-                  className="px-2 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                  className="px-2 py-1 text-[11px] font-medium bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] rounded-[2px] flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Nova Tarefa</span>
@@ -382,7 +382,7 @@ export function TaskGanttView({
           </div>
 
           {/* Legenda compacta */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[#4B5563]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[#4B5563] dark:text-[#94A3B8]">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-2 bg-[#1E293B] rounded-[1px]" aria-hidden="true" />
               <span>Etapa</span>
@@ -416,11 +416,11 @@ export function TaskGanttView({
         >
           <div style={{ width: `${leftPaneWidth + timelineWidth}px` }}>
             {/* Cabeçalho fixo */}
-            <div className="sticky top-0 z-30 flex bg-[#F9FAFB] border-b border-[#D1D5DB]">
+            <div className="sticky top-0 z-30 flex bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#D1D5DB] dark:border-[#303847]">
               {/* Cabeçalho painel esquerdo */}
               <div
                 style={{ width: `${leftPaneWidth}px` }}
-                className="sticky left-0 z-40 shrink-0 bg-[#F9FAFB] border-r border-[#D1D5DB] px-2.5 sm:px-3 flex items-end pb-2 text-[11px] font-medium text-[#6B7280] gap-2"
+                className="sticky left-0 z-40 shrink-0 bg-[#F9FAFB] dark:bg-[#1C212B] border-r border-[#D1D5DB] dark:border-[#303847] px-2.5 sm:px-3 flex items-end pb-2 text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] gap-2"
               >
                 <div className="flex-1 min-w-0">Nome</div>
                 {!isMobileViewport && (
@@ -435,12 +435,12 @@ export function TaskGanttView({
                 className="shrink-0 flex flex-col select-none"
               >
                 {/* Faixa de Semanas */}
-                <div className="h-[24px] flex border-b border-[#E5E7EB]">
+                <div className="h-[24px] flex border-b border-[#E5E7EB] dark:border-[#252C38]">
                   {timeline.weeks.map((w) => (
                     <div
                       key={w.key}
                       style={{ width: `${w.dayCount * dayWidth}px` }}
-                      className="shrink-0 border-r border-[#E5E7EB] px-2 flex items-center text-[11px] font-medium text-[#4B5563] truncate font-mono"
+                      className="shrink-0 border-r border-[#E5E7EB] dark:border-[#252C38] px-2 flex items-center text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] truncate font-mono"
                     >
                       {w.label}
                     </div>
@@ -453,12 +453,12 @@ export function TaskGanttView({
                     <div
                       key={d.iso}
                       style={{ width: `${dayWidth}px` }}
-                      className={`shrink-0 border-r border-[#E5E7EB] flex items-center justify-center text-[10px] font-mono tabular-nums ${
+                      className={`shrink-0 border-r border-[#E5E7EB] dark:border-[#252C38] flex items-center justify-center text-[10px] font-mono tabular-nums ${
                         d.isToday
-                          ? 'bg-[#FEF2F2] text-[#DC2626] font-semibold'
+                          ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#DC2626] dark:text-[#F87171] font-semibold'
                           : d.isWeekend
-                            ? 'bg-[#F3F4F6] text-[#9CA3AF]'
-                            : 'text-[#6B7280]'
+                            ? 'bg-[#F3F4F6] dark:bg-[#1E2430] text-[#9CA3AF] dark:text-[#64748B]'
+                            : 'text-[#6B7280] dark:text-[#94A3B8]'
                       }`}
                       title={d.iso}
                     >
@@ -471,7 +471,7 @@ export function TaskGanttView({
 
             {/* Linhas + Overlay SVG de Dependências */}
             {rows.length === 0 ? (
-              <div className="p-8 text-center text-[12px] text-[#6B7280]">
+              <div className="p-8 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
                 Nenhum item encontrado para os filtros aplicados.
               </div>
             ) : (
@@ -530,16 +530,16 @@ export function TaskGanttView({
                   return (
                     <div
                       key={`list-${row.list.id}`}
-                      className="flex h-[34px] border-b border-[#E5E7EB] bg-[#F8FAFC]"
+                      className="flex h-[34px] border-b border-[#E5E7EB] dark:border-[#252C38] bg-[#F8FAFC] dark:bg-[#1A1F28]"
                     >
                       <div
                         style={{ width: `${leftPaneWidth}px` }}
-                        className="sticky left-0 z-20 shrink-0 bg-[#F8FAFC] border-r border-[#D1D5DB] px-2.5 sm:px-3 flex items-center justify-between gap-2"
+                        className="sticky left-0 z-20 shrink-0 bg-[#F8FAFC] dark:bg-[#1A1F28] border-r border-[#D1D5DB] dark:border-[#303847] px-2.5 sm:px-3 flex items-center justify-between gap-2"
                       >
-                        <span className="text-[12px] font-semibold text-[#111827] truncate">
+                        <span className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] truncate">
                           {row.list.name}
                         </span>
-                        <span className="text-[11px] font-mono text-[#6B7280] tabular-nums">
+                        <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
                           {row.itemCount} itens
                         </span>
                       </div>
@@ -557,7 +557,7 @@ export function TaskGanttView({
                                 ? 'repeating-linear-gradient(-45deg, transparent, transparent 4px, rgba(203, 213, 225, 0.35) 4px, rgba(203, 213, 225, 0.35) 8px)'
                                 : undefined,
                             }}
-                            className="shrink-0 h-full border-r border-[#F1F3F5]"
+                            className="shrink-0 h-full border-r border-[#F1F3F5] dark:border-[#1E2430]"
                           />
                         ))}
                         {timeline.todayOffsetDays !== null && (
@@ -607,7 +607,7 @@ export function TaskGanttView({
                 const effectiveEndISO = effectiveSpan.endISO ?? item.dueDate;
                 const dueTone = getDueTone(effectiveEndISO, prog.isCompleted, referenceDateISO);
                 const assignee = item.assigneeId ? usersById[item.assigneeId] : null;
-                const rowBg = item.itemType === 'etapa' ? 'bg-[#F9FAFB]' : 'bg-white';
+                const rowBg = item.itemType === 'etapa' ? 'bg-[#F9FAFB] dark:bg-[#1C212B]' : 'bg-white dark:bg-[#161B22]';
 
                 let barLeftPx = 0;
                 let barWidthPx = 0;
@@ -640,12 +640,12 @@ export function TaskGanttView({
                   <div
                     key={item.id}
                     data-testid={`gantt-row-${item.id}`}
-                    className={`flex h-[38px] border-b border-[#E5E7EB] ${rowBg} hover:bg-[#F3F4F6]/60`}
+                    className={`flex h-[38px] border-b border-[#E5E7EB] dark:border-[#252C38] ${rowBg} hover:bg-[#F3F4F6]/60`}
                   >
                     {/* Painel esquerdo fixo (Nome + Início + Término) */}
                     <div
                       style={{ width: `${leftPaneWidth}px` }}
-                      className={`sticky left-0 z-20 shrink-0 border-r border-[#D1D5DB] px-2.5 sm:px-3 flex items-center justify-between gap-2 ${rowBg}`}
+                      className={`sticky left-0 z-20 shrink-0 border-r border-[#D1D5DB] dark:border-[#303847] px-2.5 sm:px-3 flex items-center justify-between gap-2 ${rowBg}`}
                     >
                       <div
                         className="flex items-center gap-1.5 min-w-0 flex-1"
@@ -656,7 +656,7 @@ export function TaskGanttView({
                             type="button"
                             onClick={() => toggleCollapse(item.id)}
                             aria-label={`Alternar filhos de ${item.name} no Gantt`}
-                            className="p-0.5 text-[#6B7280] hover:text-[#111827] shrink-0 cursor-pointer"
+                            className="p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] shrink-0 cursor-pointer"
                           >
                             {isCollapsed ? (
                               <ChevronRight className="w-3.5 h-3.5" />
@@ -691,10 +691,10 @@ export function TaskGanttView({
                               prog.isCompleted
                                 ? 'bg-[#16A34A] border-[#16A34A] text-white'
                                 : depSummary.isFinishBlocked
-                                  ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                                  ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
                                   : allowComplete
-                                    ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
-                                    : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                                    ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
+                                    : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
                             }`}
                           >
                             {prog.isCompleted ? (
@@ -706,17 +706,17 @@ export function TaskGanttView({
                         )}
 
                         {item.itemType === 'marco' && (
-                          <Diamond className="w-3 h-3 text-[#B45309] shrink-0" />
+                          <Diamond className="w-3 h-3 text-[#B45309] dark:text-[#FCD34D] shrink-0" />
                         )}
 
                         <button
                           type="button"
                           onClick={() => onOpenItem(item.id)}
-                          className={`text-left text-[12px] truncate hover:text-[#2563EB] cursor-pointer ${
+                          className={`text-left text-[12px] truncate hover:text-[#2563EB] dark:hover:text-[#93C5FD] cursor-pointer ${
                             item.itemType === 'etapa'
-                              ? 'font-semibold text-[#111827]'
-                              : 'text-[#1F2937]'
-                          } ${prog.isCompleted ? 'line-through text-[#6B7280]' : ''}`}
+                              ? 'font-semibold text-[#111827] dark:text-[#F1F5F9]'
+                              : 'text-[#1F2937] dark:text-[#E2E8F0]'
+                          } ${prog.isCompleted ? 'line-through text-[#6B7280] dark:text-[#94A3B8]' : ''}`}
                           title={item.name}
                         >
                           {item.name}
@@ -725,7 +725,7 @@ export function TaskGanttView({
                         {depSummary.isBlocked && (
                           <span
                             title={`Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`}
-                            className="inline-flex items-center text-[#DC2626] shrink-0"
+                            className="inline-flex items-center text-[#DC2626] dark:text-[#F87171] shrink-0"
                           >
                             <Lock className="w-3 h-3" />
                           </span>
@@ -734,7 +734,7 @@ export function TaskGanttView({
 
                       {!isMobileViewport && (
                         <span
-                          className="w-[58px] text-right text-[11px] font-mono tabular-nums text-[#6B7280] shrink-0"
+                          className="w-[58px] text-right text-[11px] font-mono tabular-nums text-[#6B7280] dark:text-[#94A3B8] shrink-0"
                           title="Data de início"
                         >
                           {formatShortDate(effectiveSpan.startISO ?? item.startDate ?? null)}
@@ -744,10 +744,10 @@ export function TaskGanttView({
                       <span
                         className={`w-[58px] text-right text-[11px] font-mono tabular-nums shrink-0 ${
                           dueTone === 'overdue'
-                            ? 'text-[#DC2626] font-semibold'
+                            ? 'text-[#DC2626] dark:text-[#F87171] font-semibold'
                             : dueTone === 'soon'
-                              ? 'text-[#D97706] font-medium'
-                              : 'text-[#6B7280]'
+                              ? 'text-[#D97706] dark:text-[#FBBF24] font-medium'
+                              : 'text-[#6B7280] dark:text-[#94A3B8]'
                         }`}
                         title="Data de término / vencimento"
                       >
@@ -771,7 +771,7 @@ export function TaskGanttView({
                                 ? 'repeating-linear-gradient(-45deg, transparent, transparent 4px, rgba(203, 213, 225, 0.42) 4px, rgba(203, 213, 225, 0.42) 8px)'
                                 : undefined,
                             }}
-                            className={`shrink-0 h-full border-r border-[#F1F3F5] ${
+                            className={`shrink-0 h-full border-r border-[#F1F3F5] dark:border-[#1E2430] ${
                               d.isToday ? 'bg-[#FEF2F2]/60' : ''
                             }`}
                           />
@@ -793,7 +793,7 @@ export function TaskGanttView({
                         <button
                           type="button"
                           onClick={() => onOpenItem(item.id)}
-                          className="relative z-10 ml-3 px-2 py-0.5 text-[11px] text-[#6B7280] border border-dashed border-[#D1D5DB] bg-white/90 hover:border-[#2563EB] hover:text-[#111827] rounded-[2px] cursor-pointer"
+                          className="relative z-10 ml-3 px-2 py-0.5 text-[11px] text-[#6B7280] dark:text-[#94A3B8] border border-dashed border-[#D1D5DB] dark:border-[#303847] bg-white/90 hover:border-[#2563EB] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[2px] cursor-pointer"
                         >
                           Sem data definida — definir prazo
                         </button>
@@ -823,7 +823,7 @@ export function TaskGanttView({
                                   : 'bg-[#F59E0B] border-[#B45309]'
                             }`}
                           />
-                          <span className="text-[11px] font-medium text-[#374151] whitespace-nowrap bg-white/90 px-1 rounded-[1px]">
+                          <span className="text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] whitespace-nowrap bg-white/90 px-1 rounded-[1px]">
                             {item.name}
                           </span>
                         </button>
