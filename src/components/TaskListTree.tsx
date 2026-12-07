@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
   ChevronDown,
   ChevronRight,
   Diamond,
+  GripVertical,
   Lock,
   Paperclip,
   Pencil,
@@ -18,18 +19,24 @@ import { getDependencySummary } from '../domain/dependencies';
 import { getEffectiveItemStatus } from '../domain/views';
 import {
   buildTreeMaps,
+  computeBreakdownProgress,
   computeCollectionProgress,
+  type MovePosition,
 } from '../domain/hierarchy';
+import { formatDurationCompact, getTotalDedicatedSeconds } from '../domain/timeTracking';
 import {
   ROLE_METADATA,
   canAssumeItem,
   canCreateItems,
+  canCreateItemsInList,
   canDeleteItems,
   canEditScheduleStructure,
   canManageProjectLists,
   canReassignTask,
   canToggleCompletion,
+  getAllowedItemTypesForList,
   getAssignableUsers,
+  getListType,
   isListVersioned,
 } from '../domain/permissions';
 import { computeAssistantRecommendation } from '../domain/workload';
@@ -81,13 +88,10 @@ interface TaskListTreeProps {
   onOpenCreateList: () => void;
   onOpenEditList?: (list: TaskList) => void;
   onDeleteItem: (itemId: string) => void;
+  onMoveWorkItem?: (draggedId: string, targetId: string, position: MovePosition) => void;
   selectedItemIds?: string[];
   onToggleSelectItem?: (itemId: string) => void;
   onToggleSelectListItems?: (itemIds: string[], selectAll: boolean) => void;
-}
-
-function makeQuickDraftId(listId: string): string {
-  return `quick-${listId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
 export function TaskListTree({
@@ -111,18 +115,18 @@ export function TaskListTree({
   onOpenCreateList,
   onOpenEditList,
   onDeleteItem,
+  onMoveWorkItem,
   selectedItemIds = [],
   onToggleSelectItem,
   onToggleSelectListItems,
 }: TaskListTreeProps) {
   const [collapsedNodes, setCollapsedNodes] = useState<Record<string, boolean>>({});
-  const [draftIds, setDraftIds] = useState<Record<string, string>>({});
-  const [activeInlineId, setActiveInlineId] = useState<string | null>(null);
-  const [inlineDraftTitle, setInlineDraftTitle] = useState('');
+  const [quickDraftTitles, setQuickDraftTitles] = useState<Record<string, string>>({});
   const [inlineChildParentId, setInlineChildParentId] = useState<string | null>(null);
   const [inlineChildTitle, setInlineChildTitle] = useState('');
-  const draftInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
-  const draftIdsRef = useRef<Record<string, string>>({});
+  const [referenceNowMs] = useState<number>(() => Date.now());
+  const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ itemId: string; position: MovePosition } | null>(null);
 
   const canCreate = canCreateItems(currentUser.role);
   const canEditProjectLists = canManageProjectLists(currentUser.role);
@@ -150,22 +154,6 @@ export function TaskListTree({
     setCollapsedNodes((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const getDraftId = (listId: string) => {
-    if (draftIds[listId]) return draftIds[listId];
-    if (!draftIdsRef.current[listId]) {
-      draftIdsRef.current[listId] = makeQuickDraftId(listId);
-    }
-    return draftIdsRef.current[listId];
-  };
-
-  const commitInlineTitle = (item: WorkItem) => {
-    const trimmed = inlineDraftTitle.trim();
-    if (trimmed && trimmed !== item.name) {
-      onUpdateItem(item.id, { name: trimmed });
-    }
-    setActiveInlineId((prev) => (prev === item.id ? null : prev));
-  };
-
   if (displayedLists.length === 0) {
     return (
       <div className="p-8 text-center bg-white border border-[#E4E6EB] m-4 rounded-[2px]">
@@ -188,13 +176,17 @@ export function TaskListTree({
   return (
     <div className="p-3 sm:p-4 space-y-5">
       {displayedLists.map((list) => {
+        const listType = getListType(list);
         const listVersioned = isListVersioned(list);
+        const canCreateForList = canCreateItemsInList(currentUser.role, scheduleStatus, list);
+        const allowedTypesForList = getAllowedItemTypesForList(list);
         const canDeleteForList = canDeleteItems(currentUser.role, scheduleStatus, listVersioned);
         const allowScheduleDatesForList = canEditScheduleStructure(
           currentUser.role,
           scheduleStatus,
           listVersioned
         );
+        const canReorderForList = allowScheduleDatesForList && Boolean(onMoveWorkItem);
         const listItems = items.filter((i) => i.listId === list.id);
         const visibleIds = new Set(listItems.map((i) => i.id));
         const { childrenMap } = buildTreeMaps(listItems);
@@ -223,32 +215,114 @@ export function TaskListTree({
           const assignee = item.assigneeId ? usersById[item.assigneeId] : null;
           const dueTone = getDueTone(item.dueDate, prog.isCompleted, referenceDateISO);
           const depSummary = getDependencySummary(item.id, allItems, allById, progressMap);
-          const allowComplete =
-            canToggleCompletion(currentUser.role, item, currentUser.id) &&
-            !depSummary.isBlocked;
+          const isExecutor = canToggleCompletion(currentUser.role, item, currentUser.id);
+          const allowComplete = isExecutor && !depSummary.isFinishBlocked;
           const allowAssume =
             canAssumeItem(currentUser.role) && item.assigneeId !== currentUser.id;
+          const breakdown =
+            !hasChildren && item.itemType !== 'etapa' ? computeBreakdownProgress(item) : null;
           const parentContext =
             item.parentId && !visibleIds.has(item.parentId) ? allById[item.parentId] : null;
 
           const indentPx = depth * 22;
-          const isEditingInlineTitle = activeInlineId === item.id;
           const isSelected = selectedIdSet.has(item.id);
+          const isVisualizador = currentUser.role === 'visualizador';
+          const isGestor = currentUser.role === 'gestor';
+          const dedicatedSeconds = prog.isCompleted
+            ? getTotalDedicatedSeconds(item.timeLogs, referenceNowMs)
+            : 0;
+          const isDropTarget = dropTarget?.itemId === item.id;
+          const dropPosition = isDropTarget ? dropTarget.position : null;
+
+          const resolveDropPosition = (clientY: number, rect: DOMRect): MovePosition => {
+            const ratio = (clientY - rect.top) / Math.max(1, rect.height);
+            if (item.itemType === 'etapa') {
+              if (ratio < 0.28) return 'before';
+              if (ratio > 0.72) return 'after';
+              return 'inside';
+            }
+            return ratio < 0.5 ? 'before' : 'after';
+          };
 
           return (
             <div key={item.id}>
               <div
                 data-testid={`work-item-row-${item.id}`}
+                onDragOver={(e) => {
+                  if (!canReorderForList || !draggedItemId || draggedItemId === item.id) return;
+                  const sourceItem = allById[draggedItemId];
+                  if (!sourceItem || sourceItem.listId !== list.id) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  const nextPos = resolveDropPosition(
+                    e.clientY,
+                    e.currentTarget.getBoundingClientRect()
+                  );
+                  if (dropTarget?.itemId !== item.id || dropTarget.position !== nextPos) {
+                    setDropTarget({ itemId: item.id, position: nextPos });
+                  }
+                }}
+                onDragLeave={(e) => {
+                  if (
+                    dropTarget?.itemId === item.id &&
+                    !e.currentTarget.contains(e.relatedTarget as Node | null)
+                  ) {
+                    setDropTarget(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  if (!canReorderForList || !onMoveWorkItem) return;
+                  const sourceId = draggedItemId || e.dataTransfer.getData('text/plain');
+                  setDropTarget(null);
+                  setDraggedItemId(null);
+                  if (!sourceId || sourceId === item.id) return;
+                  const sourceItem = allById[sourceId];
+                  if (!sourceItem || sourceItem.listId !== list.id) return;
+                  e.preventDefault();
+                  const pos = resolveDropPosition(
+                    e.clientY,
+                    e.currentTarget.getBoundingClientRect()
+                  );
+                  onMoveWorkItem(sourceId, item.id, pos);
+                }}
                 className={`group grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-2 border-b border-[#E5E7EB] text-[12px] transition-colors ${
-                  isSelected
-                    ? 'bg-[#EFF6FF] hover:bg-[#DBEAFE]/60'
-                    : item.itemType === 'etapa'
-                      ? 'bg-[#F8FAFC] hover:bg-[#F1F5F9]'
-                      : 'bg-white hover:bg-[#F9FAFB]'
-                }`}
+                  dropPosition === 'before'
+                    ? 'border-t-2 border-t-[#2563EB]'
+                    : dropPosition === 'after'
+                      ? 'border-b-2 border-b-[#2563EB]'
+                      : dropPosition === 'inside'
+                        ? 'ring-1 ring-inset ring-[#2563EB] bg-[#EFF6FF]'
+                        : isSelected
+                          ? 'bg-[#EFF6FF] hover:bg-[#DBEAFE]/60'
+                          : item.itemType === 'etapa'
+                            ? 'bg-[#F8FAFC] hover:bg-[#F1F5F9]'
+                            : 'bg-white hover:bg-[#F9FAFB]'
+                } ${draggedItemId === item.id ? 'opacity-50' : ''}`}
               >
-                {/* Col 1: Seleção + Hierarquia + Nome */}
+                {/* Col 1: Alça + Seleção + Hierarquia + Nome */}
                 <div className="flex items-center min-w-0 pr-3">
+                  {canReorderForList && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      draggable
+                      data-testid={`drag-handle-${item.id}`}
+                      aria-label={`Arrastar ${item.name} para reorganizar`}
+                      title="Arrastar para reordenar ou mover para dentro de uma etapa"
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', item.id);
+                        setDraggedItemId(item.id);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedItemId(null);
+                        setDropTarget(null);
+                      }}
+                      className="p-0.5 mr-1 text-[#9CA3AF] hover:text-[#374151] cursor-grab active:cursor-grabbing shrink-0"
+                    >
+                      <GripVertical className="w-3 h-3" />
+                    </span>
+                  )}
                   {canSelectForBulk && (
                     <input
                       type="checkbox"
@@ -280,39 +354,43 @@ export function TaskListTree({
                     <span className="w-4 shrink-0" />
                   )}
 
-                  {/* Checkbox de conclusão */}
-                  <button
-                    type="button"
-                    disabled={!allowComplete}
-                    onClick={() => onToggleComplete(item.id)}
-                    title={
-                      depSummary.isBlocked
-                        ? `Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                        : undefined
-                    }
-                    aria-label={
-                      depSummary.isBlocked
-                        ? `${item.name} bloqueada por pendências`
-                        : prog.isCompleted
-                          ? `Desmarcar conclusão de ${item.name}`
-                          : `Concluir ${item.name}`
-                    }
-                    className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
-                      prog.isCompleted
-                        ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                        : depSummary.isBlocked
-                          ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
-                          : allowComplete
-                            ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
-                            : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
-                    }`}
-                  >
-                    {prog.isCompleted ? (
-                      <Check className="w-3 h-3 stroke-[2.5]" />
-                    ) : depSummary.isBlocked ? (
-                      <Lock className="w-2.5 h-2.5" />
-                    ) : null}
-                  </button>
+                  {/* Checkbox de conclusão (oculto para perfil visualizador) */}
+                  {!isVisualizador && (
+                    <button
+                      type="button"
+                      disabled={!allowComplete}
+                      onClick={() => onToggleComplete(item.id)}
+                      title={
+                        depSummary.isFinishBlocked
+                          ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
+                          : !isExecutor
+                            ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                            : undefined
+                      }
+                      aria-label={
+                        depSummary.isFinishBlocked
+                          ? `${item.name} bloqueada por pendências`
+                          : prog.isCompleted
+                            ? `Desmarcar conclusão de ${item.name}`
+                            : `Concluir ${item.name}`
+                      }
+                      className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
+                        prog.isCompleted
+                          ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                          : depSummary.isFinishBlocked
+                            ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                            : allowComplete
+                              ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
+                              : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                      }`}
+                    >
+                      {prog.isCompleted ? (
+                        <Check className="w-3 h-3 stroke-[2.5]" />
+                      ) : depSummary.isFinishBlocked ? (
+                        <Lock className="w-2.5 h-2.5" />
+                      ) : null}
+                    </button>
+                  )}
 
                   {item.itemType === 'marco' && (
                     <Diamond className="w-3 h-3 text-[#B45309] shrink-0" />
@@ -322,58 +400,48 @@ export function TaskListTree({
                     <span className="text-[10px] font-mono uppercase text-[#6B7280] shrink-0">
                       {ITEM_TYPE_LABEL[item.itemType]}
                     </span>
-                    {isEditingInlineTitle ? (
-                      <input
-                        type="text"
-                        autoFocus
-                        ref={(el) => {
-                          if (el && document.activeElement !== el) {
-                            el.focus();
-                            const len = el.value.length;
-                            el.setSelectionRange(len, len);
-                          }
-                        }}
-                        data-testid={`inline-title-input-${item.id}`}
-                        aria-label={`Título da nova tarefa em ${list.name}`}
-                        value={inlineDraftTitle}
-                        onChange={(e) => setInlineDraftTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            commitInlineTitle(item);
-                            draftInputRefs.current[list.id]?.focus();
-                          } else if (e.key === 'Escape') {
-                            e.preventDefault();
-                            setInlineDraftTitle(item.name);
-                            setActiveInlineId(null);
-                          }
-                        }}
-                        onBlur={() => commitInlineTitle(item)}
-                        placeholder="Escreva o título da tarefa..."
-                        className="flex-1 min-w-0 px-1.5 py-0.5 text-[12px] font-medium text-[#111827] bg-white border border-[#2563EB] rounded-[2px] focus:outline-none"
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onOpenItem(item.id)}
-                        className={`text-left truncate hover:text-[#2563EB] cursor-pointer ${
-                          item.itemType === 'etapa'
-                            ? 'font-semibold text-[#111827]'
-                            : 'font-medium text-[#1F2937]'
-                        } ${prog.isCompleted ? 'line-through text-[#6B7280]' : ''}`}
+                    {item.itemType === 'etapa' &&
+                      typeof item.weight === 'number' &&
+                      item.weight > 0 &&
+                      item.weight !== 1 && (
+                        <span
+                          title={`Peso da etapa no cálculo total: ${item.weight}`}
+                          className="px-1 py-0 text-[10px] font-mono border border-[#CBD5E1] bg-white text-[#475569] rounded-[2px] shrink-0"
+                        >
+                          peso {item.weight}
+                        </span>
+                      )}
+                    <button
+                      type="button"
+                      onClick={() => onOpenItem(item.id)}
+                      className={`text-left truncate hover:text-[#2563EB] cursor-pointer ${
+                        item.itemType === 'etapa'
+                          ? 'font-semibold text-[#111827]'
+                          : 'font-medium text-[#1F2937]'
+                      } ${prog.isCompleted ? 'line-through text-[#6B7280]' : ''}`}
+                    >
+                      {item.name}
+                    </button>
+                    {isGestor && prog.isCompleted && dedicatedSeconds > 0 && (
+                      <span
+                        data-testid={`completed-time-${item.id}`}
+                        title="Tempo total registrado nesta atividade concluída"
+                        className="text-[11px] font-mono text-[#1D4ED8] shrink-0 tabular-nums"
                       >
-                        {item.name}
-                      </button>
+                        · {formatDurationCompact(dedicatedSeconds)}
+                      </span>
                     )}
                     {parentContext && (
                       <span className="text-[11px] text-[#9CA3AF] truncate">
                         ({parentContext.name})
                       </span>
                     )}
-                    {depSummary.isBlocked && (
+                    {(depSummary.isStartBlocked || depSummary.isFinishBlocked) && (
                       <span
                         data-testid={`blocked-badge-${item.id}`}
-                        title={`Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`}
+                        title={`Dependências ativas: ${depSummary.activeBlockerEntries
+                          .map((entry) => `[${entry.type}] ${entry.item.name}`)
+                          .join(', ')}`}
                         className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#DC2626] shrink-0"
                       >
                         <Lock className="w-2.5 h-2.5" />
@@ -423,6 +491,29 @@ export function TaskListTree({
                         {hasChildren ? ` (${prog.completedUnits}/${prog.totalUnits})` : ''}
                       </span>
                     </>
+                  ) : breakdown ? (
+                    <div
+                      className="flex items-center gap-1.5"
+                      title={`Assentamentos da atividade: ${breakdown.completedUnits}/${breakdown.totalUnits} (${breakdown.percent}%)`}
+                    >
+                      <div
+                        data-testid={`breakdown-mini-bar-${item.id}`}
+                        className="w-12 h-1 bg-[#E5E7EB] rounded-[1px] overflow-hidden shrink-0"
+                      >
+                        <div
+                          className={`h-full transition-all ${
+                            prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#3B82F6]'
+                          }`}
+                          style={{ width: `${prog.percent}%` }}
+                        />
+                      </div>
+                      <span
+                        data-testid={`progress-${item.id}`}
+                        className="text-[10px] font-mono text-[#4B5563] tabular-nums whitespace-nowrap"
+                      >
+                        {prog.percent}% ({breakdown.completedUnits}/{breakdown.totalUnits})
+                      </span>
+                    </div>
                   ) : (
                     <span className="text-[11px] font-mono text-[#6B7280] tabular-nums">
                       {prog.percent}%
@@ -540,7 +631,7 @@ export function TaskListTree({
                   </div>
 
                   <div className="w-[46px] shrink-0 flex items-center justify-end gap-0.5">
-                    {canCreate && item.itemType !== 'marco' && (
+                    {canCreateForList && item.itemType !== 'marco' && (
                       <button
                         type="button"
                         onClick={() => {
@@ -573,7 +664,7 @@ export function TaskListTree({
 
               {!isCollapsed && children.map((child) => renderRow(child, depth + 1))}
 
-              {!isCollapsed && canCreate && inlineChildParentId === item.id && (
+              {!isCollapsed && canCreateForList && inlineChildParentId === item.id && (
                 <div
                   data-testid={`child-quick-add-${item.id}`}
                   className="grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-1.5 border-b border-[#E5E7EB] bg-[#F8FAFC] text-[12px]"
@@ -667,12 +758,35 @@ export function TaskListTree({
                 <h3 className="text-[13px] font-semibold text-[#111827] truncate">
                   {list.name}
                 </h3>
-                {!listVersioned && (
+                {listType === 'cronograma' ? (
+                  <span
+                    data-testid={`list-type-badge-${list.id}`}
+                    className="px-1.5 py-0.5 text-[10px] font-medium border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8] rounded-[2px] shrink-0"
+                  >
+                    Lista Cronograma
+                  </span>
+                ) : listType === 'tarefas_adicionais' ? (
                   <span
                     data-testid={`list-unversioned-badge-${list.id}`}
                     className="px-1.5 py-0.5 text-[10px] font-medium border border-[#CBD5E1] bg-white text-[#475569] rounded-[2px] shrink-0"
                   >
-                    Sem versionamento
+                    Tarefas adicionais · sem versionamento
+                  </span>
+                ) : (
+                  <span
+                    data-testid={`list-unversioned-badge-${list.id}`}
+                    className="px-1.5 py-0.5 text-[10px] font-medium border border-[#E5E7EB] bg-white text-[#6B7280] rounded-[2px] shrink-0"
+                  >
+                    Ações extras · sem versionamento · fora dos relatórios · só tarefas
+                  </span>
+                )}
+                {canCreate && !canCreateForList && (
+                  <span
+                    data-testid={`list-locked-insert-badge-${list.id}`}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium border border-[#CBD5E1] bg-white text-[#475569] rounded-[2px] shrink-0"
+                  >
+                    <Lock className="w-2.5 h-2.5" />
+                    <span>Inclusões bloqueadas</span>
                   </span>
                 )}
                 {canEditProjectLists && onOpenEditList && (
@@ -681,7 +795,7 @@ export function TaskListTree({
                     data-testid={`edit-list-btn-${list.id}`}
                     onClick={() => onOpenEditList(list)}
                     aria-label={`Editar lista ${list.name}`}
-                    title="Configurações da lista (nome e versionamento)"
+                    title="Configurações da lista (nome e tipo)"
                     className="p-1 text-[#6B7280] hover:text-[#111827] hover:bg-[#E5E7EB] rounded-[2px] cursor-pointer shrink-0"
                   >
                     <Pencil className="w-3.5 h-3.5" />
@@ -700,22 +814,24 @@ export function TaskListTree({
                 </div>
               </div>
 
-              {canCreate && (
+              {canCreateForList && (
                 <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenCreateItem({
-                        listId: list.id,
-                        parentId: null,
-                        defaultType: 'etapa',
-                      })
-                    }
-                    className="px-2 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>Nova Etapa</span>
-                  </button>
+                  {allowedTypesForList.includes('etapa') && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenCreateItem({
+                          listId: list.id,
+                          parentId: null,
+                          defaultType: 'etapa',
+                        })
+                      }
+                      className="px-2 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Nova Etapa</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() =>
@@ -780,57 +896,72 @@ export function TaskListTree({
                     roots.map((root) => renderRow(root, 0))
                   )}
 
-                  {canCreate && (() => {
-                    const currentDraftId = getDraftId(list.id);
+                  {canCreateForList && (() => {
+                    const draftTitle = quickDraftTitles[list.id] ?? '';
+                    const submitBottomQuickAdd = () => {
+                      const trimmed = draftTitle.trim();
+                      if (!trimmed) return;
+                      onQuickCreateItem({
+                        projectId: list.projectId,
+                        listId: list.id,
+                        parentId: null,
+                        itemType: 'tarefa',
+                        name: trimmed,
+                      });
+                      setQuickDraftTitles((prev) => ({
+                        ...prev,
+                        [list.id]: '',
+                      }));
+                    };
                     return (
-                      <div key={currentDraftId}>
-                        <div
-                          data-testid={`quick-add-row-${list.id}`}
-                          className="grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-2 border-b border-[#E5E7EB] bg-[#FAFAFA] hover:bg-[#F3F4F6]/60 text-[12px]"
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0 pr-3 col-span-6">
-                            <span className="w-4 shrink-0" />
-                            <span className="w-4 h-4 rounded-[2px] border border-dashed border-[#CBD5E1] flex items-center justify-center shrink-0 text-[#9CA3AF]">
-                              <Plus className="w-2.5 h-2.5" />
+                      <div
+                        data-testid={`quick-add-row-${list.id}`}
+                        className="grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-2 border-b border-[#E5E7EB] bg-[#FAFAFA] hover:bg-[#F3F4F6]/60 text-[12px]"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0 pr-3 col-span-6">
+                          <span className="w-4 shrink-0" />
+                          <span className="w-4 h-4 rounded-[2px] border border-dashed border-[#CBD5E1] flex items-center justify-center shrink-0 text-[#9CA3AF]">
+                            <Plus className="w-2.5 h-2.5" />
+                          </span>
+                          <div className="min-w-0 flex-1 flex items-center gap-1.5">
+                            <span className="text-[10px] font-mono uppercase text-[#9CA3AF] shrink-0">
+                              Tarefa
                             </span>
-                            <div className="min-w-0 flex-1 flex items-center gap-1.5">
-                              <span className="text-[10px] font-mono uppercase text-[#9CA3AF] shrink-0">
-                                Tarefa
-                              </span>
-                              <input
-                                ref={(el) => {
-                                  draftInputRefs.current[list.id] = el;
-                                }}
-                                type="text"
-                                data-testid={`quick-add-input-${list.id}`}
-                                aria-label={`Adicionar tarefa na última linha de ${list.name}`}
-                                value=""
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  if (!val.trim()) return;
-                                  const createdId = onQuickCreateItem({
-                                    id: currentDraftId,
-                                    projectId: list.projectId,
-                                    listId: list.id,
-                                    parentId: null,
-                                    itemType: 'tarefa',
-                                    name: val,
-                                  });
-                                  if (createdId) {
-                                    setInlineDraftTitle(val);
-                                    setActiveInlineId(createdId);
-                                  }
-                                  const nextDraftId = makeQuickDraftId(list.id);
-                                  draftIdsRef.current[list.id] = nextDraftId;
-                                  setDraftIds((prev) => ({
+                            <input
+                              type="text"
+                              data-testid={`quick-add-input-${list.id}`}
+                              aria-label={`Adicionar tarefa na última linha de ${list.name}`}
+                              value={draftTitle}
+                              onChange={(e) =>
+                                setQuickDraftTitles((prev) => ({
+                                  ...prev,
+                                  [list.id]: e.target.value,
+                                }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  submitBottomQuickAdd();
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  setQuickDraftTitles((prev) => ({
                                     ...prev,
-                                    [list.id]: nextDraftId,
+                                    [list.id]: '',
                                   }));
-                                }}
-                                placeholder="Escreva aqui para criar uma nova tarefa..."
-                                className="flex-1 min-w-0 px-1.5 py-0.5 text-[12px] text-[#111827] placeholder:text-[#9CA3AF] bg-transparent border border-transparent focus:border-[#2563EB] focus:bg-white rounded-[2px] focus:outline-none"
-                              />
-                            </div>
+                                }
+                              }}
+                              placeholder="Escreva aqui para criar uma nova tarefa (Enter para adicionar)..."
+                              className="flex-1 min-w-0 px-2 py-1 text-[12px] text-[#111827] placeholder:text-[#9CA3AF] bg-white border border-[#E5E7EB] focus:border-[#2563EB] rounded-[2px] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              data-testid={`quick-add-submit-${list.id}`}
+                              disabled={!draftTitle.trim()}
+                              onClick={submitBottomQuickAdd}
+                              className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-40 rounded-[2px] cursor-pointer shrink-0"
+                            >
+                              Adicionar
+                            </button>
                           </div>
                         </div>
                       </div>

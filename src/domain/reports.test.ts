@@ -278,3 +278,142 @@ test('cliente report separates activities by list with expected, completed, earl
   assert.ok(planningPdf.length > 1000);
 });
 
+test('reports compute baseline curve, include attentionPoints, and exclude acoes_extras lists while keeping tarefas_adicionais', () => {
+  const usersById = Object.fromEntries(INITIAL_USERS.map((u) => [u.id, u]));
+  const baseLists = INITIAL_LISTS.filter((l) => l.projectId === 'proj-neoconsig');
+  const additionalList = {
+    id: 'list-add-test',
+    tenantId: 'tenant-1',
+    projectId: 'proj-neoconsig',
+    name: 'Adicionais do Mês',
+    description: '',
+    order: 90,
+    listType: 'tarefas_adicionais' as const,
+    versioned: false,
+  };
+  const extrasList = {
+    id: 'list-extra-test',
+    tenantId: 'tenant-1',
+    projectId: 'proj-neoconsig',
+    name: 'Ações Internas Extras',
+    description: '',
+    order: 91,
+    listType: 'acoes_extras' as const,
+    versioned: false,
+  };
+  const sampleBase = INITIAL_ITEMS.find((i) => i.projectId === 'proj-neoconsig' && i.itemType === 'tarefa')!;
+  const addItem = {
+    ...sampleBase,
+    id: 't-add-report',
+    listId: 'list-add-test',
+    parentId: null,
+    name: 'Demanda Adicional Faturável',
+    startDate: '2026-11-20',
+    dueDate: '2026-11-25',
+    completed: true,
+    completedDate: '2026-11-24',
+    status: 'concluido' as const,
+  };
+  const extraItem = {
+    ...sampleBase,
+    id: 't-extra-hidden',
+    listId: 'list-extra-test',
+    parentId: null,
+    name: 'Ação Interna Oculta',
+    startDate: '2026-11-20',
+    dueDate: '2026-11-25',
+    completed: false,
+    status: 'pendente' as const,
+  };
+
+  const customItems = [
+    ...INITIAL_ITEMS.filter((i) => i.projectId === 'proj-neoconsig'),
+    addItem,
+    extraItem,
+  ];
+  const progressMap = computeAllProgress(customItems);
+  const period = resolveReportPeriod({ preset: '7d' }, TODAY_ISO);
+  const note = 'Dependência crítica com equipe jurídica do cliente para assinatura.';
+
+  const report = buildOverviewReportData({
+    reportType: 'cliente',
+    scopeKind: 'projeto',
+    scopeTitle: 'Neoconsig',
+    scopeSubtitle: 'Equipe de GRC',
+    items: customItems,
+    allItems: customItems,
+    progressMap,
+    lists: [...baseLists, additionalList, extrasList],
+    projects: INITIAL_PROJECTS,
+    usersById,
+    activity: INITIAL_PROJECT_ACTIVITY,
+    period,
+    referenceDateISO: TODAY_ISO,
+    generatedAt: '2026-11-25 14:00',
+    authorName: 'Guilherme Acosta',
+    delayReasons: { 't-9': 'Pendência externa' },
+    attentionPoints: note,
+  });
+
+  // list-add-test included, list-extra-test excluded
+  assert.ok(report.byListSections.some((s) => s.listId === 'list-add-test'));
+  assert.equal(report.byListSections.some((s) => s.listId === 'list-extra-test'), false);
+  assert.equal(report.indicators.totalItems, customItems.length - 1);
+
+  // Baseline summary & series populated
+  assert.ok(report.baseline.series.length >= 2);
+  assert.ok(['adiantado', 'em_dia', 'atrasado'].includes(report.baseline.status));
+  assert.equal(report.baseline.actualPercent, report.indicators.overallProgressPercent);
+
+  // Attention points propagated to data, Markdown, and PDF
+  assert.equal(report.attentionPoints, note);
+  const md = buildOverviewReportMarkdown(report);
+  assert.ok(md.includes('Linha de Base (Baseline do Cronograma)'));
+  assert.ok(md.includes('## Pontos de Atenção'));
+  assert.ok(md.includes(note));
+  assert.ok(!md.includes('Ação Interna Oculta'));
+
+  const pdfBytes = buildOverviewReportPDFBytes(report);
+  assert.equal(new TextDecoder().decode(pdfBytes.slice(0, 5)), '%PDF-');
+  assert.ok(pdfBytes.length > 1000);
+});
+
+test('cronograma and completo reports separate activities per list and include list type label', () => {
+  const progressMap = computeAllProgress(INITIAL_ITEMS);
+  const usersById = Object.fromEntries(INITIAL_USERS.map((u) => [u.id, u]));
+  const neoconsigItems = INITIAL_ITEMS.filter((i) => i.projectId === 'proj-neoconsig');
+  const neoconsigLists = INITIAL_LISTS.filter((l) => l.projectId === 'proj-neoconsig');
+  const period = resolveReportPeriod({ preset: '7d' }, TODAY_ISO);
+
+  for (const reportType of ['cronograma', 'completo'] as const) {
+    const report = buildOverviewReportData({
+      reportType,
+      scopeKind: 'projeto',
+      scopeTitle: 'Neoconsig',
+      scopeSubtitle: 'Equipe de GRC',
+      items: neoconsigItems,
+      allItems: INITIAL_ITEMS,
+      progressMap,
+      lists: neoconsigLists,
+      projects: INITIAL_PROJECTS,
+      usersById,
+      activity: INITIAL_PROJECT_ACTIVITY,
+      period,
+      referenceDateISO: TODAY_ISO,
+      generatedAt: '2026-11-25 15:00',
+      authorName: 'Guilherme Acosta',
+      delayReasons: { 't-9': 'Aguardando resposta externa' },
+    });
+
+    assert.equal(report.byListSections.length, neoconsigLists.length);
+    for (const sec of report.byListSections) {
+      assert.ok(sec.listTypeLabel.length > 0);
+    }
+    const md = buildOverviewReportMarkdown(report);
+    assert.ok(md.includes('Cronograma do Período (Separado por Lista)'));
+    assert.ok(md.includes('Lista Cronograma'));
+    assert.ok(md.includes('Atualização LGPD'));
+    assert.ok(md.includes('Ações isoladas'));
+  }
+});
+

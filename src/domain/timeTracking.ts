@@ -198,3 +198,17 @@ export function formatDurationCompact(totalSeconds: number): string {
   if (mins === 0) return `${hours}h`;
   return `${hours}h ${mins}m`;
 }
+
+export function hasUserRunningTimer(
+  items: { timeLogs?: TaskTimeLog[] }[],
+  userId: string
+): boolean {
+  if (!userId) return false;
+  for (const item of items) {
+    if ((item.timeLogs ?? []).some((log) => log.userId === userId && log.status === 'running')) {
+      return true;
+    }
+  }
+  return false;
+}
+

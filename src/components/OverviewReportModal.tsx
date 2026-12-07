@@ -106,6 +106,8 @@ export function OverviewReportModal({
   );
   const [customEndISO, setCustomEndISO] = useState<string>(referenceDateISO);
   const [delayReasons, setDelayReasons] = useState<Record<string, string>>({});
+  const [hasAttentionPoints, setHasAttentionPoints] = useState(false);
+  const [attentionPoints, setAttentionPoints] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [generatedReport, setGeneratedReport] = useState<OverviewReportData | null>(
@@ -141,6 +143,7 @@ export function OverviewReportModal({
         generatedAt: nowTimestamp(),
         authorName,
         delayReasons,
+        attentionPoints: hasAttentionPoints ? attentionPoints : '',
       }),
     [
       reportType,
@@ -158,6 +161,8 @@ export function OverviewReportModal({
       referenceDateISO,
       authorName,
       delayReasons,
+      hasAttentionPoints,
+      attentionPoints,
     ]
   );
 
@@ -207,6 +212,7 @@ export function OverviewReportModal({
       generatedAt: nowTimestamp(),
       authorName,
       delayReasons,
+      attentionPoints: hasAttentionPoints ? attentionPoints : '',
     });
     setGeneratedReport(finalized);
     setStep('preview');
@@ -550,6 +556,51 @@ export function OverviewReportModal({
               </div>
             )}
 
+            {/* 4. Pontos de Atenção */}
+            <div className="border border-[#E4E6EB] bg-[#F9FAFB] p-3.5 rounded-[2px] space-y-2.5">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  id="report-attention-checkbox"
+                  data-testid="report-attention-checkbox"
+                  type="checkbox"
+                  checked={hasAttentionPoints}
+                  onChange={(e) => {
+                    setHasAttentionPoints(e.target.checked);
+                    setValidationError(null);
+                  }}
+                  className="mt-0.5 w-3.5 h-3.5 accent-[#18191C] rounded-[2px] cursor-pointer"
+                />
+                <div>
+                  <span className="block text-[12px] font-semibold text-[#111827]">
+                    Houve pontos de atenção?
+                  </span>
+                  <span className="block text-[11px] text-[#6B7280] mt-0.5">
+                    Marque esta opção para abrir um campo de texto livre que será anexado ao relatório.
+                  </span>
+                </div>
+              </label>
+
+              {hasAttentionPoints && (
+                <div>
+                  <label
+                    htmlFor="report-attention-points"
+                    className="block text-[11px] font-medium text-[#374151] mb-1"
+                  >
+                    Descrição dos pontos de atenção
+                  </label>
+                  <textarea
+                    id="report-attention-points"
+                    data-testid="report-attention-points"
+                    rows={4}
+                    value={attentionPoints}
+                    onChange={(e) => setAttentionPoints(e.target.value)}
+                    placeholder="Descreva bloqueios, riscos, dependências externas ou alinhamentos que merecem destaque no relatório..."
+                    className="w-full px-2.5 py-2 text-[12px] border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827] focus:outline-none focus:border-[#18191C] resize-y"
+                  />
+                </div>
+              )}
+            </div>
+
             {validationError && (
               <div
                 role="alert"
@@ -680,6 +731,217 @@ export function OverviewReportModal({
               </div>
             </div>
 
+            {/* LINHA DE BASE (BASELINE DO CRONOGRAMA) */}
+            <section
+              data-testid="report-baseline-section"
+              className="border border-[#E4E6EB] bg-[#F9FAFB]/70 p-4 rounded-[2px] space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[13px] font-semibold text-[#111827]">
+                    Linha de Base (Baseline do Cronograma)
+                  </h2>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Comparativo entre a curva prevista do cronograma e o avanço realizado até {formatBRDate(referenceDateISO)}.
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 text-[11px] font-semibold border rounded-[2px] ${
+                    generatedReport.baseline.status === 'adiantado'
+                      ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]'
+                      : generatedReport.baseline.status === 'atrasado'
+                        ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
+                        : 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]'
+                  }`}
+                >
+                  {generatedReport.baseline.statusLabel}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="border border-[#E4E6EB] bg-white px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280]">
+                    Previsto até a data
+                  </div>
+                  <div className="text-[16px] font-semibold font-mono text-[#475569] tabular-nums">
+                    {generatedReport.baseline.plannedPercent}%
+                  </div>
+                </div>
+                <div className="border border-[#E4E6EB] bg-white px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280]">
+                    Realizado atual
+                  </div>
+                  <div className="text-[16px] font-semibold font-mono text-[#2563EB] tabular-nums">
+                    {generatedReport.baseline.actualPercent}%
+                  </div>
+                </div>
+                <div className="border border-[#E4E6EB] bg-white px-3 py-2 rounded-[2px]">
+                  <div className="text-[10px] font-medium text-[#6B7280]">
+                    Desvio (Baseline)
+                  </div>
+                  <div
+                    className={`text-[16px] font-semibold font-mono tabular-nums ${
+                      generatedReport.baseline.status === 'adiantado'
+                        ? 'text-[#15803D]'
+                        : generatedReport.baseline.status === 'atrasado'
+                          ? 'text-[#DC2626]'
+                          : 'text-[#1D4ED8]'
+                    }`}
+                  >
+                    {generatedReport.baseline.deltaPercent >= 0
+                      ? `+${generatedReport.baseline.deltaPercent}`
+                      : generatedReport.baseline.deltaPercent}
+                    %
+                  </div>
+                </div>
+              </div>
+
+              {(() => {
+                const pts = generatedReport.baseline.series;
+                const width = 640;
+                const height = 185;
+                const padLeft = 42;
+                const padRight = 24;
+                const padTop = 16;
+                const padBottom = 34;
+                const plotW = width - padLeft - padRight;
+                const plotH = height - padTop - padBottom;
+                const xForIdx = (idx: number) =>
+                  pts.length <= 1
+                    ? padLeft + plotW / 2
+                    : padLeft + (idx / (pts.length - 1)) * plotW;
+                const yForPct = (pct: number) =>
+                  padTop + plotH - (Math.max(0, Math.min(100, pct)) / 100) * plotH;
+
+                const plannedPoly = pts
+                  .map((p, i) => `${xForIdx(i).toFixed(1)},${yForPct(p.plannedPercent).toFixed(1)}`)
+                  .join(' ');
+                const actualEntries = pts
+                  .map((p, i) => ({ ...p, idx: i }))
+                  .filter((p) => p.actualPercent !== null);
+                const actualPoly = actualEntries
+                  .map(
+                    (p) =>
+                      `${xForIdx(p.idx).toFixed(1)},${yForPct(p.actualPercent as number).toFixed(1)}`
+                  )
+                  .join(' ');
+
+                return (
+                  <div className="bg-white border border-[#E4E6EB] rounded-[2px] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <span className="text-[11px] font-medium text-[#4B5563]">
+                        Evolução Acumulada (%) — {formatBRDate(generatedReport.baseline.startDateISO)} a{' '}
+                        {formatBRDate(generatedReport.baseline.endDateISO)}
+                      </span>
+                      <div className="flex items-center gap-4 text-[11px] text-[#374151]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-4 border-t-2 border-dashed border-[#64748B]" />
+                          <span>Previsto (Cronograma)</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-4 border-t-2 border-[#2563EB]" />
+                          <span>Realizado (Projeto)</span>
+                        </span>
+                      </div>
+                    </div>
+                    <svg
+                      viewBox={`0 0 ${width} ${height}`}
+                      data-testid="report-baseline-chart"
+                      className="w-full h-44 select-none overflow-visible"
+                      role="img"
+                      aria-label="Gráfico de linha de base comparando previsto e realizado"
+                    >
+                      {[0, 25, 50, 75, 100].map((tick) => {
+                        const ty = yForPct(tick);
+                        return (
+                          <g key={tick}>
+                            <line
+                              x1={padLeft}
+                              y1={ty}
+                              x2={width - padRight}
+                              y2={ty}
+                              stroke={tick === 0 ? '#CBD5E1' : '#E2E8F0'}
+                              strokeDasharray={tick === 0 ? undefined : '3 3'}
+                              strokeWidth={1}
+                            />
+                            <text
+                              x={padLeft - 6}
+                              y={ty + 3}
+                              textAnchor="end"
+                              fontSize="10"
+                              fill="#64748B"
+                              fontFamily="monospace"
+                            >
+                              {tick}%
+                            </text>
+                          </g>
+                        );
+                      })}
+
+                      {pts.length >= 2 && (
+                        <polyline
+                          fill="none"
+                          stroke="#64748B"
+                          strokeWidth={2}
+                          strokeDasharray="5 4"
+                          points={plannedPoly}
+                        />
+                      )}
+
+                      {actualEntries.length >= 2 && (
+                        <polyline
+                          fill="none"
+                          stroke="#2563EB"
+                          strokeWidth={2.4}
+                          points={actualPoly}
+                        />
+                      )}
+
+                      {pts.map((p, i) => {
+                        const cx = xForIdx(i);
+                        const py = yForPct(p.plannedPercent);
+                        const ay =
+                          p.actualPercent !== null ? yForPct(p.actualPercent) : null;
+                        return (
+                          <g key={p.dateISO}>
+                            <circle
+                              cx={cx}
+                              cy={py}
+                              r={3}
+                              fill="#FFFFFF"
+                              stroke="#64748B"
+                              strokeWidth={1.6}
+                            />
+                            {ay !== null && (
+                              <circle
+                                cx={cx}
+                                cy={ay}
+                                r={3.6}
+                                fill="#2563EB"
+                                stroke="#FFFFFF"
+                                strokeWidth={1.2}
+                              />
+                            )}
+                            <text
+                              x={cx}
+                              y={height - 12}
+                              textAnchor="middle"
+                              fontSize="9.5"
+                              fill={p.dateISO === referenceDateISO ? '#1D4ED8' : '#64748B'}
+                              fontWeight={p.dateISO === referenceDateISO ? '600' : '400'}
+                              fontFamily="monospace"
+                            >
+                              {p.label}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  </div>
+                );
+              })()}
+            </section>
+
             {/* SEÇÃO DO RELATÓRIO DO CLIENTE (SEPARADO POR LISTA) */}
             {generatedReport.reportType === 'cliente' && (
               <section className="space-y-5" data-testid="client-report-preview">
@@ -767,9 +1029,14 @@ export function OverviewReportModal({
                           className="border border-[#D1D5DB] rounded-[2px] overflow-hidden"
                         >
                           <div className="px-4 py-2.5 bg-[#F3F4F6] border-b border-[#D1D5DB] flex flex-wrap items-center justify-between gap-2">
-                            <h3 className="text-[13px] font-semibold text-[#111827]">
-                              Lista: {headingTitle}
-                            </h3>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-[13px] font-semibold text-[#111827]">
+                                Lista: {headingTitle}
+                              </h3>
+                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#D1D5DB] bg-white text-[#4B5563] rounded-[2px]">
+                                {sec.listTypeLabel}
+                              </span>
+                            </div>
                             <span className="text-[11px] font-mono font-medium text-[#2563EB] tabular-nums">
                               {sec.progressPercent}% concluída ({sec.completedTotalCount}/
                               {sec.totalItems})
@@ -1164,159 +1431,267 @@ export function OverviewReportModal({
               </section>
             )}
 
-            {/* SEÇÃO DE CRONOGRAMA (Cronograma ou Completo) */}
+            {/* SEÇÃO DE CRONOGRAMA (Cronograma ou Completo — separado por lista) */}
             {(generatedReport.reportType === 'cronograma' ||
               generatedReport.reportType === 'completo') && (
               <section className="space-y-5">
                 <h2 className="text-[14px] font-semibold text-[#111827] border-b border-[#E4E6EB] pb-1.5">
-                  Cronograma e Execução do Período
+                  Cronograma e Execução do Período (
+                  <span className="font-mono tabular-nums font-normal text-[13px]">
+                    {formatBRDate(generatedReport.period.startISO)} a{' '}
+                    {formatBRDate(generatedReport.period.endISO)}
+                  </span>
+                  )
                 </h2>
 
-                {/* 1. Previstas */}
-                <div className="space-y-2">
-                  <p className="text-[13px] font-medium text-[#111827]">
-                    Conforme cronograma, as atividades previstas para o período (
-                    <span className="font-mono tabular-nums">
-                      {formatBRDate(generatedReport.period.startISO)} a{' '}
-                      {formatBRDate(generatedReport.period.endISO)}
-                    </span>
-                    ) eram:
-                  </p>
-                  {generatedReport.plannedItems.length === 0 ? (
-                    <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[12px] text-[#6B7280] rounded-[2px]">
-                      Nenhuma atividade prevista com vencimento neste período.
-                    </div>
-                  ) : (
-                    <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
-                      <table className="w-full min-w-[540px] text-left border-collapse text-[12px]">
-                        <thead>
-                          <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
-                            <th className="py-1.5 px-3.5 font-medium">Atividade</th>
-                            <th className="py-1.5 px-2 font-medium">Origem</th>
-                            <th className="py-1.5 px-2 font-medium">Responsável</th>
-                            <th className="py-1.5 px-2 font-medium">Situação</th>
-                            <th className="py-1.5 px-3.5 text-right font-medium">Prazo</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {generatedReport.plannedItems.map((row) => (
-                            <tr
-                              key={row.item.id}
-                              className="border-b border-[#F1F3F5] last:border-b-0"
-                            >
-                              <td className="py-2 px-3.5 text-[#111827] font-medium">
-                                <span className="text-[10px] font-mono uppercase text-[#6B7280] mr-1.5">
-                                  {row.itemTypeLabel}
-                                </span>
-                                {row.item.name}
-                              </td>
-                              <td className="py-2 px-2 text-[#4B5563]">{row.containerName}</td>
-                              <td className="py-2 px-2 text-[#4B5563]">{row.assigneeName}</td>
-                              <td className="py-2 px-2">
-                                <span
-                                  className={`inline-block px-1.5 py-0.5 text-[10px] font-medium border rounded-[2px] whitespace-nowrap ${
-                                    STATUS_STYLE[row.effectiveStatus]
-                                  }`}
-                                >
-                                  {row.statusLabel}
-                                </span>
-                              </td>
-                              <td className="py-2 px-3.5 text-right font-mono tabular-nums text-[#374151]">
-                                {row.dueDateLabel}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-
-                {/* 2. Realizadas */}
-                <div className="space-y-2">
-                  <p className="text-[13px] font-medium text-[#111827]">
-                    Foram realizadas estas no período:
-                  </p>
-                  {generatedReport.completedItems.length === 0 ? (
-                    <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-3.5 py-2.5 text-[12px] text-[#6B7280] rounded-[2px]">
-                      Nenhuma atividade concluída neste período.
-                    </div>
-                  ) : (
-                    <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
-                      <table className="w-full min-w-[500px] text-left border-collapse text-[12px]">
-                        <thead>
-                          <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
-                            <th className="py-1.5 px-3.5 font-medium">Atividade Concluída</th>
-                            <th className="py-1.5 px-2 font-medium">Origem</th>
-                            <th className="py-1.5 px-2 font-medium">Responsável</th>
-                            <th className="py-1.5 px-3.5 text-right font-medium">
-                              Data de Conclusão
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {generatedReport.completedItems.map((row) => (
-                            <tr
-                              key={row.item.id}
-                              className="border-b border-[#F1F3F5] last:border-b-0"
-                            >
-                              <td className="py-2 px-3.5 text-[#111827] font-medium">
-                                <span className="text-[10px] font-mono uppercase text-[#15803D] mr-1.5">
-                                  {row.itemTypeLabel}
-                                </span>
-                                {row.item.name}
-                              </td>
-                              <td className="py-2 px-2 text-[#4B5563]">{row.containerName}</td>
-                              <td className="py-2 px-2 text-[#4B5563]">{row.assigneeName}</td>
-                              <td className="py-2 px-3.5 text-right font-mono tabular-nums text-[#15803D]">
-                                {formatBRDate(row.completionDateISO ?? row.item.dueDate)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-
-                {/* 3. Atrasadas e Motivos */}
-                <div className="space-y-2">
-                  <p className="text-[13px] font-medium text-[#111827]">
-                    {generatedReport.delayedItems.length > 0
-                      ? 'Tais atividades estão atrasadas pelos seguintes motivos:'
-                      : 'Situação de atrasos no período:'}
-                  </p>
-                  {generatedReport.delayedItems.length === 0 ? (
-                    <div className="border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-[12px] text-[#15803D] rounded-[2px]">
-                      Nenhuma atividade em atraso identificada para o período selecionado.
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {generatedReport.delayedItems.map((row) => (
+                {generatedReport.byListSections.length === 0 ? (
+                  <div className="border border-[#E4E6EB] bg-[#F9FAFB] px-4 py-3 text-[12px] text-[#6B7280] rounded-[2px]">
+                    Nenhuma lista disponível para este escopo.
+                  </div>
+                ) : (
+                  <div className="space-y-5">
+                    {generatedReport.byListSections.map((sec) => {
+                      const headingTitle = sec.projectName
+                        ? `${sec.projectName} · ${sec.listName}`
+                        : sec.listName;
+                      return (
                         <div
-                          key={row.item.id}
-                          className="border border-[#FECACA] bg-[#FEF2F2]/50 p-3.5 rounded-[2px] space-y-1"
+                          key={sec.listId}
+                          data-testid={`schedule-report-list-${sec.listId}`}
+                          className="border border-[#D1D5DB] rounded-[2px] overflow-hidden"
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="text-[12px] font-semibold text-[#111827]">
-                              [{row.itemTypeLabel}] {row.item.name}
+                          <div className="px-4 py-2.5 bg-[#F3F4F6] border-b border-[#D1D5DB] flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-[13px] font-semibold text-[#111827]">
+                                Lista: {headingTitle}
+                              </h3>
+                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#D1D5DB] bg-white text-[#4B5563] rounded-[2px]">
+                                {sec.listTypeLabel}
+                              </span>
                             </div>
-                            <div className="text-[11px] font-mono text-[#DC2626] tabular-nums">
-                              Prazo: {row.dueDateLabel} · {row.daysOverdue} dia(s) de atraso
+                            <span className="text-[11px] font-mono font-medium text-[#2563EB] tabular-nums">
+                              {sec.progressPercent}% concluída ({sec.completedTotalCount}/
+                              {sec.totalItems})
+                            </span>
+                          </div>
+
+                          <div className="p-4 space-y-4 bg-white">
+                            {/* 1. Previstas */}
+                            <div className="space-y-1.5">
+                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                                Conforme cronograma, as atividades previstas para o período eram:
+                              </h4>
+                              {sec.plannedItems.length === 0 ? (
+                                <p className="text-[12px] text-[#6B7280] bg-[#F9FAFB] border border-[#E4E6EB] px-3 py-2 rounded-[2px]">
+                                  Nenhuma atividade prevista com vencimento neste período nesta lista.
+                                </p>
+                              ) : (
+                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                  <table className="w-full min-w-[480px] text-left border-collapse text-[12px]">
+                                    <thead>
+                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                        <th className="py-1.5 px-3 font-medium">Atividade</th>
+                                        <th className="py-1.5 px-2 font-medium">Responsável</th>
+                                        <th className="py-1.5 px-2 font-medium">Situação</th>
+                                        <th className="py-1.5 px-3 text-right font-medium">Prazo</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {sec.plannedItems.map((row) => (
+                                        <tr
+                                          key={row.item.id}
+                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                        >
+                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#6B7280] mr-1.5">
+                                              {row.itemTypeLabel}
+                                            </span>
+                                            {row.item.name}
+                                          </td>
+                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                            {row.assigneeName}
+                                          </td>
+                                          <td className="py-1.5 px-2">
+                                            <span
+                                              className={`inline-block px-1.5 py-0.5 text-[10px] font-medium border rounded-[2px] whitespace-nowrap ${
+                                                STATUS_STYLE[row.effectiveStatus]
+                                              }`}
+                                            >
+                                              {row.statusLabel}
+                                            </span>
+                                          </td>
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#374151]">
+                                            {row.dueDateLabel}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
                             </div>
-                          </div>
-                          <div className="text-[11px] text-[#6B7280]">
-                            {row.containerName} · Responsável: {row.assigneeName}
-                          </div>
-                          <div className="text-[12px] text-[#7F1D1D] pt-1">
-                            <span className="font-semibold">Motivo:</span>{' '}
-                            {row.delayReason || 'Motivo não informado.'}
+
+                            {/* 2. Realizadas */}
+                            <div className="space-y-1.5">
+                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                                Foram realizadas estas no período:
+                              </h4>
+                              {sec.completedItems.length === 0 ? (
+                                <p className="text-[12px] text-[#6B7280] bg-[#F9FAFB] border border-[#E4E6EB] px-3 py-2 rounded-[2px]">
+                                  Nenhuma atividade concluída neste período nesta lista.
+                                </p>
+                              ) : (
+                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                  <table className="w-full min-w-[440px] text-left border-collapse text-[12px]">
+                                    <thead>
+                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                        <th className="py-1.5 px-3 font-medium">
+                                          Atividade Concluída
+                                        </th>
+                                        <th className="py-1.5 px-2 font-medium">Responsável</th>
+                                        <th className="py-1.5 px-3 text-right font-medium">
+                                          Data de Conclusão
+                                        </th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {sec.completedItems.map((row) => (
+                                        <tr
+                                          key={row.item.id}
+                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                        >
+                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#15803D] mr-1.5">
+                                              {row.itemTypeLabel}
+                                            </span>
+                                            {row.item.name}
+                                          </td>
+                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                            {row.assigneeName}
+                                          </td>
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#15803D]">
+                                            {formatBRDate(
+                                              row.completionDateISO ?? row.item.dueDate
+                                            )}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* 3. Adiantadas */}
+                            {sec.earlyItems.length > 0 && (
+                              <div className="space-y-1.5">
+                                <h4 className="text-[12px] font-semibold text-[#111827]">
+                                  Atividades adiantadas no período:
+                                </h4>
+                                <div className="border border-[#E4E6EB] rounded-[2px] overflow-x-auto">
+                                  <table className="w-full min-w-[480px] text-left border-collapse text-[12px]">
+                                    <thead>
+                                      <tr className="bg-[#F9FAFB] border-b border-[#E4E6EB] text-[11px] text-[#6B7280]">
+                                        <th className="py-1.5 px-3 font-medium">
+                                          Atividade Adiantada
+                                        </th>
+                                        <th className="py-1.5 px-2 font-medium">Responsável</th>
+                                        <th className="py-1.5 px-2 text-right font-medium">
+                                          Previsto
+                                        </th>
+                                        <th className="py-1.5 px-3 text-right font-medium">
+                                          Concluída em
+                                        </th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {sec.earlyItems.map((row) => (
+                                        <tr
+                                          key={row.item.id}
+                                          className="border-b border-[#F1F3F5] last:border-b-0"
+                                        >
+                                          <td className="py-1.5 px-3 text-[#111827] font-medium">
+                                            <span className="text-[10px] font-mono uppercase text-[#2563EB] mr-1.5">
+                                              {row.itemTypeLabel}
+                                            </span>
+                                            {row.item.name}
+                                          </td>
+                                          <td className="py-1.5 px-2 text-[#4B5563]">
+                                            {row.assigneeName}
+                                          </td>
+                                          <td className="py-1.5 px-2 text-right font-mono tabular-nums text-[#6B7280]">
+                                            {row.dueDateLabel}
+                                          </td>
+                                          <td className="py-1.5 px-3 text-right font-mono tabular-nums text-[#2563EB]">
+                                            {formatBRDate(row.completionDateISO)}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* 4. Atrasadas e Motivos */}
+                            <div className="space-y-1.5">
+                              <h4 className="text-[12px] font-semibold text-[#111827]">
+                                {sec.delayedItems.length > 0
+                                  ? 'Tais atividades estão atrasadas pelos seguintes motivos:'
+                                  : 'Situação de atrasos no período:'}
+                              </h4>
+                              {sec.delayedItems.length === 0 ? (
+                                <div className="border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-[12px] text-[#15803D] rounded-[2px]">
+                                  Nenhuma atividade em atraso identificada nesta lista para o período selecionado.
+                                </div>
+                              ) : (
+                                <div className="space-y-2">
+                                  {sec.delayedItems.map((row) => (
+                                    <div
+                                      key={row.item.id}
+                                      className="border border-[#FECACA] bg-[#FEF2F2]/50 p-3 rounded-[2px] space-y-1"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="text-[12px] font-semibold text-[#111827]">
+                                          [{row.itemTypeLabel}] {row.item.name}
+                                        </div>
+                                        <div className="text-[11px] font-mono text-[#DC2626] tabular-nums">
+                                          Prazo: {row.dueDateLabel} · {row.daysOverdue} dia(s) de atraso
+                                        </div>
+                                      </div>
+                                      <div className="text-[11px] text-[#6B7280]">
+                                        Responsável: {row.assigneeName}
+                                      </div>
+                                      <div className="text-[12px] text-[#7F1D1D] pt-1">
+                                        <span className="font-semibold">Motivo:</span>{' '}
+                                        {row.delayReason || 'Motivo não informado.'}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* PONTOS DE ATENÇÃO */}
+            {generatedReport.attentionPoints && (
+              <section
+                data-testid="report-attention-preview"
+                className="border border-[#FCD34D] bg-[#FFFBEB] p-4 rounded-[2px] space-y-1.5"
+              >
+                <h2 className="text-[13px] font-semibold text-[#92400E]">
+                  Pontos de Atenção
+                </h2>
+                <p className="text-[12px] text-[#78350F] whitespace-pre-wrap leading-relaxed">
+                  {generatedReport.attentionPoints}
+                </p>
               </section>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowRight, Check, Diamond, Lock, Paperclip, UserPlus } from 'lucide-react';
 import type {
   ComputedProgress,
@@ -9,7 +10,9 @@ import type {
   WorkItem,
 } from '../types/pm';
 import { getDependencySummary } from '../domain/dependencies';
+import { buildTreeMaps, computeBreakdownProgress } from '../domain/hierarchy';
 import { canAssumeItem, canToggleCompletion } from '../domain/permissions';
+import { formatDurationCompact, getTotalDedicatedSeconds } from '../domain/timeTracking';
 import { getEffectiveItemStatus } from '../domain/views';
 import {
   ITEM_TYPE_LABEL,
@@ -58,7 +61,8 @@ export function ConsolidatedTasksView({
   onAssumeItem,
   onOpenItem,
 }: ConsolidatedTasksViewProps) {
-  const allById = Object.fromEntries(allItems.map((i) => [i.id, i]));
+  const [referenceNowMs] = useState<number>(() => Date.now());
+  const { itemsById: allById, childrenMap: allChildrenMap } = buildTreeMaps(allItems);
   const hasSearchQuery = searchQuery.trim().length > 0;
   const isGestorScope = currentUser.role === 'gestor' || currentUser.role === 'superadmin';
   const title = isGlobalSearch
@@ -141,11 +145,17 @@ export function ConsolidatedTasksView({
                 const effectiveStatus = getEffectiveItemStatus(item, prog);
                 const dueTone = getDueTone(item.dueDate, prog.isCompleted, referenceDateISO);
                 const depSummary = getDependencySummary(item.id, allItems, allById, progressMap);
-                const allowComplete =
-                  canToggleCompletion(currentUser.role, item, currentUser.id) &&
-                  !depSummary.isBlocked;
+                const isExecutor = canToggleCompletion(currentUser.role, item, currentUser.id);
+                const allowComplete = isExecutor && !depSummary.isFinishBlocked;
                 const allowAssume =
                   canAssumeItem(currentUser.role) && item.assigneeId !== currentUser.id;
+                const hasChildren = (allChildrenMap[item.id] ?? []).length > 0;
+                const breakdown =
+                  !hasChildren && item.itemType !== 'etapa' ? computeBreakdownProgress(item) : null;
+                const dedicatedSeconds =
+                  currentUser.role === 'gestor' && prog.isCompleted
+                    ? getTotalDedicatedSeconds(item.timeLogs, referenceNowMs)
+                    : 0;
 
                 return (
                   <div
@@ -156,36 +166,40 @@ export function ConsolidatedTasksView({
                   >
                   <div className="min-w-0 pr-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <button
-                        type="button"
-                        disabled={!allowComplete}
-                        onClick={() => onToggleComplete(item.id)}
-                        title={
-                          depSummary.isBlocked
-                            ? `Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                            : undefined
-                        }
-                        aria-label={
-                          depSummary.isBlocked
-                            ? `${item.name} bloqueada por pendências`
-                            : `Concluir ${item.name}`
-                        }
-                        className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 ${
-                          prog.isCompleted
-                            ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                            : depSummary.isBlocked
-                              ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
-                              : allowComplete
-                                ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
-                                : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
-                        }`}
-                      >
-                        {prog.isCompleted ? (
-                          <Check className="w-3 h-3 stroke-[2.5]" />
-                        ) : depSummary.isBlocked ? (
-                          <Lock className="w-2.5 h-2.5" />
-                        ) : null}
-                      </button>
+                      {currentUser.role !== 'visualizador' && (
+                        <button
+                          type="button"
+                          disabled={!allowComplete}
+                          onClick={() => onToggleComplete(item.id)}
+                          title={
+                            depSummary.isFinishBlocked
+                              ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
+                              : !isExecutor
+                                ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                                : undefined
+                          }
+                          aria-label={
+                            depSummary.isFinishBlocked
+                              ? `${item.name} bloqueada por pendências`
+                              : `Concluir ${item.name}`
+                          }
+                          className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                            prog.isCompleted
+                              ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                              : depSummary.isFinishBlocked
+                                ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                                : allowComplete
+                                  ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
+                                  : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                          }`}
+                        >
+                          {prog.isCompleted ? (
+                            <Check className="w-3 h-3 stroke-[2.5]" />
+                          ) : depSummary.isFinishBlocked ? (
+                            <Lock className="w-2.5 h-2.5" />
+                          ) : null}
+                        </button>
+                      )}
 
                       {item.itemType === 'marco' && (
                         <Diamond className="w-3 h-3 text-[#B45309] shrink-0" />
@@ -203,6 +217,15 @@ export function ConsolidatedTasksView({
                       >
                         {item.name}
                       </button>
+                      {dedicatedSeconds > 0 && (
+                        <span
+                          data-testid={`consolidated-completed-time-${item.id}`}
+                          title="Tempo registrado nesta atividade"
+                          className="text-[10px] font-mono text-[#6B7280] tabular-nums shrink-0"
+                        >
+                          · {formatDurationCompact(dedicatedSeconds)}
+                        </span>
+                      )}
                       {depSummary.isBlocked && (
                         <span
                           title={`Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`}
@@ -259,17 +282,39 @@ export function ConsolidatedTasksView({
                   </div>
 
                   <div className="flex items-center gap-2 pr-3">
-                    <div className="flex-1 h-1.5 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
-                      <div
-                        className={`h-full ${
-                          prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#2563EB]'
-                        }`}
-                        style={{ width: `${prog.percent}%` }}
-                      />
-                    </div>
-                    <span className="text-[11px] font-mono text-[#111827] tabular-nums">
-                      {prog.percent}%
-                    </span>
+                    {hasChildren || item.itemType === 'etapa' ? (
+                      <>
+                        <div className="flex-1 h-1.5 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
+                          <div
+                            className={`h-full ${
+                              prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#2563EB]'
+                            }`}
+                            style={{ width: `${prog.percent}%` }}
+                          />
+                        </div>
+                        <span className="text-[11px] font-mono text-[#111827] tabular-nums">
+                          {prog.percent}%
+                        </span>
+                      </>
+                    ) : breakdown ? (
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-10 h-1 bg-[#E5E7EB] rounded-[1px] overflow-hidden shrink-0">
+                          <div
+                            className={`h-full ${
+                              prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#3B82F6]'
+                            }`}
+                            style={{ width: `${prog.percent}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] font-mono text-[#4B5563] tabular-nums">
+                          {prog.percent}%
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-mono text-[#6B7280] tabular-nums">
+                        {prog.percent}%
+                      </span>
+                    )}
                   </div>
 
                   <div className="pr-2">

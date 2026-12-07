@@ -4,10 +4,12 @@ import {
   ArrowRight,
   Building2,
   CalendarOff,
+  Check,
   CheckCircle2,
   Copy,
   Edit3,
   Mail,
+  Pencil,
   Plus,
   RefreshCw,
   ShieldAlert,
@@ -76,6 +78,11 @@ interface SuperAdminTenantsViewProps {
     user: User,
     nextRole: Exclude<Role, 'superadmin'>
   ) => Promise<UserManagementOutcome>;
+  onChangeUserTitle?: (
+    tenantId: string,
+    user: User,
+    nextTitle: string
+  ) => Promise<UserManagementOutcome>;
   onDeleteTenant?: (tenantId: string) => Promise<void>;
   onPurgeAllTenants?: () => Promise<void>;
   onEnterTenant: (tenantId: string) => void;
@@ -92,6 +99,7 @@ export function SuperAdminTenantsView({
   onResendInvite,
   onToggleUserStatus,
   onChangeUserRole,
+  onChangeUserTitle,
   onDeleteTenant,
   onPurgeAllTenants,
   onEnterTenant,
@@ -105,6 +113,8 @@ export function SuperAdminTenantsView({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [editingTitleUserId, setEditingTitleUserId] = useState<string | null>(null);
+  const [editingTitleDraft, setEditingTitleDraft] = useState('');
   const [expandedUsersByTenant, setExpandedUsersByTenant] = useState<
     Record<string, boolean>
   >({});
@@ -430,6 +440,44 @@ export function SuperAdminTenantsView({
         setFeedbackBanner({
           kind: 'error',
           text: res.error || 'Não foi possível alterar o tipo do usuário.',
+        });
+      }
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const handleSaveUserTitle = async (tenantId: string, targetUser: User) => {
+    if (!onChangeUserTitle) return;
+    const trimmed = editingTitleDraft.trim();
+    if (!trimmed) {
+      setFeedbackBanner({
+        kind: 'error',
+        text: 'Informe o cargo ou função do colaborador.',
+      });
+      return;
+    }
+    if (trimmed === targetUser.title.trim()) {
+      setEditingTitleUserId(null);
+      setEditingTitleDraft('');
+      return;
+    }
+    setUpdatingUserId(targetUser.id);
+    try {
+      const res = await onChangeUserTitle(tenantId, targetUser, trimmed);
+      if (res.ok) {
+        setEditingTitleUserId(null);
+        setEditingTitleDraft('');
+        setFeedbackBanner({
+          kind: 'success',
+          text:
+            res.message ||
+            `Função de ${targetUser.name} atualizada para "${trimmed}".`,
+        });
+      } else {
+        setFeedbackBanner({
+          kind: 'error',
+          text: res.error || 'Não foi possível atualizar a função do usuário.',
         });
       }
     } finally {
@@ -818,6 +866,75 @@ export function SuperAdminTenantsView({
                                           <div className="text-[10px] text-[#6B7280] truncate">
                                             {u.email || inv?.email}
                                           </div>
+                                          {onChangeUserTitle && editingTitleUserId === u.id ? (
+                                            <div className="mt-1 flex items-center gap-1">
+                                              <input
+                                                type="text"
+                                                autoFocus
+                                                maxLength={120}
+                                                disabled={isBusy}
+                                                data-testid={`sa-title-input-${u.id}`}
+                                                aria-label={`Função de ${u.name}`}
+                                                value={editingTitleDraft}
+                                                onChange={(e) => setEditingTitleDraft(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    void handleSaveUserTitle(tenant.id, u);
+                                                  } else if (e.key === 'Escape') {
+                                                    e.preventDefault();
+                                                    setEditingTitleUserId(null);
+                                                    setEditingTitleDraft('');
+                                                  }
+                                                }}
+                                                placeholder="Cargo / função"
+                                                className="flex-1 min-w-0 px-1.5 py-0.5 text-[10px] border border-[#2563EB] bg-white text-[#111827] rounded-[2px] focus:outline-none"
+                                              />
+                                              <button
+                                                type="button"
+                                                disabled={isBusy || !editingTitleDraft.trim()}
+                                                aria-label={`Salvar função de ${u.name}`}
+                                                onClick={() => void handleSaveUserTitle(tenant.id, u)}
+                                                className="p-0.5 bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-50 rounded-[2px] cursor-pointer"
+                                              >
+                                                <Check className="w-2.5 h-2.5" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={isBusy}
+                                                aria-label={`Cancelar edição de função de ${u.name}`}
+                                                onClick={() => {
+                                                  setEditingTitleUserId(null);
+                                                  setEditingTitleDraft('');
+                                                }}
+                                                className="p-0.5 border border-[#D1D5DB] bg-white text-[#4B5563] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                                              >
+                                                <X className="w-2.5 h-2.5" />
+                                              </button>
+                                            </div>
+                                          ) : (
+                                            <div className="flex items-center gap-1 mt-0.5">
+                                              <span className="text-[10px] text-[#4B5563] truncate">
+                                                {u.title || 'Sem função'}
+                                              </span>
+                                              {onChangeUserTitle && (
+                                                <button
+                                                  type="button"
+                                                  disabled={isBusy}
+                                                  data-testid={`sa-edit-title-${u.id}`}
+                                                  aria-label={`Editar função de ${u.name}`}
+                                                  title="Editar cargo / função"
+                                                  onClick={() => {
+                                                    setEditingTitleUserId(u.id);
+                                                    setEditingTitleDraft(u.title || '');
+                                                  }}
+                                                  className="p-0.5 text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer shrink-0"
+                                                >
+                                                  <Pencil className="w-2.5 h-2.5" />
+                                                </button>
+                                              )}
+                                            </div>
+                                          )}
                                         </div>
                                       </div>
                                       <span

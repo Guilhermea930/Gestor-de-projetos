@@ -99,14 +99,16 @@ export function OverviewTab({
             </p>
           </div>
           <div className="flex flex-wrap items-center sm:items-start justify-between sm:justify-end gap-4 sm:gap-6 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setIsReportOpen(true)}
-              className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Gerar Relatório</span>
-            </button>
+            {currentUser.role !== 'visualizador' && (
+              <button
+                type="button"
+                onClick={() => setIsReportOpen(true)}
+                className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Gerar Relatório</span>
+              </button>
+            )}
             <div className="text-left sm:text-right">
               <div className="text-[11px] font-medium text-[#6B7280]">Progresso Geral</div>
               <div className="text-[28px] font-semibold font-mono text-[#111827] tabular-nums leading-tight">

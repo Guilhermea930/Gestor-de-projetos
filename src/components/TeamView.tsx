@@ -8,12 +8,15 @@ import {
   Layers,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import type {
   ActivityEntry,
   ComputedProgress,
+  PersonalDemand,
   Project,
   ProjectPlanning,
   TaskList,
@@ -25,8 +28,10 @@ import type {
 import { computeTeamOverviewStats } from '../domain/planning';
 import {
   computeTeamExecutionPanel,
+  type TeamMemberExecutionRow,
   type TeamPeriodPreset,
 } from '../domain/teamMetrics';
+import { formatBRDate } from '../domain/reports';
 import { formatDurationCompact } from '../domain/timeTracking';
 import { canManageStructure, canViewOverview } from '../domain/permissions';
 import {
@@ -51,6 +56,7 @@ interface TeamViewProps {
   lists: TaskList[];
   plannings: Record<string, ProjectPlanning>;
   allItems: WorkItem[];
+  personalDemands?: PersonalDemand[];
   progressMap: Record<string, ComputedProgress>;
   users: User[];
   usersById: Record<string, User>;
@@ -73,6 +79,7 @@ export function TeamView({
   lists,
   plannings,
   allItems,
+  personalDemands = [],
   progressMap,
   users,
   usersById,
@@ -93,6 +100,7 @@ export function TeamView({
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [panelPreset, setPanelPreset] = useState<TeamPeriodPreset>('semana');
   const [panelRefDate, setPanelRefDate] = useState<string>(referenceDateISO);
+  const [inspectedMemberId, setInspectedMemberId] = useState<string | null>(null);
   const isGestor = canManageStructure(currentUser.role);
   const showOverview = canViewOverview(currentUser.role);
   const isAssistente = currentUser.role === 'assistente';
@@ -114,12 +122,29 @@ export function TeamView({
             progressMap,
             users,
             activity,
+            personalDemands,
             preset: panelPreset,
             referenceDateISO: panelRefDate,
           })
         : null,
-    [isGestor, team, projects, allItems, progressMap, users, activity, panelPreset, panelRefDate]
+    [
+      isGestor,
+      team,
+      projects,
+      allItems,
+      progressMap,
+      users,
+      activity,
+      personalDemands,
+      panelPreset,
+      panelRefDate,
+    ]
   );
+
+  const inspectedMember: TeamMemberExecutionRow | null =
+    panelData && inspectedMemberId
+      ? panelData.members.find((m) => m.user.id === inspectedMemberId) ?? null
+      : null;
 
   const stats = computeTeamOverviewStats({
     team,
@@ -285,14 +310,16 @@ export function TeamView({
                 </div>
 
                 <div className="flex flex-wrap items-center sm:items-start justify-between sm:justify-end gap-4 sm:gap-6 w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={() => setIsReportOpen(true)}
-                    className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Gerar Relatório</span>
-                  </button>
+                  {currentUser.role !== 'visualizador' && (
+                    <button
+                      type="button"
+                      onClick={() => setIsReportOpen(true)}
+                      className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Gerar Relatório</span>
+                    </button>
+                  )}
                   <div className="text-left sm:text-right">
                     <div className="text-[11px] font-medium text-[#6B7280]">
                       Progresso Consolidado
@@ -675,6 +702,7 @@ export function TeamView({
                       { id: 'semana', label: 'Semana' },
                       { id: 'quinzena', label: 'Quinzena' },
                       { id: 'mes', label: 'Mês' },
+                      { id: 'desde_sempre', label: 'Desde sempre' },
                     ] as { id: TeamPeriodPreset; label: string }[]
                   ).map((opt) => {
                     const active = panelPreset === opt.id;
@@ -682,6 +710,7 @@ export function TeamView({
                       <button
                         key={opt.id}
                         type="button"
+                        data-testid={`team-period-${opt.id}`}
                         aria-pressed={active}
                         onClick={() => setPanelPreset(opt.id)}
                         className={`px-3 py-1.5 text-[11px] font-medium border-r border-[#E5E7EB] last:border-r-0 cursor-pointer ${
@@ -696,15 +725,17 @@ export function TeamView({
                   })}
                 </div>
 
-                <input
-                  type="date"
-                  aria-label="Data de referência do painel"
-                  value={panelRefDate}
-                  onChange={(e) => {
-                    if (e.target.value) setPanelRefDate(e.target.value);
-                  }}
-                  className="px-2.5 py-1.5 text-[11px] font-mono border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827]"
-                />
+                {panelPreset !== 'desde_sempre' && (
+                  <input
+                    type="date"
+                    aria-label="Data de referência do painel"
+                    value={panelRefDate}
+                    onChange={(e) => {
+                      if (e.target.value) setPanelRefDate(e.target.value);
+                    }}
+                    className="px-2.5 py-1.5 text-[11px] font-mono border border-[#D1D5DB] rounded-[2px] bg-white text-[#111827]"
+                  />
+                )}
               </div>
             </div>
 
@@ -721,7 +752,11 @@ export function TeamView({
                   >
                     {panelData.totalExecutedInPeriod}
                   </span>
-                  <span className="text-[11px] text-[#6B7280]">no período</span>
+                  <span className="text-[11px] text-[#6B7280]">
+                    {panelData.totalPersonalCompletedInPeriod > 0
+                      ? `+${panelData.totalPersonalCompletedInPeriod} próprias`
+                      : 'no período'}
+                  </span>
                 </div>
               </div>
 
@@ -770,7 +805,7 @@ export function TeamView({
                     Distribuição de Atividades Executadas por Membro
                   </h2>
                   <p className="text-[11px] text-[#6B7280]">
-                    Quantidade concluída no intervalo selecionado, participação percentual e carga atual.
+                    Quantidade concluída no intervalo selecionado, atividades próprias, participação e carga atual.
                   </p>
                 </div>
                 {panelData.unassignedExecutedInPeriod > 0 && (
@@ -786,12 +821,13 @@ export function TeamView({
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[660px] text-left border-collapse text-[12px]">
+                  <table className="w-full min-w-[760px] text-left border-collapse text-[12px]">
                     <thead>
                       <tr className="bg-[#FAFAFA] border-b border-[#E5E7EB] text-[11px] font-medium text-[#6B7280]">
                         <th className="py-2 px-4">Integrante</th>
                         <th className="py-2 px-3 text-right">Executadas</th>
-                        <th className="py-2 px-4 w-52">Participação</th>
+                        <th className="py-2 px-3 text-right">Atividades próprias</th>
+                        <th className="py-2 px-4 w-48">Participação</th>
                         <th className="py-2 px-3 text-right">Atribuídas</th>
                         <th className="py-2 px-3 text-right">Em andamento</th>
                         <th className="py-2 px-3 text-right">Atrasadas</th>
@@ -809,13 +845,32 @@ export function TeamView({
                         return (
                           <tr key={row.user.id} className="hover:bg-[#F9FAFB]">
                             <td className="py-2.5 px-4">
-                              <div className="font-medium text-[#111827]">{row.user.name}</div>
-                              <div className="text-[10px] font-mono uppercase text-[#6B7280]">
-                                {row.user.role}
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-medium text-[#111827]">{row.user.name}</span>
+                                <button
+                                  type="button"
+                                  data-testid={`team-member-inspect-${row.user.id}`}
+                                  onClick={() => setInspectedMemberId(row.user.id)}
+                                  aria-label={`Ver entregas concluídas de ${row.user.name}`}
+                                  title="Ver atividades concluídas no período"
+                                  className="p-1 text-[#6B7280] hover:text-[#2563EB] hover:bg-[#EFF6FF] rounded-[2px] cursor-pointer shrink-0"
+                                >
+                                  <Search className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <div className="text-[10px] text-[#6B7280]">
+                                {row.user.title ? `${row.user.title} · ` : ''}
+                                <span className="font-mono uppercase">{row.user.role}</span>
                               </div>
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-[15px] text-[#15803D] tabular-nums">
                               {row.executedInPeriodCount}
+                            </td>
+                            <td
+                              data-testid={`member-personal-count-${row.user.id}`}
+                              className="py-2.5 px-3 text-right font-mono font-semibold text-[#1D4ED8] tabular-nums"
+                            >
+                              {row.personalCompletedInPeriodCount}
                             </td>
                             <td className="py-2.5 px-4">
                               <div className="flex items-center gap-2">
@@ -976,7 +1031,107 @@ export function TeamView({
         )}
       </div>
 
-      {isReportOpen && (
+      {inspectedMember && panelData && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Entregas concluídas de ${inspectedMember.user.name}`}
+          data-testid="team-member-completed-modal"
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#D1D5DB] rounded-[2px] w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-4 py-3 bg-[#F3F4F6] border-b border-[#D1D5DB] flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-[14px] font-semibold text-[#111827] truncate">
+                  Entregas concluídas — {inspectedMember.user.name}
+                </h2>
+                <p className="text-[11px] font-mono text-[#6B7280] truncate">
+                  {panelData.window.label} · {inspectedMember.executedInPeriodCount} de projeto ·{' '}
+                  {inspectedMember.personalCompletedInPeriodCount} própria(s)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectedMemberId(null)}
+                aria-label="Fechar relatório de entregas do colaborador"
+                className="p-1 text-[#6B7280] hover:text-[#111827] rounded-[2px] cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              {inspectedMember.completedActivitiesInPeriod.length === 0 ? (
+                <div className="p-6 text-center text-[12px] text-[#6B7280] border border-[#E5E7EB] bg-[#F9FAFB] rounded-[2px]">
+                  Nenhuma atividade ou demanda própria concluída no período selecionado.
+                </div>
+              ) : (
+                <div className="border border-[#E5E7EB] rounded-[2px] overflow-hidden">
+                  <table className="w-full text-left border-collapse text-[12px]">
+                    <thead>
+                      <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB] text-[11px] font-medium text-[#6B7280]">
+                        <th className="py-2 px-3">Atividade</th>
+                        <th className="py-2 px-3">Origem / Projeto</th>
+                        <th className="py-2 px-3 text-right">Conclusão</th>
+                        <th className="py-2 px-3 text-right">Timer</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F3F5]">
+                      {inspectedMember.completedActivitiesInPeriod.map((act) => (
+                        <tr key={`${act.kind}-${act.id}`} className="hover:bg-[#F9FAFB]">
+                          <td className="py-2 px-3 font-medium text-[#111827]">
+                            {act.kind === 'project' ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setInspectedMemberId(null);
+                                  onOpenItem(act.id);
+                                }}
+                                className="text-left hover:text-[#2563EB] hover:underline cursor-pointer"
+                              >
+                                {act.title}
+                              </button>
+                            ) : (
+                              <span>{act.title}</span>
+                            )}
+                          </td>
+                          <td className="py-2 px-3 text-[#4B5563]">
+                            {act.kind === 'personal' ? (
+                              <span className="px-1.5 py-0.5 text-[10px] font-medium border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8] rounded-[2px]">
+                                Demanda própria
+                              </span>
+                            ) : (
+                              act.projectName
+                            )}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono text-[11px] text-[#4B5563] tabular-nums whitespace-nowrap">
+                            {formatBRDate(act.completionDateISO)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono text-[11px] text-[#2563EB] tabular-nums whitespace-nowrap">
+                            {act.dedicatedSeconds > 0 ? formatDurationCompact(act.dedicatedSeconds) : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="px-4 py-2.5 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setInspectedMemberId(null)}
+                className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isReportOpen && currentUser.role !== 'visualizador' && (
         <OverviewReportModal
           onClose={() => setIsReportOpen(false)}
           scopeKind="equipe"

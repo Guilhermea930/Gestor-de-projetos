@@ -1,4 +1,4 @@
-import type { Project, Role, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
+import type { ItemType, ListType, Project, Role, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
 
 export interface RoleMetadata {
   role: Role;
@@ -65,8 +65,31 @@ export const ROLE_METADATA: Record<Role, RoleMetadata> = {
   },
 };
 
-export function isListVersioned(list?: Pick<TaskList, 'versioned'> | null): boolean {
-  return list?.versioned !== false;
+export function getListType(list?: Pick<TaskList, 'listType' | 'versioned'> | null): ListType {
+  if (
+    list?.listType === 'cronograma' ||
+    list?.listType === 'tarefas_adicionais' ||
+    list?.listType === 'acoes_extras'
+  ) {
+    return list.listType;
+  }
+  return list?.versioned === false ? 'tarefas_adicionais' : 'cronograma';
+}
+
+export function isListVersioned(list?: Pick<TaskList, 'listType' | 'versioned'> | null): boolean {
+  return getListType(list) === 'cronograma';
+}
+
+export function isListIncludedInReports(
+  list?: Pick<TaskList, 'listType' | 'versioned'> | null
+): boolean {
+  return getListType(list) !== 'acoes_extras';
+}
+
+export function getAllowedItemTypesForList(
+  list?: Pick<TaskList, 'listType' | 'versioned'> | null
+): ItemType[] {
+  return getListType(list) === 'acoes_extras' ? ['tarefa'] : ['etapa', 'tarefa', 'marco'];
 }
 
 export function canManageTenants(role: Role): boolean {
@@ -117,6 +140,16 @@ export function canCreateItems(role: Role): boolean {
   return role === 'gestor' || role === 'operador';
 }
 
+export function canCreateItemsInList(
+  role: Role,
+  scheduleStatus: ScheduleStatus = 'em_planejamento',
+  list?: Pick<TaskList, 'listType' | 'versioned'> | null
+): boolean {
+  if (!canCreateItems(role)) return false;
+  if (!isListVersioned(list)) return true;
+  return scheduleStatus === 'em_planejamento' || scheduleStatus === 'modificando';
+}
+
 export function canDeleteItems(
   role: Role,
   scheduleStatus: ScheduleStatus = 'em_planejamento',
@@ -150,9 +183,8 @@ export function getAssignableUsers(users: User[]): User[] {
 }
 
 export function canToggleCompletion(role: Role, item: WorkItem, userId: string): boolean {
-  if (role === 'gestor' || role === 'operador') return true;
-  if (role === 'assistente') return item.assigneeId === userId;
-  return false;
+  if (role !== 'gestor' && role !== 'operador' && role !== 'assistente') return false;
+  return Boolean(item.assigneeId && item.assigneeId === userId);
 }
 
 export function canAssumeItem(role: Role): boolean {
@@ -163,6 +195,12 @@ export function canEditOperationalFields(role: Role, item: WorkItem, userId: str
   if (role === 'gestor' || role === 'operador') return true;
   if (role === 'assistente') return item.assigneeId === userId;
   return false;
+}
+
+export function canEditBreakdown(role: Role, item: WorkItem, userId: string): boolean {
+  if (role === 'visualizador' || role === 'superadmin') return false;
+  if (role === 'assistente') return item.assigneeId === userId;
+  return role === 'gestor' || role === 'operador';
 }
 
 export function canAddManualHistory(role: Role, item: WorkItem, userId: string): boolean {

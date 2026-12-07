@@ -28,14 +28,20 @@ import {
   handleFirestoreError,
 } from './config';
 import {
+  BLUEPRINT_LIMITS,
   makeInviteDocId,
   resolveDocumentAccessUids,
+  resolveListTypeForPayload,
+  sanitizeBreakdownItemsForFirestore,
+  sanitizeDependenciesForFirestore,
   sanitizeId,
   sanitizeMemberUids,
+  sanitizeOptionalIsoDate,
   serializeActivityEntry,
   serializeDailyDigestConfig,
   serializeDailyDigestLog,
   serializeListTemplate,
+  serializePersonalDemand,
   serializeProject,
   serializeProjectPlanning,
   serializeScheduleGovernance,
@@ -53,9 +59,12 @@ import {
 } from './itemWriteDiagnostics';
 import type {
   ActivityEntry,
+  BreakdownItem,
   DailyDigestConfig,
   DailyDigestDispatchLog,
   ListTemplate,
+  ListType,
+  PersonalDemand,
   Project,
   ProjectPlanning,
   ProjectScheduleGovernance,
@@ -64,6 +73,7 @@ import type {
   Team,
   Tenant,
   User,
+  WorkDependency,
   WorkItem,
 } from '../types/pm';
 import { buildInviteAccessUrl } from '../domain/inviteLink';
@@ -84,6 +94,7 @@ const TENANT_SUBCOLLECTIONS = [
   'invites',
   'profiles',
   'members',
+  'personalDemands',
 ] as const;
 
 export type InviteEmailDeliveryStatus = 'pendente' | 'enviado' | 'falha';
@@ -572,6 +583,7 @@ export interface TenantSnapshotCallbacks {
   onActivities: (activities: ActivityEntry[]) => void;
   onDigestConfigs?: (configs: Record<string, DailyDigestConfig>) => void;
   onDigestLogs?: (logs: DailyDigestDispatchLog[]) => void;
+  onPersonalDemands?: (demands: PersonalDemand[]) => void;
 }
 
 export function subscribeTenantsForUser(
@@ -962,46 +974,72 @@ export function subscribeTenantWorkspace(
 
   sub('lists', (docs) => {
     callbacks.onLists(
-      docs.map(({ data }) => ({
-        id: String(data.id),
-        tenantId: String(data.tenantId),
-        projectId: String(data.projectId),
-        name: String(data.name),
-        description: String(data.description ?? ''),
-        order: Number(data.order ?? 0),
-        versioned: typeof data.versioned === 'boolean' ? data.versioned : true,
-      }))
+      docs.map(({ data }) => {
+        const listType = resolveListTypeForPayload({
+          listType: data.listType as ListType | undefined,
+          versioned: typeof data.versioned === 'boolean' ? data.versioned : true,
+        });
+        return {
+          id: String(data.id),
+          tenantId: String(data.tenantId),
+          projectId: String(data.projectId),
+          name: String(data.name),
+          description: String(data.description ?? ''),
+          order: Number(data.order ?? 0),
+          listType,
+          versioned: listType === 'cronograma',
+        };
+      })
     );
   });
 
   sub('items', (docs) => {
     callbacks.onItems(
-      docs.map(({ data }) => ({
-        id: String(data.id),
-        tenantId: String(data.tenantId),
-        listId: String(data.listId),
-        projectId: String(data.projectId),
-        parentId: typeof data.parentId === 'string' ? data.parentId : null,
-        itemType: data.itemType as WorkItem['itemType'],
-        name: String(data.name),
-        startDate: typeof data.startDate === 'string' ? data.startDate : null,
-        dueDate: typeof data.dueDate === 'string' ? data.dueDate : null,
-        assigneeId: typeof data.assigneeId === 'string' ? data.assigneeId : null,
-        description: String(data.description ?? ''),
-        checklist: Array.isArray(data.checklist) ? (data.checklist as WorkItem['checklist']) : [],
-        priority: data.priority as WorkItem['priority'],
-        status: data.status as WorkItem['status'],
-        completed: Boolean(data.completed),
-        attachments: Array.isArray(data.attachments)
-          ? (data.attachments as WorkItem['attachments'])
-          : [],
-        timeLogs: Array.isArray(data.timeLogs)
-          ? (data.timeLogs as WorkItem['timeLogs'])
-          : [],
-        history: Array.isArray(data.history) ? (data.history as WorkItem['history']) : [],
-        order: Number(data.order ?? 0),
-        blockedByIds: Array.isArray(data.blockedByIds) ? (data.blockedByIds as string[]) : [],
-      }))
+      docs.map(({ data }) => {
+        const rawWeight = Number(data.weight);
+        const syncedDeps = sanitizeDependenciesForFirestore(
+          Array.isArray(data.dependencies) ? (data.dependencies as WorkDependency[]) : undefined,
+          Array.isArray(data.blockedByIds) ? (data.blockedByIds as string[]) : undefined
+        );
+        return {
+          id: String(data.id),
+          tenantId: String(data.tenantId),
+          listId: String(data.listId),
+          projectId: String(data.projectId),
+          parentId: typeof data.parentId === 'string' ? data.parentId : null,
+          itemType: data.itemType as WorkItem['itemType'],
+          name: String(data.name),
+          weight:
+            data.itemType === 'etapa' && Number.isFinite(rawWeight) && rawWeight > 0
+              ? rawWeight
+              : undefined,
+          startDate: sanitizeOptionalIsoDate(typeof data.startDate === 'string' ? data.startDate : null),
+          dueDate: sanitizeOptionalIsoDate(typeof data.dueDate === 'string' ? data.dueDate : null),
+          completedDate: sanitizeOptionalIsoDate(
+            typeof data.completedDate === 'string' ? data.completedDate : null
+          ),
+          assigneeId: typeof data.assigneeId === 'string' ? data.assigneeId : null,
+          description: String(data.description ?? ''),
+          checklist: Array.isArray(data.checklist) ? (data.checklist as WorkItem['checklist']) : [],
+          breakdownEnabled: Boolean(data.breakdownEnabled),
+          breakdownItems: Array.isArray(data.breakdownItems)
+            ? sanitizeBreakdownItemsForFirestore(data.breakdownItems as BreakdownItem[])
+            : [],
+          priority: data.priority as WorkItem['priority'],
+          status: data.status as WorkItem['status'],
+          completed: Boolean(data.completed),
+          attachments: Array.isArray(data.attachments)
+            ? (data.attachments as WorkItem['attachments'])
+            : [],
+          timeLogs: Array.isArray(data.timeLogs)
+            ? (data.timeLogs as WorkItem['timeLogs'])
+            : [],
+          history: Array.isArray(data.history) ? (data.history as WorkItem['history']) : [],
+          order: Number(data.order ?? 0),
+          blockedByIds: syncedDeps.blockedByIds,
+          dependencies: syncedDeps.dependencies,
+        };
+      })
     );
   });
 
@@ -1152,6 +1190,93 @@ export function subscribeTenantWorkspace(
     list.sort((a, b) => b.sentAt.localeCompare(a.sentAt));
     callbacks.onDigestLogs(list);
   });
+
+  if (callbacks.onPersonalDemands) {
+    const parsePersonalDemandDoc = (data: Record<string, unknown>): PersonalDemand => ({
+      id: String(data.id),
+      tenantId: String(data.tenantId ?? tenantId),
+      ownerProfileId: String(data.ownerProfileId),
+      ownerUid: String(data.ownerUid),
+      ownerName: String(data.ownerName ?? 'Colaborador'),
+      title: String(data.title ?? ''),
+      completed: Boolean(data.completed),
+      completedDate: sanitizeOptionalIsoDate(
+        typeof data.completedDate === 'string' ? data.completedDate : null
+      ),
+      order: Number(data.order ?? 0),
+      createdAt: String(data.createdDate ?? '2026-12-01'),
+    });
+
+    if (isSuperAdmin) {
+      const pdQ = query(collection(db, 'tenants', tenantId, 'personalDemands'));
+      unsubs.push(
+        onSnapshot(
+          pdQ,
+          (snap) => {
+            if (disposed) return;
+            const list = snap.docs
+              .map((d) => parsePersonalDemandDoc(d.data() as Record<string, unknown>))
+              .sort((a, b) => a.order - b.order);
+            callbacks.onPersonalDemands?.(list);
+          },
+          (error) => {
+            if (disposed) return;
+            handleFirestoreError(error, OperationType.LIST, `tenants/${tenantId}/personalDemands`);
+          }
+        )
+      );
+    } else {
+      let ownDemands: PersonalDemand[] = [];
+      let managedDemands: PersonalDemand[] = [];
+      const emitMerged = () => {
+        if (disposed) return;
+        const map = new Map<string, PersonalDemand>();
+        for (const d of managedDemands) map.set(d.id, d);
+        for (const d of ownDemands) map.set(d.id, d);
+        const merged = Array.from(map.values()).sort((a, b) => a.order - b.order);
+        callbacks.onPersonalDemands?.(merged);
+      };
+      const ownPdQ = query(
+        collection(db, 'tenants', tenantId, 'personalDemands'),
+        where('ownerUid', '==', uid)
+      );
+      const managedPdQ = query(
+        collection(db, 'tenants', tenantId, 'personalDemands'),
+        where('gestorUids', 'array-contains', uid)
+      );
+      unsubs.push(
+        onSnapshot(
+          ownPdQ,
+          (snap) => {
+            ownDemands = snap.docs.map((d) => parsePersonalDemandDoc(d.data() as Record<string, unknown>));
+            emitMerged();
+          },
+          (error) => {
+            if (disposed) return;
+            const msg = error instanceof Error ? error.message : '';
+            if (
+              !msg.includes('Missing or insufficient permissions') &&
+              !msg.includes('permission-denied')
+            ) {
+              handleFirestoreError(error, OperationType.LIST, `tenants/${tenantId}/personalDemands`);
+            }
+          }
+        ),
+        onSnapshot(
+          managedPdQ,
+          (snap) => {
+            managedDemands = snap.docs.map((d) =>
+              parsePersonalDemandDoc(d.data() as Record<string, unknown>)
+            );
+            emitMerged();
+          },
+          () => {
+            // Collaborators without gestor role receive zero managed docs or permission fallback cleanly
+          }
+        )
+      );
+    }
+  }
 
   return () => {
     disposed = true;
@@ -1599,9 +1724,95 @@ export async function updateTenantUserRoleInFirestore(params: {
       } catch {
         // Ignore if actor doesn't have list rights on invites
       }
+
+      try {
+        const pdQ =
+          params.isSuperAdmin || !params.actorUid
+            ? query(collection(db, 'tenants', cleanTenantId, 'personalDemands'))
+            : query(
+                collection(db, 'tenants', cleanTenantId, 'personalDemands'),
+                where('gestorUids', 'array-contains', params.actorUid)
+              );
+        const pdSnap = await getDocs(pdQ);
+        if (!pdSnap.empty) {
+          const pdBatch = writeBatch(db);
+          let pdOps = 0;
+          for (const d of pdSnap.docs) {
+            const currentGestors = Array.isArray(d.data().gestorUids)
+              ? (d.data().gestorUids as string[])
+              : [];
+            if (!currentGestors.includes(resolvedUid)) {
+              pdBatch.update(d.ref, {
+                gestorUids: sanitizeMemberUids([...currentGestors, resolvedUid]),
+                updatedAt: serverTimestamp(),
+              });
+              pdOps++;
+            }
+          }
+          if (pdOps > 0) {
+            await pdBatch.commit();
+          }
+        }
+      } catch {
+        // Ignore if actor doesn't have list rights on personalDemands
+      }
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateTenantUserTitleInFirestore(params: {
+  tenantId: string;
+  profileId: string;
+  nextTitle: string;
+  boundUid?: string | null;
+  inviteId?: string | null;
+  actorUid?: string;
+  isSuperAdmin?: boolean;
+}): Promise<string> {
+  const cleanTenantId = sanitizeId(params.tenantId);
+  const cleanProfileId = sanitizeId(params.profileId);
+  const cleanTitle = params.nextTitle.trim().slice(0, BLUEPRINT_LIMITS.TITLE_MAX);
+  if (!cleanTitle) {
+    throw new Error('Informe o cargo ou função do colaborador.');
+  }
+  const path = `tenants/${cleanTenantId}/profiles/${cleanProfileId}`;
+  try {
+    const { profRef, profSnap, invRef } = await resolveTargetUserDocs({
+      cleanTenantId,
+      cleanProfileId,
+      boundUid: params.boundUid,
+      inviteId: params.inviteId,
+      actorUid: params.actorUid,
+      isSuperAdmin: params.isSuperAdmin,
+    });
+
+    const batch = writeBatch(db);
+    let ops = 0;
+
+    if (profSnap.exists()) {
+      batch.update(profRef, {
+        title: cleanTitle,
+        updatedAt: serverTimestamp(),
+      });
+      ops++;
+    }
+    if (invRef) {
+      batch.update(invRef, {
+        title: cleanTitle,
+        updatedAt: serverTimestamp(),
+      });
+      ops++;
+    }
+
+    if (ops > 0) {
+      await batch.commit();
+    }
+    return cleanTitle;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+    return cleanTitle;
   }
 }
 
@@ -1813,6 +2024,7 @@ export async function updateTaskListInFirestore(
       name: serialized.name,
       description: serialized.description,
       order: serialized.order,
+      listType: serialized.listType,
       versioned: serialized.versioned,
       updatedAt: serverTimestamp(),
     });
@@ -2383,8 +2595,11 @@ export async function syncTenantSubcollectionMemberUids(
           if (typeof data.description !== 'string') patch.description = '';
           if (!Array.isArray(data.checklist)) patch.checklist = [];
           if (!Array.isArray(data.attachments)) patch.attachments = [];
+          if (!Array.isArray(data.timeLogs)) patch.timeLogs = [];
           if (!Array.isArray(data.history)) patch.history = [];
           if (!Array.isArray(data.blockedByIds)) patch.blockedByIds = [];
+          if (!Array.isArray(data.dependencies)) patch.dependencies = [];
+          if (!Array.isArray(data.breakdownItems)) patch.breakdownItems = [];
         }
         if (Object.keys(patch).length > 0) {
           patch.updatedAt = serverTimestamp();
@@ -2408,6 +2623,32 @@ export async function syncTenantSubcollectionMemberUids(
           pendingOps++;
           await flushIfNeeded();
         }
+      }
+
+      try {
+        const pdQ = isSuperAdmin || !actorUid
+          ? query(collection(db, 'tenants', cleanTenantId, 'personalDemands'))
+          : query(
+              collection(db, 'tenants', cleanTenantId, 'personalDemands'),
+              where('gestorUids', 'array-contains', actorUid)
+            );
+        const pdSnap = await getDocs(pdQ);
+        for (const d of pdSnap.docs) {
+          const data = d.data();
+          const currentGestors = Array.isArray(data.gestorUids)
+            ? (data.gestorUids as string[])
+            : [];
+          if (acceptedGestorUids.some((g) => !currentGestors.includes(g))) {
+            batch.update(d.ref, {
+              gestorUids: sanitizeMemberUids([...currentGestors, ...acceptedGestorUids]),
+              updatedAt: serverTimestamp(),
+            });
+            pendingOps++;
+            await flushIfNeeded();
+          }
+        }
+      } catch {
+        // Ignore if actor lacks list rights on personalDemands
       }
     }
 
@@ -2660,3 +2901,59 @@ export async function saveActiveTenantPreference(uid: string, tenantId: string |
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+export async function createPersonalDemandInFirestore(
+  demand: PersonalDemand,
+  tenantId: string,
+  gestorUids: string[]
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const demandId = sanitizeId(demand.id);
+  const path = `tenants/${cleanTenantId}/personalDemands/${demandId}`;
+  try {
+    const serialized = serializePersonalDemand(demand, cleanTenantId, gestorUids);
+    await setDoc(doc(db, 'tenants', cleanTenantId, 'personalDemands', demandId), {
+      ...serialized,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updatePersonalDemandInFirestore(
+  demand: PersonalDemand,
+  tenantId: string,
+  gestorUids: string[]
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const demandId = sanitizeId(demand.id);
+  const path = `tenants/${cleanTenantId}/personalDemands/${demandId}`;
+  try {
+    const serialized = serializePersonalDemand(demand, cleanTenantId, gestorUids);
+    await updateDoc(doc(db, 'tenants', cleanTenantId, 'personalDemands', demandId), {
+      ownerName: serialized.ownerName,
+      title: serialized.title,
+      completed: serialized.completed,
+      completedDate: serialized.completedDate,
+      order: serialized.order,
+      gestorUids: serialized.gestorUids,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deletePersonalDemandInFirestore(tenantId: string, demandId: string) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const cleanDemandId = sanitizeId(demandId);
+  const path = `tenants/${cleanTenantId}/personalDemands/${cleanDemandId}`;
+  try {
+    await deleteDoc(doc(db, 'tenants', cleanTenantId, 'personalDemands', cleanDemandId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

@@ -19,9 +19,10 @@ import {
   type GanttSpan,
 } from '../domain/views';
 import {
-  canCreateItems,
+  canCreateItemsInList,
   canEditScheduleStructure,
   canToggleCompletion,
+  getAllowedItemTypesForList,
   isListVersioned,
 } from '../domain/permissions';
 import { formatShortDate, getDueTone } from '../utils/format';
@@ -97,8 +98,6 @@ export function TaskGanttView({
   }, []);
 
   const leftPaneWidth = isMobileViewport ? 205 : 420;
-
-  const isGestor = canCreateItems(currentUser.role);
   const displayedLists = selectedListId
     ? lists.filter((l) => l.id === selectedListId)
     : lists;
@@ -123,8 +122,14 @@ export function TaskGanttView({
 
   const dayWidth = SCALE_DAY_WIDTH[scale];
   const timelineWidth = timeline.totalDays * dayWidth;
-  const defaultListId = displayedLists[0]?.id ?? '';
   const listsById = Object.fromEntries(lists.map((l) => [l.id, l]));
+  const creatableList = displayedLists.find((l) =>
+    canCreateItemsInList(currentUser.role, scheduleStatus, l)
+  );
+  const defaultListId = creatableList?.id ?? '';
+  const allowEtapaInDefaultList = creatableList
+    ? getAllowedItemTypesForList(creatableList).includes('etapa')
+    : false;
   const { itemsById: allById } = buildTreeMaps(allItems);
 
   useEffect(() => {
@@ -241,12 +246,13 @@ export function TaskGanttView({
     if (row.kind !== 'item') continue;
     const to = itemLayouts[row.item.id];
     if (!to) continue;
-    for (const blockerId of row.item.blockedByIds ?? []) {
-      const from = itemLayouts[blockerId];
+    const rowDepSummary = getDependencySummary(row.item.id, allItems, allById, progressMap);
+    for (const entry of rowDepSummary.blockerEntries) {
+      const from = itemLayouts[entry.item.id];
       if (!from) continue;
-      const x1 = from.endX;
+      const x1 = entry.type === 'SS' || entry.type === 'SF' ? from.startX : from.endX;
       const y1 = from.centerY;
-      const x2 = to.startX;
+      const x2 = entry.type === 'FF' || entry.type === 'SF' ? to.endX : to.startX;
       const y2 = to.centerY;
       let pathD: string;
       if (x2 >= x1 + 14) {
@@ -254,13 +260,16 @@ export function TaskGanttView({
         pathD = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2 - 4} ${y2}`;
       } else {
         const midY = (y1 + y2) / 2;
-        pathD = `M ${x1} ${y1} L ${x1 + 8} ${y1} L ${x1 + 8} ${midY} L ${x2 - 10} ${midY} L ${x2 - 10} ${y2} L ${x2 - 4} ${y2}`;
+        const exitX = entry.type === 'SS' || entry.type === 'SF' ? x1 - 8 : x1 + 8;
+        const enterX = entry.type === 'FF' || entry.type === 'SF' ? x2 + 10 : x2 - 10;
+        const arrowX = entry.type === 'FF' || entry.type === 'SF' ? x2 + 4 : x2 - 4;
+        pathD = `M ${x1} ${y1} L ${exitX} ${y1} L ${exitX} ${midY} L ${enterX} ${midY} L ${enterX} ${y2} L ${arrowX} ${y2}`;
       }
       dependencyEdges.push({
-        key: `${blockerId}->${row.item.id}`,
-        blockerId,
+        key: `${entry.item.id}->${row.item.id}-${entry.type}`,
+        blockerId: entry.item.id,
         blockedId: row.item.id,
-        active: !from.isCompleted,
+        active: !entry.satisfied,
         d: pathD,
       });
     }
@@ -334,22 +343,24 @@ export function TaskGanttView({
               ))}
             </div>
 
-            {isGestor && defaultListId && (
+            {defaultListId && (
               <div className="flex items-center gap-1.5 pl-1 border-l border-[#D1D5DB]">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenCreateItem({
-                      listId: defaultListId,
-                      parentId: null,
-                      defaultType: 'etapa',
-                    })
-                  }
-                  className="px-2 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>Nova Etapa</span>
-                </button>
+                {allowEtapaInDefaultList && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenCreateItem({
+                        listId: defaultListId,
+                        parentId: null,
+                        defaultType: 'etapa',
+                      })
+                    }
+                    className="px-2 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Nova Etapa</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -579,9 +590,12 @@ export function TaskGanttView({
                   allById,
                   progressMap
                 );
-                const allowComplete =
-                  canToggleCompletion(currentUser.role, item, currentUser.id) &&
-                  !depSummary.isBlocked;
+                const isExecutor = canToggleCompletion(
+                  currentUser.role,
+                  item,
+                  currentUser.id
+                );
+                const allowComplete = isExecutor && !depSummary.isFinishBlocked;
                 const effectiveEndISO = effectiveSpan.endISO ?? item.dueDate;
                 const dueTone = getDueTone(effectiveEndISO, prog.isCompleted, referenceDateISO);
                 const assignee = item.assigneeId ? usersById[item.assigneeId] : null;
@@ -646,38 +660,42 @@ export function TaskGanttView({
                           <span className="w-4 shrink-0" />
                         )}
 
-                        <button
-                          type="button"
-                          disabled={!allowComplete}
-                          onClick={() => onToggleComplete(item.id)}
-                          title={
-                            depSummary.isBlocked
-                              ? `Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                              : undefined
-                          }
-                          aria-label={
-                            depSummary.isBlocked
-                              ? `${item.name} bloqueada por pendências`
-                              : prog.isCompleted
-                                ? `Desmarcar conclusão de ${item.name}`
-                                : `Concluir ${item.name}`
-                          }
-                          className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
-                            prog.isCompleted
-                              ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                              : depSummary.isBlocked
-                                ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
-                                : allowComplete
-                                  ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
-                                  : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
-                          }`}
-                        >
-                          {prog.isCompleted ? (
-                            <Check className="w-2.5 h-2.5 stroke-[2.5]" />
-                          ) : depSummary.isBlocked ? (
-                            <Lock className="w-2 h-2" />
-                          ) : null}
-                        </button>
+                        {currentUser.role !== 'visualizador' && (
+                          <button
+                            type="button"
+                            disabled={!allowComplete}
+                            onClick={() => onToggleComplete(item.id)}
+                            title={
+                              depSummary.isFinishBlocked
+                                ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
+                                : !isExecutor
+                                  ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                                  : undefined
+                            }
+                            aria-label={
+                              depSummary.isFinishBlocked
+                                ? `${item.name} bloqueada por pendências`
+                                : prog.isCompleted
+                                  ? `Desmarcar conclusão de ${item.name}`
+                                  : `Concluir ${item.name}`
+                            }
+                            className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                              prog.isCompleted
+                                ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                                : depSummary.isFinishBlocked
+                                  ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                                  : allowComplete
+                                    ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
+                                    : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                            }`}
+                          >
+                            {prog.isCompleted ? (
+                              <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+                            ) : depSummary.isFinishBlocked ? (
+                              <Lock className="w-2 h-2" />
+                            ) : null}
+                          </button>
+                        )}
 
                         {item.itemType === 'marco' && (
                           <Diamond className="w-3 h-3 text-[#B45309] shrink-0" />

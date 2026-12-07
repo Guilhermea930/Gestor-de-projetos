@@ -98,3 +98,55 @@ test('getCandidateBlockers, getCandidateToBlock, cleanDependenciesOnDelete, and 
   assert.equal(cleanedById['t-3'], undefined);
   assert.ok(!cleanedById['t-4'].blockedByIds?.includes('t-3'));
 });
+
+test('FS, SS, FF, and SF dependency types enforce distinct start/finish rules', () => {
+  const baseItems = INITIAL_ITEMS.map((it) =>
+    it.id === 't-3' || it.id === 't-4'
+      ? { ...it, status: 'pendente' as const, completed: false }
+      : it
+  );
+
+  // 1. SS: t-3 (pendente) blocks t-4 start & finish; once t-3 is em_andamento, both unblock
+  let items = addBlockingLink(baseItems, 't-3', 't-4', 'SS');
+  let byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  let progress = computeAllProgress(items);
+  let summary = getDependencySummary('t-4', items, byId, progress);
+  assert.equal(summary.isStartBlocked, true);
+  assert.equal(summary.isFinishBlocked, true);
+
+  items = items.map((it) => (it.id === 't-3' ? { ...it, status: 'em_andamento' as const } : it));
+  byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  progress = computeAllProgress(items);
+  summary = getDependencySummary('t-4', items, byId, progress);
+  assert.equal(summary.isStartBlocked, false);
+  assert.equal(summary.isFinishBlocked, false);
+
+  // 2. FF: t-3 (em_andamento) allows t-4 start, but blocks t-4 finish until t-3 completes
+  items = addBlockingLink(items, 't-3', 't-4', 'FF');
+  byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  progress = computeAllProgress(items);
+  summary = getDependencySummary('t-4', items, byId, progress);
+  assert.equal(summary.isStartBlocked, false);
+  assert.equal(summary.isFinishBlocked, true);
+
+  items = toggleWorkItemCompletion(items, 't-3', true);
+  byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  progress = computeAllProgress(items);
+  summary = getDependencySummary('t-4', items, byId, progress);
+  assert.equal(summary.isFinishBlocked, false);
+
+  // 3. SF: t-3 (pendente) allows t-4 start, blocks t-4 finish until t-3 starts
+  items = addBlockingLink(baseItems, 't-3', 't-4', 'SF');
+  byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  progress = computeAllProgress(items);
+  summary = getDependencySummary('t-4', items, byId, progress);
+  assert.equal(summary.isStartBlocked, false);
+  assert.equal(summary.isFinishBlocked, true);
+
+  items = items.map((it) => (it.id === 't-3' ? { ...it, status: 'em_andamento' as const } : it));
+  byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  progress = computeAllProgress(items);
+  summary = getDependencySummary('t-4', items, byId, progress);
+  assert.equal(summary.isFinishBlocked, false);
+});
+

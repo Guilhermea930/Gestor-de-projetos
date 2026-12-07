@@ -67,6 +67,8 @@ export interface Project {
   createdAt: string;
 }
 
+export type ListType = 'cronograma' | 'tarefas_adicionais' | 'acoes_extras';
+
 export interface TaskList {
   id: string;
   tenantId: string;
@@ -74,7 +76,22 @@ export interface TaskList {
   name: string;
   description: string;
   order: number;
+  listType?: ListType;
   versioned?: boolean;
+}
+
+export type DependencyType = 'FS' | 'SS' | 'FF' | 'SF';
+
+export interface WorkDependency {
+  itemId: string;
+  type: DependencyType;
+}
+
+export interface BreakdownItem {
+  id: string;
+  title: string;
+  weight: number;
+  completed: boolean;
 }
 
 export interface ChecklistItem {
@@ -125,11 +142,15 @@ export interface WorkItem {
   parentId: string | null;
   itemType: ItemType;
   name: string;
+  weight?: number;
   startDate?: string | null;
   dueDate: string | null;
+  completedDate?: string | null;
   assigneeId: string | null;
   description: string;
   checklist: ChecklistItem[];
+  breakdownEnabled?: boolean;
+  breakdownItems?: BreakdownItem[];
   priority: Priority;
   status: ItemStatus;
   completed: boolean;
@@ -138,6 +159,7 @@ export interface WorkItem {
   history: ActivityEntry[];
   order: number;
   blockedByIds?: string[];
+  dependencies?: WorkDependency[];
 }
 
 export interface TemplateItemBlueprint {
@@ -323,4 +345,18 @@ export interface DailyDigestDispatchLog {
   error: string | null;
   sentAt: string;
 }
+
+export interface PersonalDemand {
+  id: string;
+  tenantId: string;
+  ownerProfileId: string;
+  ownerUid: string;
+  ownerName: string;
+  title: string;
+  completed: boolean;
+  completedDate: string | null;
+  order: number;
+  createdAt: string;
+}
+
 

@@ -5,6 +5,7 @@ import {
   CheckSquare,
   FolderKanban,
   LayoutTemplate,
+  ListChecks,
   LogOut,
   UserPlus,
   Users,
@@ -23,6 +24,7 @@ export type MainSection =
   | 'project'
   | 'team'
   | 'scope'
+  | 'personal'
   | 'templates'
   | 'teams'
   | 'tenants'
@@ -125,15 +127,29 @@ export function LeftRail({
               </button>
 
               {currentUser.role !== 'visualizador' && (
-                <button
-                  type="button"
-                  onClick={() => onSelectSection('scope')}
-                  className={navButtonClass(activeSection === 'scope')}
-                  aria-label="Tarefas"
-                >
-                  <CheckSquare className="w-4 h-4 mb-1" />
-                  <span>Tarefas</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('scope')}
+                    className={navButtonClass(activeSection === 'scope')}
+                    aria-label="Tarefas"
+                  >
+                    <CheckSquare className="w-4 h-4 mb-1" />
+                    <span>Tarefas</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="rail-personal-btn"
+                    onClick={() => onSelectSection('personal')}
+                    className={navButtonClass(activeSection === 'personal')}
+                    aria-label="Demandas Próprias"
+                    title="Demandas Próprias"
+                  >
+                    <ListChecks className="w-4 h-4 mb-1" />
+                    <span>Próprias</span>
+                  </button>
+                </>
               )}
 
               <button

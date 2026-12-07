@@ -17,7 +17,7 @@ import type {
   User,
   WorkItem,
 } from '../types/pm';
-import { filterWorkItems } from '../domain/hierarchy';
+import { filterWorkItems, type MovePosition } from '../domain/hierarchy';
 import { buildProjectTasksExportData } from '../domain/projectTasksExport';
 import { computeMonthlyReportReminderState } from '../domain/planning';
 import {
@@ -29,6 +29,7 @@ import {
   canManageStructure,
   canViewFullPlanning,
   canViewOverview,
+  getAllowedItemTypesForList,
   isListVersioned,
 } from '../domain/permissions';
 import { exportProjectTasksHierarchyPDF } from '../utils/pdfReport';
@@ -104,6 +105,7 @@ interface ProjectViewProps {
   onOpenDeleteProject?: (projectId: string) => void;
   onOpenEditList?: (list: TaskList) => void;
   onMarkReportSent?: (projectId: string) => void;
+  onMoveWorkItem?: (draggedId: string, targetId: string, position: MovePosition) => void;
 }
 
 export function ProjectView({
@@ -152,6 +154,7 @@ export function ProjectView({
   onOpenDeleteProject,
   onOpenEditList,
   onMarkReportSent,
+  onMoveWorkItem,
 }: ProjectViewProps) {
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const isGestor = canManageStructure(currentUser.role);
@@ -221,22 +224,28 @@ export function ProjectView({
     const item = allItemsById[id];
     return Boolean(item && canEditOperationalFields(currentUser.role, item, currentUser.id));
   });
-  const canBulkMove =
-    projectLists.length > 1 &&
-    visibleSelectedIds.some((id) => {
-      const item = allItemsById[id];
-      return Boolean(
-        item &&
-          canEditScheduleStructure(
-            currentUser.role,
-            scheduleGovernance.status,
-            isListVersioned(allListsById[item.listId])
-          )
-      );
-    }) &&
-    projectLists.some((l) =>
-      canEditScheduleStructure(currentUser.role, scheduleGovernance.status, isListVersioned(l))
+  const movableSelectedItems = visibleSelectedIds
+    .map((id) => allItemsById[id])
+    .filter(
+      (item): item is WorkItem =>
+        Boolean(item) &&
+        canEditScheduleStructure(
+          currentUser.role,
+          scheduleGovernance.status,
+          isListVersioned(allListsById[item.listId])
+        )
     );
+  const allowedTargetListIds = projectLists
+    .filter(
+      (l) =>
+        canEditScheduleStructure(currentUser.role, scheduleGovernance.status, isListVersioned(l)) &&
+        movableSelectedItems.some(
+          (item) => item.listId !== l.id && getAllowedItemTypesForList(l).includes(item.itemType)
+        )
+    )
+    .map((l) => l.id);
+  const canBulkMove =
+    projectLists.length > 1 && movableSelectedItems.length > 0 && allowedTargetListIds.length > 0;
   const canBulkDelete = visibleSelectedIds.some((id) => {
     const item = allItemsById[id];
     return Boolean(
@@ -248,6 +257,14 @@ export function ProjectView({
         )
     );
   });
+
+  const activeListObj = selectedListId
+    ? projectLists.find((l) => l.id === selectedListId)
+    : undefined;
+  const hasVersionedProjectList = projectLists.some((l) => isListVersioned(l));
+  const showScheduleGovernanceBar =
+    !isAssistente &&
+    (activeListObj ? isListVersioned(activeListObj) : hasVersionedProjectList);
 
   const handleToggleSelectItem = (itemId: string) => {
     setSelectedItemIds((prev) =>
@@ -511,7 +528,7 @@ export function ProjectView({
               }
             />
 
-            {!isAssistente && (
+            {showScheduleGovernanceBar && (
               <ScheduleGovernanceBar
                 governance={scheduleGovernance}
                 currentUser={currentUser}
@@ -561,22 +578,24 @@ export function ProjectView({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  data-testid="export-project-tasks-pdf-btn"
-                  disabled={projectLists.length === 0}
-                  onClick={handleExportTasksPDF}
-                  title={
-                    projectLists.length === 0
-                      ? 'Crie ao menos uma lista para exportar tarefas em PDF'
-                      : 'Exportar hierarquia de tarefas e marcos visíveis em PDF'
-                  }
-                  aria-label="Exportar tarefas do projeto em PDF"
-                  className="px-2.5 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50 disabled:cursor-not-allowed rounded-[2px] flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <FileDown className="w-3.5 h-3.5" />
-                  <span>Exportar PDF</span>
-                </button>
+                {currentUser.role !== 'visualizador' && (
+                  <button
+                    type="button"
+                    data-testid="export-project-tasks-pdf-btn"
+                    disabled={projectLists.length === 0}
+                    onClick={handleExportTasksPDF}
+                    title={
+                      projectLists.length === 0
+                        ? 'Crie ao menos uma lista para exportar tarefas em PDF'
+                        : 'Exportar hierarquia de tarefas e marcos visíveis em PDF'
+                    }
+                    aria-label="Exportar tarefas do projeto em PDF"
+                    className="px-2.5 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50 disabled:cursor-not-allowed rounded-[2px] flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <FileDown className="w-3.5 h-3.5" />
+                    <span>Exportar PDF</span>
+                  </button>
+                )}
 
                 <div
                   role="group"
@@ -631,6 +650,7 @@ export function ProjectView({
                 <BulkActionToolbar
                   selectedCount={visibleSelectedIds.length}
                   projectLists={projectLists}
+                  allowedTargetListIds={allowedTargetListIds}
                   canBulkStatus={canBulkStatus}
                   canBulkMove={canBulkMove}
                   canBulkDelete={canBulkDelete}
@@ -669,6 +689,7 @@ export function ProjectView({
                   onOpenCreateList={() => onOpenCreateList(project.id)}
                   onOpenEditList={onOpenEditList}
                   onDeleteItem={onDeleteItem}
+                  onMoveWorkItem={onMoveWorkItem}
                   selectedItemIds={visibleSelectedIds}
                   onToggleSelectItem={handleToggleSelectItem}
                   onToggleSelectListItems={handleToggleSelectListItems}
@@ -684,6 +705,7 @@ export function ProjectView({
                 progressMap={progressMap}
                 usersById={usersById}
                 currentUser={currentUser}
+                scheduleStatus={scheduleGovernance.status}
                 referenceDateISO={referenceDateISO}
                 selectedListId={selectedListId}
                 onToggleComplete={onToggleComplete}

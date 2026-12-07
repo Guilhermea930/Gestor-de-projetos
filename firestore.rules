@@ -271,7 +271,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'tenantId', 'projectId', 'name', 'description', 'order',
-          'versioned', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+          'listType', 'versioned', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
         ])
         && data.id == listId
         && isValidId(data.id)
@@ -281,6 +281,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
         && data.description is string && data.description.size() <= 1000
         && data.order is number && data.order >= 0 && data.order <= 10000
+        && (!('listType' in data) || data.listType in ['cronograma', 'tarefas_adicionais', 'acoes_extras'])
         && (!('versioned' in data) || data.versioned is bool)
         && isValidId(data.ownerUid)
         && isStringList(data.memberUids, 25)
@@ -297,9 +298,10 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'tenantId', 'listId', 'projectId', 'parentId', 'itemType', 'name',
-          'startDate', 'dueDate', 'assigneeId', 'description', 'checklist', 'priority',
-          'status', 'completed', 'attachments', 'timeLogs', 'history', 'order', 'blockedByIds',
-          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+          'weight', 'startDate', 'dueDate', 'completedDate', 'assigneeId', 'description',
+          'checklist', 'breakdownEnabled', 'breakdownItems', 'priority',
+          'status', 'completed', 'attachments', 'timeLogs', 'history', 'order',
+          'blockedByIds', 'dependencies', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
         ])
         && data.id == itemId
         && isValidId(data.id)
@@ -310,11 +312,15 @@ service cloud.firestore {
         && (!('parentId' in data) || isValidOptionalId(data.parentId))
         && data.itemType in ['etapa', 'tarefa', 'marco']
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 240
+        && (!('weight' in data) || data.weight == null || (data.weight is number && data.weight > 0 && data.weight <= 1000))
         && (!('startDate' in data) || data.startDate == null || (data.startDate is string && data.startDate.size() <= 20))
         && (!('dueDate' in data) || data.dueDate == null || (data.dueDate is string && data.dueDate.size() <= 20))
+        && (!('completedDate' in data) || data.completedDate == null || (data.completedDate is string && data.completedDate.size() <= 20))
         && (!('assigneeId' in data) || isValidOptionalId(data.assigneeId))
         && data.description is string && data.description.size() <= 4000
         && isMapList(data.checklist, 50)
+        && (!('breakdownEnabled' in data) || data.breakdownEnabled is bool)
+        && (!('breakdownItems' in data) || isMapList(data.breakdownItems, 50))
         && data.priority in ['baixa', 'normal', 'alta', 'urgente']
         && data.status in ['pendente', 'em_andamento', 'revisao', 'concluido', 'encerrado']
         && data.completed is bool
@@ -323,6 +329,7 @@ service cloud.firestore {
         && isMapList(data.history, 200)
         && data.order is number && data.order >= 0 && data.order <= 100000
         && (!('blockedByIds' in data) || isStringList(data.blockedByIds, 30))
+        && (!('dependencies' in data) || isMapList(data.dependencies, 30))
         && isValidId(data.ownerUid)
         && isStringList(data.memberUids, 25)
         && data.createdAt is timestamp
@@ -501,6 +508,34 @@ service cloud.firestore {
         && isValidId(data.ownerUid)
         && isStringList(data.memberUids, 25)
         && data.createdAt is timestamp;
+    }
+
+    function isValidPersonalDemand(data, tenantId, demandId) {
+      return data.keys().hasAll([
+          'id', 'tenantId', 'ownerProfileId', 'ownerUid', 'ownerName',
+          'title', 'completed', 'completedDate', 'order', 'createdDate',
+          'gestorUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tenantId', 'ownerProfileId', 'ownerUid', 'ownerName',
+          'title', 'completed', 'completedDate', 'order', 'createdDate',
+          'gestorUids', 'createdAt', 'updatedAt'
+        ])
+        && data.id == demandId
+        && isValidId(data.id)
+        && data.tenantId == tenantId
+        && isValidId(data.tenantId)
+        && isValidId(data.ownerProfileId)
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.completed is bool
+        && (data.completedDate == null || (data.completedDate is string && data.completedDate.size() <= 20))
+        && data.order is number && data.order >= 0 && data.order <= 100000
+        && data.createdDate is string && data.createdDate.size() <= 20
+        && isStringList(data.gestorUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     // =========================================================================
@@ -851,7 +886,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'description', 'order', 'versioned', 'memberUids', 'updatedAt'
+            'name', 'description', 'order', 'listType', 'versioned', 'memberUids', 'updatedAt'
           ])
           && (isTenantGestor(tenantId) || isProjectAssociatedOperator(tenantId, existing().projectId));
         allow delete: if isValidId(tenantId) && isValidId(listId) && isTenantGestor(tenantId);
@@ -890,7 +925,8 @@ service cloud.firestore {
             (
               incoming().listId == existing().listId &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'description', 'checklist', 'priority', 'status', 'completed',
+                'description', 'checklist', 'breakdownEnabled', 'breakdownItems',
+                'priority', 'status', 'completed', 'completedDate',
                 'attachments', 'timeLogs', 'history', 'updatedAt'
               ]) &&
               hasTenantRoleIn(tenantId, ['gestor', 'operador', 'assistente'])
@@ -898,9 +934,10 @@ service cloud.firestore {
             // Tier 1b: Project-associated Operador full schedule & assignee edit (within same project)
             (
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'listId', 'parentId', 'itemType', 'name', 'startDate', 'dueDate', 'assigneeId',
-                'description', 'checklist', 'priority', 'status', 'completed',
-                'attachments', 'timeLogs', 'history', 'order', 'blockedByIds', 'memberUids', 'updatedAt'
+                'listId', 'parentId', 'itemType', 'name', 'weight', 'startDate', 'dueDate',
+                'completedDate', 'assigneeId', 'description', 'checklist', 'breakdownEnabled',
+                'breakdownItems', 'priority', 'status', 'completed', 'attachments', 'timeLogs',
+                'history', 'order', 'blockedByIds', 'dependencies', 'memberUids', 'updatedAt'
               ]) &&
               (
                 incoming().listId == existing().listId ||
@@ -914,9 +951,10 @@ service cloud.firestore {
             // Tier 1: Gestor full edit (including moving across lists within the same project)
             (
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'listId', 'parentId', 'itemType', 'name', 'startDate', 'dueDate', 'assigneeId',
-                'description', 'checklist', 'priority', 'status', 'completed',
-                'attachments', 'timeLogs', 'history', 'order', 'blockedByIds', 'memberUids', 'updatedAt'
+                'listId', 'parentId', 'itemType', 'name', 'weight', 'startDate', 'dueDate',
+                'completedDate', 'assigneeId', 'description', 'checklist', 'breakdownEnabled',
+                'breakdownItems', 'priority', 'status', 'completed', 'attachments', 'timeLogs',
+                'history', 'order', 'blockedByIds', 'dependencies', 'memberUids', 'updatedAt'
               ]) &&
               (
                 incoming().listId == existing().listId ||
@@ -1115,6 +1153,63 @@ service cloud.firestore {
           && incoming().createdAt == request.time;
         allow update: if false;
         allow delete: if isValidId(tenantId) && isValidId(logId) && isTenantGestor(tenantId);
+      }
+
+      // Personal Demands (Private per collaborator + visible to tenant gestores)
+      match /personalDemands/{demandId} {
+        allow get: if isValidId(tenantId) && isValidId(demandId) && isAuthed() && (
+          isAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          (isTenantGestor(tenantId) && 'gestorUids' in existing() && request.auth.uid in existing().gestorUids)
+        );
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().ownerUid == request.auth.uid ||
+          ('gestorUids' in existing() && request.auth.uid in existing().gestorUids)
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(demandId)
+          && isAuthed()
+          && isValidPersonalDemand(incoming(), tenantId, demandId)
+          && incoming().ownerUid == request.auth.uid
+          && isTenantOperationalWriter(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(tenantId)
+          && isValidId(demandId)
+          && isAuthed()
+          && isValidPersonalDemand(incoming(), tenantId, demandId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerProfileId == existing().ownerProfileId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'ownerName', 'title', 'completed', 'completedDate', 'order', 'gestorUids', 'updatedAt'
+              ]) &&
+              existing().ownerUid == request.auth.uid &&
+              isTenantOperationalWriter(tenantId)
+            ) ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['gestorUids', 'updatedAt']) &&
+              isTenantGestor(tenantId)
+            )
+          );
+        allow delete: if isValidId(tenantId)
+          && isValidId(demandId)
+          && isAuthed()
+          && (
+            isAdmin() ||
+            (
+              existing().ownerUid == request.auth.uid &&
+              isTenantOperationalWriter(tenantId)
+            )
+          );
       }
     }
   }

@@ -6,12 +6,13 @@ import {
   resolveDocumentAccessUids,
   sanitizeAttachmentsForFirestore,
   sanitizeMemberUids,
+  serializePersonalDemand,
   serializeProject,
   serializeProjectPlanning,
   serializeTaskList,
   serializeWorkItem,
 } from './payloads';
-import type { Project, ProjectPlanning, TaskList, WorkItem } from '../types/pm';
+import type { PersonalDemand, Project, ProjectPlanning, TaskList, WorkItem } from '../types/pm';
 
 test('serializeWorkItem enforces blueprint maxLength, strips blob URLs, and persists safe data URLs', () => {
   const longName = 'X'.repeat(400);
@@ -263,6 +264,85 @@ test('serializeWorkItem sanitizes timeLogs across running, paused, and finalized
   assert.equal(out.timeLogs[0].accumulatedSeconds, 1850);
   assert.equal(out.timeLogs[0].status, 'paused');
 });
+
+test('serializeWorkItem preserves weight, completedDate, breakdown, and typed dependencies while serializeTaskList preserves listType', () => {
+  const item: WorkItem = {
+    id: 'item-custom',
+    tenantId: 'tenant-alpha',
+    listId: 'list-1',
+    projectId: 'proj-1',
+    parentId: null,
+    itemType: 'etapa',
+    name: 'Etapa com peso',
+    weight: 4,
+    startDate: '2026-11-20',
+    dueDate: '2026-11-30',
+    completedDate: '2026-11-28',
+    assigneeId: 'u-1',
+    description: '',
+    checklist: [],
+    breakdownEnabled: true,
+    breakdownItems: [
+      { id: 'b 1', title: 'Passo 1', weight: 30, completed: true },
+      { id: 'b 2', title: 'Passo 2', weight: 70, completed: false },
+    ],
+    priority: 'normal',
+    status: 'em_andamento',
+    completed: false,
+    attachments: [],
+    history: [],
+    order: 1,
+    dependencies: [{ itemId: 'pred-1', type: 'FF' }],
+    blockedByIds: ['pred-1'],
+  };
+
+  const out = serializeWorkItem(item, 'tenant-alpha', 'owner-uid', ['uid-1']);
+  assert.equal(out.weight, 4);
+  assert.equal(out.completedDate, '2026-11-28');
+  assert.equal(out.breakdownEnabled, true);
+  assert.equal(out.breakdownItems.length, 2);
+  assert.equal(out.breakdownItems[0].id, 'b-1');
+  assert.equal(out.breakdownItems[0].weight, 30);
+  assert.deepEqual(out.dependencies, [{ itemId: 'pred-1', type: 'FF' }]);
+  assert.deepEqual(out.blockedByIds, ['pred-1']);
+
+  const extrasList: TaskList = {
+    id: 'list-extra',
+    tenantId: 'tenant-alpha',
+    projectId: 'proj-1',
+    name: 'Ações Extras',
+    description: '',
+    order: 3,
+    listType: 'acoes_extras',
+  };
+  const outList = serializeTaskList(extrasList, 'owner-uid', ['uid-1']);
+  assert.equal(outList.listType, 'acoes_extras');
+  assert.equal(outList.versioned, false);
+});
+
+test('serializePersonalDemand enforces blueprint limits, optional completedDate, and gestorUids', () => {
+  const demand: PersonalDemand = {
+    id: 'pd 1!',
+    tenantId: 'tenant-alpha',
+    ownerProfileId: 'u-op',
+    ownerUid: 'uid-op',
+    ownerName: 'Lucas',
+    title: 'A'.repeat(300),
+    completed: true,
+    completedDate: '2026-12-05',
+    order: 3,
+    createdAt: '2026-12-04',
+  };
+  const out = serializePersonalDemand(demand, 'tenant-alpha', ['uid-gestor-1', 'bad uid']);
+  assert.equal(out.id, 'pd-1-');
+  assert.equal(out.title.length, BLUEPRINT_LIMITS.WORK_ITEM_NAME_MAX);
+  assert.equal(out.completed, true);
+  assert.equal(out.completedDate, '2026-12-05');
+  assert.equal(out.createdDate, '2026-12-04');
+  assert.deepEqual(out.gestorUids, ['uid-gestor-1']);
+});
+
+
 
 
 

@@ -7,6 +7,7 @@ import {
   toggleWorkItemCompletion,
 } from './hierarchy';
 import {
+  canEditBreakdown,
   canManageStructure,
   canManageTemplates,
   canToggleCompletion,
@@ -147,9 +148,19 @@ test('RBAC permissions enforce 4-role boundaries', () => {
   const taskOfAssistente = INITIAL_ITEMS.find((i) => i.id === 't-2')!;
   const taskOfOperador = INITIAL_ITEMS.find((i) => i.id === 't-1')!;
   assert.equal(canToggleCompletion('visualizador', taskOfOperador, visualizador.id), false);
-  assert.equal(canToggleCompletion('operador', taskOfAssistente, operador.id), true);
+  // Executor-only rule: operador and gestor cannot complete tasks assigned to someone else
+  assert.equal(canToggleCompletion('operador', taskOfAssistente, operador.id), false);
+  assert.equal(canToggleCompletion('gestor', taskOfAssistente, gestor.id), false);
+  assert.equal(canToggleCompletion('gestor', { ...taskOfAssistente, assigneeId: gestor.id }, gestor.id), true);
+  assert.equal(canToggleCompletion('operador', taskOfOperador, operador.id), true);
   assert.equal(canToggleCompletion('assistente', taskOfAssistente, assistente.id), true);
   assert.equal(canToggleCompletion('assistente', taskOfOperador, assistente.id), false);
+
+  assert.equal(canEditBreakdown('assistente', taskOfAssistente, assistente.id), true);
+  assert.equal(canEditBreakdown('assistente', taskOfOperador, assistente.id), false);
+  assert.equal(canEditBreakdown('operador', taskOfAssistente, operador.id), true);
+  assert.equal(canEditBreakdown('gestor', taskOfAssistente, gestor.id), true);
+  assert.equal(canEditBreakdown('visualizador', taskOfOperador, visualizador.id), false);
 
   // Assistente only sees items assigned to themselves
   assert.equal(isItemVisibleToUser(taskOfAssistente, assistente, projectsById), true);
@@ -493,4 +504,241 @@ test('filterWorkItems filters consolidated tasks by owner teamId', () => {
   assert.ok(engTasks.every((i) => projectsById[i.projectId]?.teamId === 'team-eng'));
 });
 
+test('manual etapa weights drive weighted progress across stages and collections', () => {
+  const weightedItems = [
+    {
+      ...INITIAL_ITEMS[0],
+      id: 'w-et-1',
+      listId: 'w-list',
+      parentId: null,
+      itemType: 'etapa' as const,
+      weight: 3,
+      completed: true,
+      status: 'concluido' as const,
+      order: 1,
+    },
+    {
+      ...INITIAL_ITEMS[0],
+      id: 'w-et-2',
+      listId: 'w-list',
+      parentId: null,
+      itemType: 'etapa' as const,
+      weight: 1,
+      completed: false,
+      status: 'pendente' as const,
+      order: 2,
+    },
+  ];
+  const progressMap = computeAllProgress(weightedItems);
+  assert.equal(progressMap['w-et-1'].percent, 100);
+  assert.equal(progressMap['w-et-2'].percent, 0);
+
+  // (100 * 3 + 0 * 1) / 4 = 75%
+  const collectionProg = computeAllProgress([
+    ...weightedItems,
+    {
+      ...INITIAL_ITEMS[1],
+      id: 'w-parent',
+      listId: 'w-list',
+      parentId: null,
+      itemType: 'etapa' as const,
+      completed: false,
+      status: 'em_andamento' as const,
+      order: 3,
+    },
+  ]);
+  void collectionProg;
+
+  // Verify directly via child etapas under a parent etapa
+  const nestedWeighted = [
+    { ...weightedItems[0], id: 'w-root', weight: 1, completed: false, status: 'em_andamento' as const },
+    { ...weightedItems[0], id: 'w-c1', parentId: 'w-root', weight: 3, completed: true },
+    { ...weightedItems[1], id: 'w-c2', parentId: 'w-root', weight: 1, completed: false },
+  ];
+  assert.equal(computeAllProgress(nestedWeighted)['w-root'].percent, 75);
+});
+
+test('activity breakdown calculates weighted sub-item percentage and falls back to 0/100 when disabled or empty', () => {
+  const baseTask = {
+    ...INITIAL_ITEMS[1],
+    id: 'brk-task',
+    parentId: null,
+    completed: false,
+    status: 'em_andamento' as const,
+    breakdownEnabled: true,
+    breakdownItems: [
+      { id: 'b1', title: 'Marcar reunião', weight: 30, completed: true },
+      { id: 'b2', title: 'Fazer reunião', weight: 50, completed: true },
+      { id: 'b3', title: 'Inserir no sistema', weight: 10, completed: false },
+      { id: 'b4', title: 'Validar com cliente', weight: 10, completed: false },
+    ],
+  };
+
+  let progress = computeAllProgress([baseTask]);
+  assert.equal(progress['brk-task'].percent, 80);
+  assert.equal(progress['brk-task'].completedUnits, 2);
+  assert.equal(progress['brk-task'].totalUnits, 4);
+
+  // Disabled falls back to 0% / 100%
+  progress = computeAllProgress([{ ...baseTask, breakdownEnabled: false }]);
+  assert.equal(progress['brk-task'].percent, 0);
+
+  // toggleWorkItemCompletion preserves explicit completedDateISO and clears it on reopen
+  const completed = toggleWorkItemCompletion([baseTask], 'brk-task', true, '2026-11-28');
+  assert.equal(completed[0].completedDate, '2026-11-28');
+  const reopened = toggleWorkItemCompletion(completed, 'brk-task', false);
+  assert.equal(reopened[0].completedDate, null);
+});
+
+test('assentamentos weight summary validates 100% total and computes remaining weight to 100', async () => {
+  const { computeBreakdownWeightSummary, getNextBreakdownDefaultWeight } = await import('./hierarchy');
+
+  assert.equal(getNextBreakdownDefaultWeight([]), 100);
+  assert.equal(getNextBreakdownDefaultWeight([{ id: '1', title: 'A', weight: 30, completed: false }]), 70);
+  assert.equal(
+    getNextBreakdownDefaultWeight([
+      { id: '1', title: 'A', weight: 30, completed: false },
+      { id: '2', title: 'B', weight: 50, completed: false },
+    ]),
+    20
+  );
+  assert.equal(
+    getNextBreakdownDefaultWeight([
+      { id: '1', title: 'A', weight: 60, completed: false },
+      { id: '2', title: 'B', weight: 40, completed: false },
+    ]),
+    0
+  );
+
+  const under = computeBreakdownWeightSummary({
+    breakdownEnabled: true,
+    breakdownItems: [{ id: '1', title: 'A', weight: 80, completed: false }],
+  });
+  assert.equal(under.isValid100, false);
+  assert.equal(under.remainingTo100, 20);
+  assert.ok(under.errorMessage?.includes('faltam 20%'));
+
+  const over = computeBreakdownWeightSummary({
+    breakdownEnabled: true,
+    breakdownItems: [
+      { id: '1', title: 'A', weight: 70, completed: false },
+      { id: '2', title: 'B', weight: 45, completed: false },
+    ],
+  });
+  assert.equal(over.isValid100, false);
+  assert.equal(over.excessOver100, 15);
+  assert.ok(over.errorMessage?.includes('reduza 15%'));
+
+  const exactFloat = computeBreakdownWeightSummary({
+    breakdownEnabled: true,
+    breakdownItems: [
+      { id: '1', title: 'A', weight: 33.3, completed: false },
+      { id: '2', title: 'B', weight: 33.3, completed: false },
+      { id: '3', title: 'C', weight: 33.4, completed: false },
+    ],
+  });
+  assert.equal(exactFloat.isValid100, true);
+  assert.equal(exactFloat.errorMessage, null);
+
+  const emptyOrDisabled = computeBreakdownWeightSummary({
+    breakdownEnabled: true,
+    breakdownItems: [],
+  });
+  assert.equal(emptyOrDisabled.isValid100, true);
+});
+
+test('moveWorkItemInList reorders siblings, nests inside etapa, and blocks invalid targets or cycles', async () => {
+  const { moveWorkItemInList } = await import('./hierarchy');
+
+  const baseItems = [
+    {
+      ...INITIAL_ITEMS[0],
+      id: 'et-a',
+      listId: 'list-drag',
+      parentId: null,
+      itemType: 'etapa' as const,
+      order: 1,
+    },
+    {
+      ...INITIAL_ITEMS[1],
+      id: 't-a',
+      listId: 'list-drag',
+      parentId: null,
+      itemType: 'tarefa' as const,
+      order: 2,
+    },
+    {
+      ...INITIAL_ITEMS[1],
+      id: 't-b',
+      listId: 'list-drag',
+      parentId: null,
+      itemType: 'tarefa' as const,
+      order: 3,
+    },
+    {
+      ...INITIAL_ITEMS[0],
+      id: 'et-sub',
+      listId: 'list-drag',
+      parentId: 'et-a',
+      itemType: 'etapa' as const,
+      order: 1,
+    },
+    {
+      ...INITIAL_ITEMS[1],
+      id: 't-other-list',
+      listId: 'list-other',
+      parentId: null,
+      itemType: 'tarefa' as const,
+      order: 1,
+    },
+  ];
+
+  // Reorder t-b before t-a
+  const reordered = moveWorkItemInList({
+    items: baseItems,
+    draggedId: 't-b',
+    targetId: 't-a',
+    position: 'before',
+  });
+  assert.equal(reordered.find((i) => i.id === 't-b')?.order, 2);
+  assert.equal(reordered.find((i) => i.id === 't-a')?.order, 3);
+
+  // Nest t-a inside etapa et-a
+  const nested = moveWorkItemInList({
+    items: reordered,
+    draggedId: 't-a',
+    targetId: 'et-a',
+    position: 'inside',
+  });
+  const nestedTask = nested.find((i) => i.id === 't-a');
+  assert.equal(nestedTask?.parentId, 'et-a');
+  assert.equal(nestedTask?.order, 2);
+
+  // Reject nesting inside non-etapa
+  const rejectedNonEtapa = moveWorkItemInList({
+    items: nested,
+    draggedId: 't-b',
+    targetId: 't-a',
+    position: 'inside',
+  });
+  assert.equal(rejectedNonEtapa, nested);
+
+  // Reject ancestor -> descendant cycle (moving et-a inside et-sub)
+  const rejectedCycle = moveWorkItemInList({
+    items: nested,
+    draggedId: 'et-a',
+    targetId: 'et-sub',
+    position: 'inside',
+  });
+  assert.equal(rejectedCycle, nested);
+
+  // Reject cross-list move
+  const rejectedCrossList = moveWorkItemInList({
+    items: nested,
+    draggedId: 't-b',
+    targetId: 't-other-list',
+    position: 'after',
+  });
+  assert.equal(rejectedCrossList, nested);
+});
 

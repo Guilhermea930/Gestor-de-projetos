@@ -5,11 +5,15 @@ export const MUTABLE_WORK_ITEM_KEYS: readonly (keyof WorkItem)[] = [
   'parentId',
   'itemType',
   'name',
+  'weight',
   'startDate',
   'dueDate',
+  'completedDate',
   'assigneeId',
   'description',
   'checklist',
+  'breakdownEnabled',
+  'breakdownItems',
   'priority',
   'status',
   'completed',
@@ -18,6 +22,7 @@ export const MUTABLE_WORK_ITEM_KEYS: readonly (keyof WorkItem)[] = [
   'history',
   'order',
   'blockedByIds',
+  'dependencies',
 ];
 
 export interface PendingWorkItemEntry {

@@ -2,17 +2,28 @@ import { useMemo, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import type {
   ComputedProgress,
+  DependencyType,
   ItemType,
   ListTemplate,
+  ListType,
   Priority,
   Project,
   TaskList,
   Team,
   User,
+  WorkDependency,
   WorkItem,
 } from '../types/pm';
-import { formatWorkItemHierarchyLabel } from '../domain/dependencies';
-import { getAssignableUsers, isListVersioned, ROLE_METADATA } from '../domain/permissions';
+import {
+  DEPENDENCY_TYPE_OPTIONS,
+  formatWorkItemHierarchyLabel,
+} from '../domain/dependencies';
+import {
+  getAllowedItemTypesForList,
+  getAssignableUsers,
+  getListType,
+  ROLE_METADATA,
+} from '../domain/permissions';
 import { computeAssistantRecommendation } from '../domain/workload';
 import { AssigneePicker, AssistantWorkloadHint } from './AssigneePicker';
 
@@ -70,12 +81,14 @@ interface CreateModalsProps {
     name: string;
     description: string;
     templateId: string | null;
+    listType: ListType;
     versioned: boolean;
   }) => void;
   onUpdateList?: (data: {
     listId: string;
     name: string;
     description: string;
+    listType: ListType;
     versioned: boolean;
   }) => void;
   onCreateItem: (data: {
@@ -84,12 +97,14 @@ interface CreateModalsProps {
     parentId: string | null;
     itemType: ItemType;
     name: string;
+    weight?: number;
     startDate: string | null;
     dueDate: string | null;
     assigneeId: string | null;
     priority: Priority;
     description: string;
     blockedByIds: string[];
+    dependencies?: WorkDependency[];
   }) => void;
 }
 
@@ -194,6 +209,7 @@ export function CreateModals({
           <CreateItemForm
             key={`${modal.projectId}-${modal.listId}-${modal.parentId ?? 'root'}-${modal.defaultType}`}
             modal={modal}
+            targetList={lists.find((l) => l.id === modal.listId)}
             users={users}
             allItems={items}
             progressMap={progressMap}
@@ -805,6 +821,86 @@ function DeleteProjectConfirm({
   );
 }
 
+const LIST_TYPE_OPTIONS: Array<{
+  value: ListType;
+  label: string;
+  tag: string;
+  description: string;
+}> = [
+  {
+    value: 'cronograma',
+    label: 'Lista Cronograma',
+    tag: 'Versionamento controlado',
+    description:
+      'Substitui a lista versionada: após o cronograma entrar em vigor, bloqueia inserções, exclusões, alteração de prazos, pesos e dependências. Apenas o executor e informações internas das atividades podem ser ajustados.',
+  },
+  {
+    value: 'tarefas_adicionais',
+    label: 'Tarefas adicionais',
+    tag: 'Sem versionamento · nos relatórios',
+    description:
+      'Não exige versionamento e o botão de versionamento fica oculto nesta lista. Pode ser editada livremente a qualquer momento e suas entregas entram normalmente no relatório mensal.',
+  },
+  {
+    value: 'acoes_extras',
+    label: 'Ações extras',
+    tag: 'Sem versionamento · fora dos relatórios',
+    description:
+      'Não exige versionamento, não aparece nos relatórios do projeto e aceita exclusivamente ações do tipo Tarefa (sem etapas ou marcos).',
+  },
+];
+
+function ListTypeSelector({
+  value,
+  onChange,
+  idPrefix,
+}: {
+  value: ListType;
+  onChange: (nextType: ListType) => void;
+  idPrefix: string;
+}) {
+  const activeOption =
+    LIST_TYPE_OPTIONS.find((opt) => opt.value === value) ?? LIST_TYPE_OPTIONS[0];
+
+  return (
+    <div className="space-y-2">
+      <span className="block text-[11px] font-medium text-[#4B5563]">
+        Tipo da Lista *
+      </span>
+      <div className="grid grid-cols-1 gap-1.5" role="radiogroup" aria-label="Tipo da lista">
+        {LIST_TYPE_OPTIONS.map((opt) => {
+          const isSelected = value === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              data-testid={`${idPrefix}-type-${opt.value}`}
+              onClick={() => onChange(opt.value)}
+              className={`w-full text-left px-3 py-2 border rounded-[2px] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                isSelected
+                  ? 'border-[#18191C] bg-[#F3F4F6] text-[#111827]'
+                  : 'border-[#E4E6EB] bg-white text-[#374151] hover:bg-[#F9FAFB]'
+              }`}
+            >
+              <span className="text-[12px] font-semibold">{opt.label}</span>
+              <span className="text-[10px] font-mono text-[#6B7280]">{opt.tag}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div
+        data-testid={`${idPrefix}-type-description`}
+        className="p-2.5 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px] text-[11px] text-[#374151] leading-relaxed"
+      >
+        <strong className="text-[#111827]">{activeOption.label}:</strong>{' '}
+        {activeOption.description}
+      </div>
+    </div>
+  );
+}
+
 function CreateListForm({
   projectId,
   templates,
@@ -819,13 +915,14 @@ function CreateListForm({
     name: string;
     description: string;
     templateId: string | null;
+    listType: ListType;
     versioned: boolean;
   }) => void;
 }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [templateId, setTemplateId] = useState<string>('');
-  const [versioned, setVersioned] = useState(true);
+  const [listType, setListType] = useState<ListType>('cronograma');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -835,14 +932,15 @@ function CreateListForm({
       name: name.trim(),
       description: description.trim(),
       templateId: templateId || null,
-      versioned,
+      listType,
+      versioned: listType === 'cronograma',
     });
   };
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
       <ModalHeader title="Nova Lista de Tarefas" onClose={onClose} />
-      <div className="p-4 space-y-3">
+      <div className="p-4 space-y-3 overflow-y-auto">
         <div>
           <label htmlFor="list-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
             Nome da Lista *
@@ -887,24 +985,9 @@ function CreateListForm({
             className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
           />
         </div>
-        <label
-          htmlFor="list-versioned"
-          className="flex items-start gap-2.5 p-2.5 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px] cursor-pointer"
-        >
-          <input
-            id="list-versioned"
-            type="checkbox"
-            checked={versioned}
-            onChange={(e) => setVersioned(e.target.checked)}
-            className="mt-0.5 w-3.5 h-3.5 accent-[#18191C] cursor-pointer"
-          />
-          <span className="text-[11px] text-[#374151] leading-snug">
-            <strong className="block text-[#111827]">Lista versionada</strong>
-            Quando marcada, qualquer edição de estrutura, prazo ou exclusão após o cronograma entrar em vigor exige abrir nova revisão com justificativa. Desmarque para permitir edição livre.
-          </span>
-        </label>
+        <ListTypeSelector value={listType} onChange={setListType} idPrefix="create-list" />
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2">
+      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}
@@ -934,12 +1017,13 @@ function EditListForm({
     listId: string;
     name: string;
     description: string;
+    listType: ListType;
     versioned: boolean;
   }) => void;
 }) {
   const [name, setName] = useState(list.name);
   const [description, setDescription] = useState(list.description);
-  const [versioned, setVersioned] = useState(isListVersioned(list));
+  const [listType, setListType] = useState<ListType>(getListType(list));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -948,14 +1032,15 @@ function EditListForm({
       listId: list.id,
       name: name.trim(),
       description: description.trim(),
-      versioned,
+      listType,
+      versioned: listType === 'cronograma',
     });
   };
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
       <ModalHeader title={`Editar Lista — ${list.name}`} onClose={onClose} />
-      <div className="p-4 space-y-3">
+      <div className="p-4 space-y-3 overflow-y-auto">
         <div>
           <label htmlFor="edit-list-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
             Nome da Lista *
@@ -979,24 +1064,9 @@ function EditListForm({
             className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
           />
         </div>
-        <label
-          htmlFor="edit-list-versioned"
-          className="flex items-start gap-2.5 p-2.5 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px] cursor-pointer"
-        >
-          <input
-            id="edit-list-versioned"
-            type="checkbox"
-            checked={versioned}
-            onChange={(e) => setVersioned(e.target.checked)}
-            className="mt-0.5 w-3.5 h-3.5 accent-[#18191C] cursor-pointer"
-          />
-          <span className="text-[11px] text-[#374151] leading-snug">
-            <strong className="block text-[#111827]">Lista versionada</strong>
-            Alterações nesta configuração são registradas no histórico de ações do projeto.
-          </span>
-        </label>
+        <ListTypeSelector value={listType} onChange={setListType} idPrefix="edit-list" />
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2">
+      <div className="px-4 py-3 bg-[#F9FAFB] border-t border-[#E4E6EB] flex justify-end gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}
@@ -1017,6 +1087,7 @@ function EditListForm({
 
 function CreateItemForm({
   modal,
+  targetList,
   users,
   allItems,
   progressMap,
@@ -1025,6 +1096,7 @@ function CreateItemForm({
   onSubmit,
 }: {
   modal: Extract<ModalState, { kind: 'create-item' }>;
+  targetList?: TaskList;
   users: User[];
   allItems: WorkItem[];
   progressMap?: Record<string, ComputedProgress>;
@@ -1036,22 +1108,30 @@ function CreateItemForm({
     parentId: string | null;
     itemType: ItemType;
     name: string;
+    weight?: number;
     startDate: string | null;
     dueDate: string | null;
     assigneeId: string | null;
     priority: Priority;
     description: string;
     blockedByIds: string[];
+    dependencies?: WorkDependency[];
   }) => void;
 }) {
-  const [itemType, setItemType] = useState<ItemType>(modal.defaultType);
+  const allowedTypes = getAllowedItemTypesForList(targetList);
+  const initialType: ItemType = allowedTypes.includes(modal.defaultType)
+    ? modal.defaultType
+    : allowedTypes[0];
+  const [itemType, setItemType] = useState<ItemType>(initialType);
+  const [weightInput, setWeightInput] = useState<string>('1');
   const [name, setName] = useState('');
   const [startDate, setStartDate] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
   const [priority, setPriority] = useState<Priority>('normal');
   const [description, setDescription] = useState('');
-  const [blockedByIds, setBlockedByIds] = useState<string[]>([]);
+  const [selectedDeps, setSelectedDeps] = useState<WorkDependency[]>([]);
+  const [depType, setDepType] = useState<DependencyType>('FS');
   const projectItemsById = Object.fromEntries(projectItems.map((p) => [p.id, p]));
   const assignableUsers = useMemo(() => getAssignableUsers(users), [users]);
   const assistantRecommendation = useMemo(
@@ -1064,6 +1144,10 @@ function CreateItemForm({
     [users, allItems, progressMap]
   );
 
+  const selectedDepIds = new Set(selectedDeps.map((d) => d.itemId));
+  const selectedDepRule =
+    DEPENDENCY_TYPE_OPTIONS.find((opt) => opt.type === depType)?.rule ?? '';
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -1072,18 +1156,25 @@ function CreateItemForm({
     if (normalizedStart && normalizedDue && normalizedStart > normalizedDue) {
       normalizedStart = normalizedDue;
     }
+    const parsedWeight = Number(weightInput);
+    const effectiveWeight =
+      itemType === 'etapa' && Number.isFinite(parsedWeight) && parsedWeight > 0
+        ? parsedWeight
+        : undefined;
     onSubmit({
       projectId: modal.projectId,
       listId: modal.listId,
       parentId: modal.parentId,
       itemType,
       name: name.trim(),
+      weight: effectiveWeight,
       startDate: normalizedStart,
       dueDate: normalizedDue,
       assigneeId: assigneeId || null,
       priority,
       description: description.trim(),
-      blockedByIds,
+      blockedByIds: selectedDeps.map((d) => d.itemId),
+      dependencies: selectedDeps,
     });
   };
 
@@ -1102,10 +1193,15 @@ function CreateItemForm({
               onChange={(e) => setItemType(e.target.value as ItemType)}
               className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
             >
-              <option value="etapa">Etapa</option>
-              <option value="tarefa">Tarefa</option>
-              <option value="marco">Marco</option>
+              {allowedTypes.includes('etapa') && <option value="etapa">Etapa</option>}
+              {allowedTypes.includes('tarefa') && <option value="tarefa">Tarefa</option>}
+              {allowedTypes.includes('marco') && <option value="marco">Marco</option>}
             </select>
+            {allowedTypes.length === 1 && allowedTypes[0] === 'tarefa' && (
+              <p className="mt-1 text-[10px] text-[#6B7280]">
+                A lista &ldquo;Ações extras&rdquo; aceita apenas atividades do tipo Tarefa.
+              </p>
+            )}
           </div>
           <div>
             <label htmlFor="item-prio" className="block text-[11px] font-medium text-[#4B5563] mb-1">
@@ -1124,6 +1220,26 @@ function CreateItemForm({
             </select>
           </div>
         </div>
+
+        {itemType === 'etapa' && (
+          <div>
+            <label htmlFor="item-weight" className="block text-[11px] font-medium text-[#4B5563] mb-1">
+              Peso da etapa no progresso total
+            </label>
+            <input
+              id="item-weight"
+              type="number"
+              min="0.1"
+              step="0.1"
+              value={weightInput}
+              onChange={(e) => setWeightInput(e.target.value)}
+              className="w-full px-3 py-1.5 text-[12px] font-mono border border-[#D1D5DB] rounded-[2px]"
+            />
+            <p className="mt-1 text-[10px] text-[#6B7280]">
+              Define a representatividade desta etapa no cálculo da porcentagem total da lista e do projeto (padrão: 1).
+            </p>
+          </div>
+        )}
 
         <div>
           <label htmlFor="item-name" className="block text-[11px] font-medium text-[#4B5563] mb-1">
@@ -1215,53 +1331,67 @@ function CreateItemForm({
         </div>
 
         {projectItems.length > 0 && (
-          <div>
-            <label htmlFor="item-blockedby" className="block text-[11px] font-medium text-[#4B5563] mb-1">
-              Bloqueada por (opcional)
+          <div className="space-y-1.5">
+            <label htmlFor="item-blockedby" className="block text-[11px] font-medium text-[#4B5563]">
+              Dependência / Bloqueada por (opcional)
             </label>
-            <select
-              id="item-blockedby"
-              value=""
-              onChange={(e) => {
-                const val = e.target.value;
-                if (val && !blockedByIds.includes(val)) {
-                  setBlockedByIds((prev) => [...prev, val]);
-                }
-              }}
-              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
-            >
-              <option value="">Selecionar atividade bloqueadora...</option>
-              {projectItems
-                .filter((p) => !blockedByIds.includes(p.id))
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {formatWorkItemHierarchyLabel(p, projectItemsById)}
+            <div className="grid grid-cols-[150px_1fr] gap-2">
+              <select
+                id="item-blockedby-type"
+                aria-label="Tipo de dependência"
+                value={depType}
+                onChange={(e) => setDepType(e.target.value as DependencyType)}
+                className="px-2 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-[#F9FAFB] rounded-[2px]"
+              >
+                {DEPENDENCY_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.type} value={opt.type}>
+                    {opt.label}
                   </option>
                 ))}
-            </select>
-            <p className="mt-1 text-[10px] text-[#6B7280]">
-              As atividades selecionadas aqui exibirão esta nova ação automaticamente em &ldquo;Bloqueia&rdquo;.
-            </p>
-            {blockedByIds.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
-                {blockedByIds.map((bId) => {
-                  const target = projectItems.find((p) => p.id === bId);
+              </select>
+              <select
+                id="item-blockedby"
+                value=""
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val && !selectedDepIds.has(val)) {
+                    setSelectedDeps((prev) => [...prev, { itemId: val, type: depType }]);
+                  }
+                }}
+                className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] rounded-[2px]"
+              >
+                <option value="">Selecionar atividade predecessora...</option>
+                {projectItems
+                  .filter((p) => !selectedDepIds.has(p.id))
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {formatWorkItemHierarchyLabel(p, projectItemsById)}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <p className="text-[10px] text-[#6B7280]">{selectedDepRule}</p>
+            {selectedDeps.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {selectedDeps.map((dep) => {
+                  const target = projectItems.find((p) => p.id === dep.itemId);
                   if (!target) return null;
                   const targetLabel = formatWorkItemHierarchyLabel(target, projectItemsById);
                   return (
                     <span
-                      key={bId}
+                      key={dep.itemId}
                       className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] rounded-[2px]"
                     >
-                      <span className="truncate max-w-[240px]" title={targetLabel}>
+                      <span className="font-mono font-semibold text-[10px]">[{dep.type}]</span>
+                      <span className="truncate max-w-[200px]" title={targetLabel}>
                         {targetLabel}
                       </span>
                       <button
                         type="button"
                         onClick={() =>
-                          setBlockedByIds((prev) => prev.filter((id) => id !== bId))
+                          setSelectedDeps((prev) => prev.filter((d) => d.itemId !== dep.itemId))
                         }
-                        aria-label={`Remover bloqueio inicial ${target.name}`}
+                        aria-label={`Remover dependência ${target.name}`}
                         className="cursor-pointer"
                       >
                         <X className="w-3 h-3" />

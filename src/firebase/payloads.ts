@@ -1,9 +1,13 @@
 import type {
   ActivityEntry,
   Attachment,
+  BreakdownItem,
   DailyDigestConfig,
   DailyDigestDispatchLog,
+  DependencyType,
   ListTemplate,
+  ListType,
+  PersonalDemand,
   PlanningReport,
   Project,
   ProjectPlanning,
@@ -13,6 +17,7 @@ import type {
   Team,
   Tenant,
   User,
+  WorkDependency,
   WorkItem,
 } from '../types/pm';
 import {
@@ -40,14 +45,96 @@ export const BLUEPRINT_LIMITS = {
   TIMESTAMP_MAX: 40,
   MEMBER_UIDS_MAX: 25,
   CHECKLIST_MAX: 50,
+  BREAKDOWN_MAX: 50,
   ATTACHMENTS_MAX: 30,
   TIME_LOGS_MAX: 80,
   HISTORY_MAX: 200,
   BLOCKERS_MAX: 30,
+  STAGE_WEIGHT_MAX: 1000,
   TEMPLATE_ITEMS_MAX: 100,
   PLANNING_ARRAY_MAX: 50,
   REVISIONS_MAX: 100,
 } as const;
+
+export function sanitizeOptionalIsoDate(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const [y, m, d] = trimmed.split('-').map(Number);
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const probe = new Date(Date.UTC(y, m - 1, d));
+  if (
+    probe.getUTCFullYear() !== y ||
+    probe.getUTCMonth() + 1 !== m ||
+    probe.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
+export function normalizeDependencyType(raw: unknown): DependencyType {
+  return raw === 'SS' || raw === 'FF' || raw === 'SF' || raw === 'FS' ? raw : 'FS';
+}
+
+export function sanitizeDependenciesForFirestore(
+  deps?: WorkDependency[],
+  blockedByIds?: string[]
+): { dependencies: WorkDependency[]; blockedByIds: string[] } {
+  const seen = new Set<string>();
+  const cleanDeps: WorkDependency[] = [];
+
+  for (const dep of deps ?? []) {
+    if (!dep || typeof dep.itemId !== 'string' || !dep.itemId.trim()) continue;
+    const itemId = sanitizeId(dep.itemId);
+    if (seen.has(itemId)) continue;
+    seen.add(itemId);
+    cleanDeps.push({ itemId, type: normalizeDependencyType(dep.type) });
+    if (cleanDeps.length >= BLUEPRINT_LIMITS.BLOCKERS_MAX) break;
+  }
+
+  for (const bid of blockedByIds ?? []) {
+    if (typeof bid !== 'string' || !bid.trim()) continue;
+    const itemId = sanitizeId(bid);
+    if (seen.has(itemId)) continue;
+    seen.add(itemId);
+    cleanDeps.push({ itemId, type: 'FS' });
+    if (cleanDeps.length >= BLUEPRINT_LIMITS.BLOCKERS_MAX) break;
+  }
+
+  return {
+    dependencies: cleanDeps,
+    blockedByIds: cleanDeps.map((d) => d.itemId),
+  };
+}
+
+export function sanitizeBreakdownItemsForFirestore(items?: BreakdownItem[]): BreakdownItem[] {
+  return (items ?? []).slice(0, BLUEPRINT_LIMITS.BREAKDOWN_MAX).map((sub, idx) => {
+    const numWeight = Number(sub.weight);
+    const weight =
+      Number.isFinite(numWeight) && numWeight > 0
+        ? Math.min(BLUEPRINT_LIMITS.STAGE_WEIGHT_MAX, Math.round(numWeight * 100) / 100)
+        : 1;
+    return {
+      id: sanitizeId(sub.id || `brk-${idx + 1}`, `brk-${idx + 1}`),
+      title: clampNonEmpty(sub.title, 200, 'Subação'),
+      weight,
+      completed: Boolean(sub.completed),
+    };
+  });
+}
+
+export function resolveListTypeForPayload(list: Pick<TaskList, 'listType' | 'versioned'>): ListType {
+  if (
+    list.listType === 'cronograma' ||
+    list.listType === 'tarefas_adicionais' ||
+    list.listType === 'acoes_extras'
+  ) {
+    return list.listType;
+  }
+  return list.versioned === false ? 'tarefas_adicionais' : 'cronograma';
+}
 
 export function sanitizeId(raw: string, fallback = 'id-item'): string {
   const cleaned = raw.trim().replace(/[^a-zA-Z0-9_\-]/g, '-').slice(0, BLUEPRINT_LIMITS.ID_MAX);
@@ -274,6 +361,7 @@ export function serializeProject(project: Project, ownerUid: string, memberUids:
 }
 
 export function serializeTaskList(list: TaskList, ownerUid: string, memberUids: string[]) {
+  const listType = resolveListTypeForPayload(list);
   return {
     id: sanitizeId(list.id),
     tenantId: sanitizeId(list.tenantId),
@@ -281,7 +369,8 @@ export function serializeTaskList(list: TaskList, ownerUid: string, memberUids: 
     name: clampNonEmpty(list.name, BLUEPRINT_LIMITS.LIST_NAME_MAX, 'Lista'),
     description: clampText(list.description, BLUEPRINT_LIMITS.SHORT_DESC_MAX),
     order: Math.max(0, Math.min(10000, Number(list.order) || 0)),
-    versioned: list.versioned !== false,
+    listType,
+    versioned: listType === 'cronograma',
     ownerUid: sanitizeId(ownerUid),
     memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
   };
@@ -293,6 +382,13 @@ export function serializeWorkItem(
   ownerUid: string,
   memberUids: string[]
 ) {
+  const rawWeight = Number(item.weight);
+  const weight =
+    item.itemType === 'etapa' && Number.isFinite(rawWeight) && rawWeight > 0
+      ? Math.min(BLUEPRINT_LIMITS.STAGE_WEIGHT_MAX, Math.round(rawWeight * 100) / 100)
+      : 1;
+  const syncedDeps = sanitizeDependenciesForFirestore(item.dependencies, item.blockedByIds);
+
   return {
     id: sanitizeId(item.id),
     tenantId: sanitizeId(item.tenantId ?? tenantId),
@@ -301,8 +397,10 @@ export function serializeWorkItem(
     parentId: item.parentId ? sanitizeId(item.parentId) : null,
     itemType: item.itemType,
     name: clampNonEmpty(item.name, BLUEPRINT_LIMITS.WORK_ITEM_NAME_MAX, 'Atividade'),
-    startDate: item.startDate ? clampText(item.startDate, BLUEPRINT_LIMITS.DATE_MAX) : null,
-    dueDate: item.dueDate ? clampText(item.dueDate, BLUEPRINT_LIMITS.DATE_MAX) : null,
+    weight,
+    startDate: sanitizeOptionalIsoDate(item.startDate),
+    dueDate: sanitizeOptionalIsoDate(item.dueDate),
+    completedDate: sanitizeOptionalIsoDate(item.completedDate),
     assigneeId: item.assigneeId ? sanitizeId(item.assigneeId) : null,
     description: clampText(item.description, BLUEPRINT_LIMITS.WORK_ITEM_DESC_MAX),
     checklist: (item.checklist ?? []).slice(0, BLUEPRINT_LIMITS.CHECKLIST_MAX).map((c) => ({
@@ -310,6 +408,8 @@ export function serializeWorkItem(
       title: clampNonEmpty(c.title, 200, 'Item'),
       completed: Boolean(c.completed),
     })),
+    breakdownEnabled: Boolean(item.breakdownEnabled),
+    breakdownItems: sanitizeBreakdownItemsForFirestore(item.breakdownItems),
     priority: item.priority,
     status: item.status,
     completed: Boolean(item.completed),
@@ -324,9 +424,8 @@ export function serializeWorkItem(
       detail: clampNonEmpty(h.detail, 1000, '-'),
     })),
     order: Math.max(0, Math.min(100000, Number(item.order) || 0)),
-    blockedByIds: (item.blockedByIds ?? [])
-      .map((id) => sanitizeId(id))
-      .slice(0, BLUEPRINT_LIMITS.BLOCKERS_MAX),
+    blockedByIds: syncedDeps.blockedByIds,
+    dependencies: syncedDeps.dependencies,
     ownerUid: sanitizeId(ownerUid),
     memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
   };
@@ -482,3 +581,25 @@ export function serializeDailyDigestLog(
     memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
   };
 }
+
+export function serializePersonalDemand(
+  demand: PersonalDemand,
+  tenantId: string,
+  gestorUids: string[]
+) {
+  const cleanOwnerUid = sanitizeId(demand.ownerUid);
+  return {
+    id: sanitizeId(demand.id),
+    tenantId: sanitizeId(demand.tenantId || tenantId),
+    ownerProfileId: sanitizeId(demand.ownerProfileId),
+    ownerUid: cleanOwnerUid,
+    ownerName: clampNonEmpty(demand.ownerName, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Colaborador'),
+    title: clampNonEmpty(demand.title, BLUEPRINT_LIMITS.WORK_ITEM_NAME_MAX, 'Demanda'),
+    completed: Boolean(demand.completed),
+    completedDate: sanitizeOptionalIsoDate(demand.completedDate),
+    order: Math.max(0, Math.min(100000, Math.round(Number(demand.order) || 0))),
+    createdDate: clampNonEmpty(demand.createdAt, BLUEPRINT_LIMITS.DATE_MAX, '2026-12-01'),
+    gestorUids: sanitizeMemberUids(gestorUids),
+  };
+}
+

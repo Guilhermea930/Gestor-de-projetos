@@ -97,7 +97,7 @@ export function ScheduleGovernanceBar({
                 </span>
                 <span className="text-[#94A3B8] mx-1.5">·</span>
                 <span className="text-[#4B5563]">
-                  Alterações estruturais bloqueadas (inserção liberada para Gestor e Operador; listas sem versionamento editáveis livremente).
+                  Inclusões, exclusões, pesos, prazos e bloqueios travados nas listas Cronograma (apenas executor e dados internos editáveis).
                 </span>
               </div>
             </>

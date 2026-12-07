@@ -181,6 +181,151 @@ export function buildOverviewReportPDFDoc(report: OverviewReportData): jsPDF {
   doc.line(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y);
   y += 7;
 
+  // --- LINHA DE BASE (BASELINE DO CRONOGRAMA) ---
+  {
+    const { baseline } = report;
+    drawSectionHeading('Linha de Base (Baseline do Cronograma)');
+
+    ensureSpace(64);
+    const gap = 3;
+    const cardW = (CONTENT_WIDTH - gap * 2) / 3;
+    const statusColor: [number, number, number] =
+      baseline.status === 'adiantado'
+        ? [21, 128, 61]
+        : baseline.status === 'atrasado'
+          ? [220, 38, 38]
+          : [29, 78, 216];
+    const signedDelta = `${baseline.deltaPercent >= 0 ? `+${baseline.deltaPercent}` : baseline.deltaPercent}%`;
+
+    const baselineCards = [
+      { title: 'Previsto até a data', value: `${baseline.plannedPercent}%`, color: [71, 85, 105] as [number, number, number] },
+      { title: 'Realizado atual', value: `${baseline.actualPercent}%`, color: [37, 99, 235] as [number, number, number] },
+      { title: 'Situação / Desvio', value: signedDelta, color: statusColor },
+    ];
+
+    baselineCards.forEach((card, idx) => {
+      const cx = MARGIN_X + idx * (cardW + gap);
+      doc.setDrawColor(228, 230, 235);
+      doc.setFillColor(249, 250, 251);
+      doc.rect(cx, y, cardW, 13.5, 'FD');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(107, 114, 128);
+      doc.text(sanitizeWinAnsi(card.title), cx + 2.5, y + 4.3);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11.5);
+      doc.setTextColor(card.color[0], card.color[1], card.color[2]);
+      doc.text(sanitizeWinAnsi(card.value), cx + 2.5, y + 10.6);
+    });
+    y += 16;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(statusColor[0], statusColor[1], statusColor[2]);
+    doc.text(sanitizeWinAnsi(`Status da linha de base: ${baseline.statusLabel}`), MARGIN_X, y + 2);
+    y += 5;
+
+    // Caixa do gráfico vetorial
+    const boxH = 42;
+    doc.setDrawColor(228, 230, 235);
+    doc.setFillColor(255, 255, 255);
+    doc.rect(MARGIN_X, y, CONTENT_WIDTH, boxH, 'FD');
+
+    const chartX = MARGIN_X + 12;
+    const chartW = CONTENT_WIDTH - 17;
+    const chartY = y + 5;
+    const chartH = 26;
+    const pts = baseline.series;
+
+    const xFor = (idx: number) =>
+      pts.length <= 1 ? chartX + chartW / 2 : chartX + (idx / (pts.length - 1)) * chartW;
+    const yFor = (pct: number) =>
+      chartY + chartH - (Math.max(0, Math.min(100, pct)) / 100) * chartH;
+
+    // Grade horizontal
+    for (const tick of [0, 50, 100]) {
+      const ty = yFor(tick);
+      doc.setDrawColor(tick === 0 ? 203 : 226, tick === 0 ? 213 : 232, tick === 0 ? 225 : 240);
+      doc.setLineWidth(0.25);
+      doc.line(chartX, ty, chartX + chartW, ty);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`${tick}%`, chartX - 2, ty + 1, { align: 'right' });
+    }
+
+    // Linha tracejada: Previsto
+    if (pts.length >= 2) {
+      doc.setDrawColor(100, 116, 139);
+      doc.setLineWidth(0.55);
+      doc.setLineDashPattern([2, 1.4], 0);
+      for (let i = 0; i < pts.length - 1; i++) {
+        doc.line(
+          xFor(i),
+          yFor(pts[i].plannedPercent),
+          xFor(i + 1),
+          yFor(pts[i + 1].plannedPercent)
+        );
+      }
+      doc.setLineDashPattern([], 0);
+    }
+
+    // Linha sólida: Realizado
+    const actualPts = pts
+      .map((p, idx) => ({ ...p, idx }))
+      .filter((p) => p.actualPercent !== null);
+    if (actualPts.length >= 2) {
+      doc.setDrawColor(37, 99, 235);
+      doc.setLineWidth(0.75);
+      for (let i = 0; i < actualPts.length - 1; i++) {
+        doc.line(
+          xFor(actualPts[i].idx),
+          yFor(actualPts[i].actualPercent as number),
+          xFor(actualPts[i + 1].idx),
+          yFor(actualPts[i + 1].actualPercent as number)
+        );
+      }
+    }
+
+    // Marcadores e rótulos do eixo X
+    pts.forEach((p, idx) => {
+      const px = xFor(idx);
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(100, 116, 139);
+      doc.setLineWidth(0.4);
+      doc.circle(px, yFor(p.plannedPercent), 0.9, 'FD');
+
+      if (p.actualPercent !== null) {
+        doc.setFillColor(37, 99, 235);
+        doc.setDrawColor(255, 255, 255);
+        doc.circle(px, yFor(p.actualPercent), 1.1, 'FD');
+      }
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(sanitizeWinAnsi(p.label), px, chartY + chartH + 4.2, { align: 'center' });
+    });
+
+    // Legenda inferior
+    const legendY = y + boxH - 2.3;
+    doc.setDrawColor(100, 116, 139);
+    doc.setLineWidth(0.5);
+    doc.setLineDashPattern([1.6, 1.2], 0);
+    doc.line(chartX, legendY - 1, chartX + 6, legendY - 1);
+    doc.setLineDashPattern([], 0);
+    doc.setFontSize(7);
+    doc.setTextColor(75, 85, 99);
+    doc.text('Previsto (Cronograma)', chartX + 7.5, legendY);
+
+    doc.setDrawColor(37, 99, 235);
+    doc.setLineWidth(0.7);
+    doc.line(chartX + 42, legendY - 1, chartX + 48, legendY - 1);
+    doc.text('Realizado (Projeto)', chartX + 49.5, legendY);
+
+    y += boxH + 6;
+  }
+
   // --- RELATÓRIO DO CLIENTE (SEPARADO POR LISTA) ---
   if (report.reportType === 'cliente') {
     const { indicators } = report;
@@ -265,7 +410,11 @@ export function buildOverviewReportPDFDoc(report: OverviewReportData): jsPDF {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(10);
         doc.setTextColor(17, 24, 39);
-        doc.text(sanitizeWinAnsi(`Lista: ${headingTitle}`), MARGIN_X + 3, y + 5.4);
+        doc.text(
+          sanitizeWinAnsi(`Lista: ${headingTitle} (${sec.listTypeLabel})`),
+          MARGIN_X + 3,
+          y + 5.4
+        );
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(8.5);
         doc.setTextColor(37, 99, 235);
@@ -548,160 +697,196 @@ export function buildOverviewReportPDFDoc(report: OverviewReportData): jsPDF {
     );
   }
 
-  // --- CRONOGRAMA ---
+  // --- CRONOGRAMA (separado por lista) ---
   if (report.reportType === 'cronograma' || report.reportType === 'completo') {
-    drawSectionHeading('Cronograma e Execução do Período');
-
-    // 1. Previstas
-    ensureSpace(10);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.setTextColor(17, 24, 39);
-    const introPlanned = doc.splitTextToSize(
-      sanitizeWinAnsi(
-        `Conforme cronograma, as atividades previstas para o período (${formatBRDate(report.period.startISO)} a ${formatBRDate(report.period.endISO)}) eram:`
-      ),
-      CONTENT_WIDTH
-    );
-    doc.text(introPlanned, MARGIN_X, y);
-    y += introPlanned.length * 4.2 + 1.5;
-
-    drawTable(
-      [
-        { label: 'Atividade', width: CONTENT_WIDTH * 0.36 },
-        { label: 'Origem', width: CONTENT_WIDTH * 0.21 },
-        { label: 'Responsável', width: CONTENT_WIDTH * 0.18 },
-        { label: 'Situação', width: CONTENT_WIDTH * 0.13 },
-        { label: 'Prazo', width: CONTENT_WIDTH * 0.12, align: 'right' },
-      ],
-      report.plannedItems.map((row) => [
-        `[${row.itemTypeLabel}] ${row.item.name}`,
-        row.containerName,
-        row.assigneeName,
-        row.statusLabel,
-        row.dueDateLabel,
-      ]),
-      'Nenhuma atividade prevista com vencimento neste período.'
+    drawSectionHeading(
+      `Cronograma e Execução do Período (${formatBRDate(report.period.startISO)} a ${formatBRDate(report.period.endISO)})`
     );
 
-    // 2. Realizadas
-    ensureSpace(10);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.setTextColor(17, 24, 39);
-    doc.text(sanitizeWinAnsi('Foram realizadas estas no período:'), MARGIN_X, y);
-    y += 4.5;
-
-    drawTable(
-      [
-        { label: 'Atividade Concluída', width: CONTENT_WIDTH * 0.42 },
-        { label: 'Origem', width: CONTENT_WIDTH * 0.23 },
-        { label: 'Responsável', width: CONTENT_WIDTH * 0.2 },
-        { label: 'Conclusão', width: CONTENT_WIDTH * 0.15, align: 'right' },
-      ],
-      report.completedItems.map((row) => [
-        `[${row.itemTypeLabel}] ${row.item.name}`,
-        row.containerName,
-        row.assigneeName,
-        formatBRDate(row.completionDateISO ?? row.item.dueDate),
-      ]),
-      'Nenhuma atividade concluída neste período.'
-    );
-
-    // 3. Atrasadas e Motivos
-    ensureSpace(12);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.setTextColor(17, 24, 39);
-    doc.text(
-      sanitizeWinAnsi(
-        report.delayedItems.length > 0
-          ? 'Tais atividades estão atrasadas pelos seguintes motivos:'
-          : 'Situação de atrasos no período:'
-      ),
-      MARGIN_X,
-      y
-    );
-    y += 5;
-
-    if (report.delayedItems.length === 0) {
-      ensureSpace(10);
-      doc.setDrawColor(187, 247, 208);
-      doc.setFillColor(240, 253, 244);
-      doc.rect(MARGIN_X, y, CONTENT_WIDTH, 8.5, 'FD');
+    if (report.byListSections.length === 0) {
+      ensureSpace(12);
+      doc.setDrawColor(228, 230, 235);
+      doc.setFillColor(249, 250, 251);
+      doc.rect(MARGIN_X, y, CONTENT_WIDTH, 9, 'FD');
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
-      doc.setTextColor(21, 128, 61);
-      doc.text(
-        sanitizeWinAnsi(
-          'Nenhuma atividade em atraso identificada para o período selecionado.'
-        ),
-        MARGIN_X + 3,
-        y + 5.5
-      );
-      y += 11;
+      doc.setTextColor(107, 114, 128);
+      doc.text(sanitizeWinAnsi('Nenhuma lista encontrada neste escopo.'), MARGIN_X + 3, y + 5.8);
+      y += 12;
     } else {
-      for (const row of report.delayedItems) {
-        const titleLines = doc.splitTextToSize(
-          sanitizeWinAnsi(`[${row.itemTypeLabel}] ${row.item.name}`),
-          CONTENT_WIDTH - 55
-        );
-        const reasonLines = doc.splitTextToSize(
-          sanitizeWinAnsi(
-            `Motivo: ${row.delayReason || 'Motivo não informado.'}`
-          ),
-          CONTENT_WIDTH - 6
-        );
-        const boxH =
-          4.5 +
-          titleLines.length * 4 +
-          4 +
-          reasonLines.length * 4 +
-          3;
+      for (const sec of report.byListSections) {
+        ensureSpace(24);
+        const headingTitle = sec.projectName
+          ? `${sec.projectName} · ${sec.listName}`
+          : sec.listName;
 
-        ensureSpace(boxH + 3);
-        doc.setDrawColor(254, 202, 202);
-        doc.setFillColor(254, 242, 242);
-        doc.rect(MARGIN_X, y, CONTENT_WIDTH, boxH, 'FD');
-
+        doc.setFillColor(243, 244, 246);
+        doc.setDrawColor(209, 213, 219);
+        doc.rect(MARGIN_X, y, CONTENT_WIDTH, 8, 'FD');
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(9);
+        doc.setFontSize(10);
         doc.setTextColor(17, 24, 39);
-        titleLines.forEach((line: string, idx: number) => {
-          doc.text(line, MARGIN_X + 3, y + 4.8 + idx * 4);
-        });
-
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
-        doc.setTextColor(220, 38, 38);
         doc.text(
-          sanitizeWinAnsi(
-            `Prazo: ${row.dueDateLabel} · ${row.daysOverdue} dia(s) de atraso`
-          ),
-          PAGE_WIDTH - MARGIN_X - 3,
-          y + 4.8,
-          { align: 'right' }
-        );
-
-        const metaY = y + 4.8 + titleLines.length * 4;
-        doc.setTextColor(107, 114, 128);
-        doc.text(
-          sanitizeWinAnsi(`${row.containerName} · Responsável: ${row.assigneeName}`),
+          sanitizeWinAnsi(`Lista: ${headingTitle} (${sec.listTypeLabel})`),
           MARGIN_X + 3,
-          metaY
+          y + 5.4
         );
-
-        const reasonY = metaY + 4.5;
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(8.5);
-        doc.setTextColor(127, 29, 29);
-        reasonLines.forEach((line: string, idx: number) => {
-          doc.text(line, MARGIN_X + 3, reasonY + idx * 4);
-        });
+        doc.setTextColor(37, 99, 235);
+        doc.text(
+          sanitizeWinAnsi(
+            `${sec.progressPercent}% concluída (${sec.completedTotalCount}/${sec.totalItems})`
+          ),
+          PAGE_WIDTH - MARGIN_X - 3,
+          y + 5.4,
+          { align: 'right' }
+        );
+        y += 11;
 
-        y += boxH + 3;
+        const drawScheduleSubHeading = (label: string) => {
+          ensureSpace(9);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(9);
+          doc.setTextColor(17, 24, 39);
+          doc.text(sanitizeWinAnsi(label), MARGIN_X, y);
+          y += 3.5;
+        };
+
+        drawScheduleSubHeading('Conforme cronograma, as atividades previstas para o período eram:');
+        drawTable(
+          [
+            { label: 'Atividade', width: CONTENT_WIDTH * 0.45 },
+            { label: 'Responsável', width: CONTENT_WIDTH * 0.24 },
+            { label: 'Situação', width: CONTENT_WIDTH * 0.16 },
+            { label: 'Prazo', width: CONTENT_WIDTH * 0.15, align: 'right' },
+          ],
+          sec.plannedItems.map((row) => [
+            `[${row.itemTypeLabel}] ${row.item.name}`,
+            row.assigneeName,
+            row.statusLabel,
+            row.dueDateLabel,
+          ]),
+          'Nenhuma atividade prevista com vencimento neste período nesta lista.'
+        );
+
+        drawScheduleSubHeading('Foram realizadas estas no período:');
+        drawTable(
+          [
+            { label: 'Atividade Concluída', width: CONTENT_WIDTH * 0.52 },
+            { label: 'Responsável', width: CONTENT_WIDTH * 0.28 },
+            { label: 'Conclusão', width: CONTENT_WIDTH * 0.2, align: 'right' },
+          ],
+          sec.completedItems.map((row) => [
+            `[${row.itemTypeLabel}] ${row.item.name}`,
+            row.assigneeName,
+            formatBRDate(row.completionDateISO ?? row.item.dueDate),
+          ]),
+          'Nenhuma atividade concluída neste período nesta lista.'
+        );
+
+        if (sec.earlyItems.length > 0) {
+          drawScheduleSubHeading('Atividades adiantadas no período:');
+          drawTable(
+            [
+              { label: 'Atividade Adiantada', width: CONTENT_WIDTH * 0.48 },
+              { label: 'Responsável', width: CONTENT_WIDTH * 0.22 },
+              { label: 'Previsto', width: CONTENT_WIDTH * 0.15, align: 'right' },
+              { label: 'Concluída em', width: CONTENT_WIDTH * 0.15, align: 'right' },
+            ],
+            sec.earlyItems.map((row) => [
+              `[${row.itemTypeLabel}] ${row.item.name}`,
+              row.assigneeName,
+              row.dueDateLabel,
+              formatBRDate(row.completionDateISO),
+            ]),
+            'Nenhuma atividade adiantada nesta lista.'
+          );
+        }
+
+        drawScheduleSubHeading(
+          sec.delayedItems.length > 0
+            ? 'Tais atividades estão atrasadas pelos seguintes motivos:'
+            : 'Situação de atrasos no período:'
+        );
+        if (sec.delayedItems.length === 0) {
+          ensureSpace(10);
+          doc.setDrawColor(187, 247, 208);
+          doc.setFillColor(240, 253, 244);
+          doc.rect(MARGIN_X, y, CONTENT_WIDTH, 8, 'FD');
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8.2);
+          doc.setTextColor(21, 128, 61);
+          doc.text(
+            sanitizeWinAnsi('Nenhuma atividade em atraso identificada nesta lista para o período selecionado.'),
+            MARGIN_X + 3,
+            y + 5.2
+          );
+          y += 11;
+        } else {
+          for (const row of sec.delayedItems) {
+            const titleLines = doc.splitTextToSize(
+              sanitizeWinAnsi(`[${row.itemTypeLabel}] ${row.item.name}`),
+              CONTENT_WIDTH - 55
+            );
+            const reasonLines = doc.splitTextToSize(
+              sanitizeWinAnsi(`Motivo: ${row.delayReason || 'Motivo não informado.'}`),
+              CONTENT_WIDTH - 6
+            );
+            const boxH = 4.5 + titleLines.length * 4 + 4 + reasonLines.length * 4 + 2.5;
+            ensureSpace(boxH + 3);
+            doc.setDrawColor(254, 202, 202);
+            doc.setFillColor(254, 242, 242);
+            doc.rect(MARGIN_X, y, CONTENT_WIDTH, boxH, 'FD');
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8.8);
+            doc.setTextColor(17, 24, 39);
+            titleLines.forEach((line: string, idx: number) => {
+              doc.text(line, MARGIN_X + 3, y + 4.6 + idx * 4);
+            });
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.setTextColor(220, 38, 38);
+            doc.text(
+              sanitizeWinAnsi(`Prazo: ${row.dueDateLabel} · ${row.daysOverdue} dia(s) de atraso`),
+              PAGE_WIDTH - MARGIN_X - 3,
+              y + 4.6,
+              { align: 'right' }
+            );
+            const reasonY = y + 4.6 + titleLines.length * 4 + 3.5;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8.2);
+            doc.setTextColor(127, 29, 29);
+            reasonLines.forEach((line: string, idx: number) => {
+              doc.text(line, MARGIN_X + 3, reasonY + idx * 4);
+            });
+            y += boxH + 2.5;
+          }
+          y += 2;
+        }
       }
     }
+  }
+
+  // --- PONTOS DE ATENÇÃO ---
+  if (report.attentionPoints?.trim()) {
+    drawSectionHeading('Pontos de Atenção');
+    const noteLines = doc.splitTextToSize(
+      sanitizeWinAnsi(report.attentionPoints.trim()),
+      CONTENT_WIDTH - 6
+    );
+    const boxH = Math.max(12, noteLines.length * 4.2 + 6);
+    ensureSpace(boxH + 4);
+    doc.setDrawColor(252, 211, 77);
+    doc.setFillColor(255, 251, 235);
+    doc.rect(MARGIN_X, y, CONTENT_WIDTH, boxH, 'FD');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+    doc.setTextColor(120, 53, 15);
+    noteLines.forEach((line: string, idx: number) => {
+      doc.text(line, MARGIN_X + 3, y + 5 + idx * 4.2);
+    });
+    y += boxH + 5;
   }
 
   // Rodapé com numeração em todas as páginas

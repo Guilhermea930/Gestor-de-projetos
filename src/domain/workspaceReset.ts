@@ -4,6 +4,7 @@ import type {
   DailyDigestDispatchLog,
   FilterState,
   ListTemplate,
+  PersonalDemand,
   Project,
   ProjectPlanning,
   ProjectScheduleGovernance,
@@ -25,6 +26,7 @@ export interface EmptyTenantWorkspaceState {
   projectActivity: ActivityEntry[];
   digestConfigs: Record<string, DailyDigestConfig>;
   digestLogs: DailyDigestDispatchLog[];
+  personalDemands: PersonalDemand[];
   selectedTeamId: string;
   selectedProjectId: string;
   selectedListId: string | null;
@@ -48,6 +50,7 @@ export function createEmptyTenantWorkspaceState(): EmptyTenantWorkspaceState {
     projectActivity: [],
     digestConfigs: {},
     digestLogs: [],
+    personalDemands: [],
     selectedTeamId: '',
     selectedProjectId: '',
     selectedListId: null,

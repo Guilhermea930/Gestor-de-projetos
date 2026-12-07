@@ -27,9 +27,11 @@ export function cloneProjectItemsSnapshot(
     .map((i) => ({
       ...i,
       checklist: i.checklist.map((c) => ({ ...c })),
+      breakdownItems: (i.breakdownItems ?? []).map((b) => ({ ...b })),
       attachments: i.attachments.map((a) => ({ ...a })),
       history: i.history.map((h) => ({ ...h })),
       blockedByIds: [...(i.blockedByIds ?? [])],
+      dependencies: (i.dependencies ?? []).map((d) => ({ ...d })),
     }));
 }
 
@@ -62,6 +64,14 @@ export function summarizeScheduleChanges(
     if (before.itemType !== after.itemType) {
       changes.push(`Nível alterado em "${after.name}" (${before.itemType} → ${after.itemType})`);
     }
+    if ((before.weight ?? 1) !== (after.weight ?? 1)) {
+      changes.push(`Peso alterado em "${after.name}" (${before.weight ?? 1} → ${after.weight ?? 1})`);
+    }
+    if ((before.startDate ?? null) !== (after.startDate ?? null)) {
+      changes.push(
+        `Início alterado em "${after.name}" (${before.startDate ?? 'sem data'} → ${after.startDate ?? 'sem data'})`
+      );
+    }
     if ((before.dueDate ?? null) !== (after.dueDate ?? null)) {
       changes.push(
         `Prazo alterado em "${after.name}" (${before.dueDate ?? 'sem data'} → ${after.dueDate ?? 'sem data'})`
@@ -70,8 +80,15 @@ export function summarizeScheduleChanges(
     if ((before.assigneeId ?? null) !== (after.assigneeId ?? null)) {
       changes.push(`Responsável alterado em "${after.name}"`);
     }
-    const prevDeps = [...(before.blockedByIds ?? [])].sort().join(',');
-    const nextDeps = [...(after.blockedByIds ?? [])].sort().join(',');
+    const formatDeps = (item: WorkItem) =>
+      (item.dependencies && item.dependencies.length > 0
+        ? item.dependencies.map((d) => `${d.itemId}:${d.type}`)
+        : (item.blockedByIds ?? []).map((id) => `${id}:FS`)
+      )
+        .sort()
+        .join(',');
+    const prevDeps = formatDeps(before);
+    const nextDeps = formatDeps(after);
     if (prevDeps !== nextDeps) {
       changes.push(`Bloqueios/dependências alterados em "${after.name}"`);
     }

@@ -331,14 +331,16 @@ export function PlanningTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleGenerateReport}
-            className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Gerar Relatório de Planejamento</span>
-          </button>
+          {currentUser.role !== 'visualizador' && (
+            <button
+              type="button"
+              onClick={handleGenerateReport}
+              className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Gerar Relatório de Planejamento</span>
+            </button>
+          )}
 
           {canEdit && (
             <label

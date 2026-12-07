@@ -3,6 +3,7 @@ import type {
   DueFilter,
   FilterState,
   ItemStatus,
+  ItemType,
   Project,
   ScopeMode,
   StatusFilter,
@@ -11,15 +12,108 @@ import type {
 } from '../types/pm';
 import { isItemVisibleToUser, isProjectVisibleToUser } from './permissions';
 
+export function getEffectiveItemWeight(item: Pick<WorkItem, 'itemType' | 'weight'>): number {
+  if (
+    item.itemType === 'etapa' &&
+    typeof item.weight === 'number' &&
+    Number.isFinite(item.weight) &&
+    item.weight > 0
+  ) {
+    return item.weight;
+  }
+  return 1;
+}
+
+export function computeBreakdownProgress(
+  item: Pick<WorkItem, 'completed' | 'breakdownEnabled' | 'breakdownItems'>
+): { percent: number; completedUnits: number; totalUnits: number } | null {
+  if (!item.breakdownEnabled || !Array.isArray(item.breakdownItems) || item.breakdownItems.length === 0) {
+    return null;
+  }
+  const totalUnits = item.breakdownItems.length;
+  let completedUnits = 0;
+  let totalWeight = 0;
+  let doneWeight = 0;
+  for (const sub of item.breakdownItems) {
+    const w = typeof sub.weight === 'number' && Number.isFinite(sub.weight) && sub.weight > 0 ? sub.weight : 1;
+    totalWeight += w;
+    if (sub.completed) {
+      completedUnits += 1;
+      doneWeight += w;
+    }
+  }
+  if (item.completed) {
+    return { percent: 100, completedUnits, totalUnits };
+  }
+  const percent = totalWeight > 0 ? Math.round((doneWeight / totalWeight) * 100) : 0;
+  return { percent, completedUnits, totalUnits };
+}
+
+export function roundBreakdownPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value * 100) / 100;
+}
+
+export interface BreakdownWeightSummary {
+  totalWeight: number;
+  remainingTo100: number;
+  excessOver100: number;
+  requiresValidation: boolean;
+  isValid100: boolean;
+  errorMessage: string | null;
+}
+
+export function computeBreakdownWeightSummary(
+  item: Pick<WorkItem, 'breakdownEnabled' | 'breakdownItems'>
+): BreakdownWeightSummary {
+  const list = Array.isArray(item.breakdownItems) ? item.breakdownItems : [];
+  const rawTotal = list.reduce(
+    (acc, sub) => acc + (typeof sub.weight === 'number' && Number.isFinite(sub.weight) && sub.weight > 0 ? sub.weight : 0),
+    0
+  );
+  const totalWeight = roundBreakdownPercent(rawTotal);
+  const remainingTo100 = roundBreakdownPercent(Math.max(0, 100 - totalWeight));
+  const excessOver100 = roundBreakdownPercent(Math.max(0, totalWeight - 100));
+  const requiresValidation = Boolean(item.breakdownEnabled && list.length > 0);
+  const isValid100 = !requiresValidation || Math.abs(totalWeight - 100) <= 0.01;
+
+  let errorMessage: string | null = null;
+  if (!isValid100) {
+    errorMessage =
+      totalWeight < 100
+        ? `A soma dos assentamentos deve totalizar 100% antes de fechar (atual: ${totalWeight}% — faltam ${remainingTo100}%).`
+        : `A soma dos assentamentos deve totalizar 100% antes de fechar (atual: ${totalWeight}% — reduza ${excessOver100}%).`;
+  }
+
+  return {
+    totalWeight,
+    remainingTo100,
+    excessOver100,
+    requiresValidation,
+    isValid100,
+    errorMessage,
+  };
+}
+
+export function getNextBreakdownDefaultWeight(
+  breakdownItems: Pick<WorkItem, 'breakdownItems'>['breakdownItems']
+): number {
+  return computeBreakdownWeightSummary({
+    breakdownEnabled: true,
+    breakdownItems: breakdownItems ?? [],
+  }).remainingTo100;
+}
+
 /**
- * Computes proportional completion for any WorkItem in the hierarchy:
+ * Computes weighted proportional completion for any WorkItem in the hierarchy:
  * Etapa -> Tarefa -> Marco.
  *
  * Rules:
- * - Leaf node (no children): 100% if `completed` is true, else 0%.
- * - Parent node (has children): proportional average of direct children's progress
- *   (e.g., 2 of 4 completed tasks = 50%). If a parent has 2 tasks and one task has
- *   1 of 2 marcos completed (50%) and the other task is 100%, parent = (50 + 100)/2 = 75%.
+ * - Leaf node (no children):
+ *   - If breakdownEnabled with items: weighted % of completed sub-items (100% if item.completed).
+ *   - Otherwise: 100% if `completed` is true, else 0%.
+ * - Parent node (has children): weighted average of direct children's progress
+ *   using getEffectiveItemWeight(child) (etapa weight or 1 for non-etapa/default).
  */
 export function computeItemProgress(
   itemId: string,
@@ -33,6 +127,15 @@ export function computeItemProgress(
 
   const children = childrenMap[itemId] ?? [];
   if (children.length === 0) {
+    const breakdown = computeBreakdownProgress(item);
+    if (breakdown) {
+      return {
+        percent: breakdown.percent,
+        completedUnits: breakdown.completedUnits,
+        totalUnits: breakdown.totalUnits,
+        isCompleted: item.completed,
+      };
+    }
     return {
       percent: item.completed ? 100 : 0,
       completedUnits: item.completed ? 1 : 0,
@@ -41,17 +144,20 @@ export function computeItemProgress(
     };
   }
 
-  let sumPercent = 0;
+  let weightedSum = 0;
+  let totalWeight = 0;
   let completedChildren = 0;
   for (const child of children) {
     const childProg = computeItemProgress(child.id, itemsById, childrenMap);
-    sumPercent += childProg.percent;
+    const weight = getEffectiveItemWeight(child);
+    weightedSum += childProg.percent * weight;
+    totalWeight += weight;
     if (childProg.isCompleted) {
       completedChildren += 1;
     }
   }
 
-  const percent = Math.round(sumPercent / children.length);
+  const percent = totalWeight > 0 ? Math.round(weightedSum / totalWeight) : 0;
   const allChildrenDone = completedChildren === children.length;
 
   return {
@@ -113,15 +219,18 @@ export function computeCollectionProgress(
     return { percent: 0, completedUnits: 0, totalUnits: 0, isCompleted: false };
   }
 
-  let totalPercent = 0;
+  let weightedPercent = 0;
+  let totalWeight = 0;
   let completedRoots = 0;
   for (const root of roots) {
     const p = computeItemProgress(root.id, itemsById, childrenMap);
-    totalPercent += p.percent;
+    const weight = getEffectiveItemWeight(root);
+    weightedPercent += p.percent * weight;
+    totalWeight += weight;
     if (p.isCompleted) completedRoots += 1;
   }
 
-  const percent = Math.round(totalPercent / roots.length);
+  const percent = totalWeight > 0 ? Math.round(weightedPercent / totalWeight) : 0;
   return {
     percent,
     completedUnits: completedRoots,
@@ -140,13 +249,16 @@ export function computeCollectionProgress(
 export function toggleWorkItemCompletion(
   items: WorkItem[],
   targetId: string,
-  nextCompleted?: boolean
+  nextCompleted?: boolean,
+  completedDateISO?: string
 ): WorkItem[] {
   const { itemsById, childrenMap } = buildTreeMaps(items);
   const target = itemsById[targetId];
   if (!target) return items;
 
   const desired = nextCompleted !== undefined ? nextCompleted : !target.completed;
+  const effectiveDoneDate =
+    completedDateISO && /^\d{4}-\d{2}-\d{2}$/.test(completedDateISO) ? completedDateISO : null;
   const updatedMap: Record<string, WorkItem> = {};
   for (const item of items) {
     updatedMap[item.id] = { ...item };
@@ -160,6 +272,7 @@ export function toggleWorkItemCompletion(
       ...current,
       completed: value,
       status: value ? 'concluido' : current.status === 'concluido' ? 'em_andamento' : current.status,
+      completedDate: value ? (current.completedDate ?? effectiveDoneDate) : null,
     };
     const kids = childrenMap[id] ?? [];
     for (const kid of kids) {
@@ -186,6 +299,7 @@ export function toggleWorkItemCompletion(
           : parent.status === 'concluido'
             ? 'pendente'
             : parent.status,
+      completedDate: allDone ? (parent.completedDate ?? effectiveDoneDate) : null,
     };
     cursorParentId = parent.parentId;
   }
@@ -344,3 +458,113 @@ export function filterWorkItems(params: {
     return true;
   });
 }
+
+export type MovePosition = 'before' | 'after' | 'inside';
+
+/**
+ * Reorders a WorkItem within its TaskList or nests it into an Etapa (`position === 'inside'`).
+ * Prevents invalid cross-list moves, non-etapa nesting, and ancestor->descendant cycles.
+ */
+export function moveWorkItemInList(params: {
+  items: WorkItem[];
+  draggedId: string;
+  targetId: string;
+  position: MovePosition;
+  allowedItemTypes?: ItemType[];
+}): WorkItem[] {
+  const { items, draggedId, targetId, position, allowedItemTypes } = params;
+  if (!draggedId || !targetId || draggedId === targetId) return items;
+
+  const itemsById = Object.fromEntries(items.map((it) => [it.id, it]));
+  const dragged = itemsById[draggedId];
+  const target = itemsById[targetId];
+  if (!dragged || !target || dragged.listId !== target.listId) {
+    return items;
+  }
+
+  if (allowedItemTypes && !allowedItemTypes.includes(dragged.itemType)) {
+    return items;
+  }
+
+  if (position === 'inside' && target.itemType !== 'etapa') {
+    return items;
+  }
+
+  const newParentId: string | null = position === 'inside' ? target.id : target.parentId;
+  const oldParentId: string | null = dragged.parentId;
+
+  // Prevent ancestor -> descendant cycle when moving an item (e.g. Etapa) inside its own subtree
+  let cursor: string | null = newParentId;
+  const visited = new Set<string>();
+  while (cursor) {
+    if (cursor === dragged.id || visited.has(cursor)) {
+      return items;
+    }
+    visited.add(cursor);
+    cursor = itemsById[cursor]?.parentId ?? null;
+  }
+
+  const listItems = items.filter((it) => it.listId === dragged.listId);
+  const sortSiblings = (a: WorkItem, b: WorkItem) => {
+    if (a.order !== b.order) return a.order - b.order;
+    return a.id.localeCompare(b.id);
+  };
+
+  const oldBucket = listItems
+    .filter((it) => (it.parentId ?? null) === (oldParentId ?? null) && it.id !== dragged.id)
+    .sort(sortSiblings);
+
+  const newBucketBase =
+    (oldParentId ?? null) === (newParentId ?? null)
+      ? oldBucket
+      : listItems
+          .filter((it) => (it.parentId ?? null) === (newParentId ?? null) && it.id !== dragged.id)
+          .sort(sortSiblings);
+
+  const updatedDragged: WorkItem = {
+    ...dragged,
+    parentId: newParentId,
+  };
+
+  let newBucket: WorkItem[];
+  if (position === 'inside') {
+    newBucket = [...newBucketBase, updatedDragged];
+  } else {
+    const targetIdx = newBucketBase.findIndex((it) => it.id === target.id);
+    if (targetIdx === -1) {
+      newBucket = [...newBucketBase, updatedDragged];
+    } else {
+      const insertAt = position === 'before' ? targetIdx : targetIdx + 1;
+      newBucket = [
+        ...newBucketBase.slice(0, insertAt),
+        updatedDragged,
+        ...newBucketBase.slice(insertAt),
+      ];
+    }
+  }
+
+  const updatesById = new Map<string, WorkItem>();
+  if ((oldParentId ?? null) !== (newParentId ?? null)) {
+    oldBucket.forEach((it, idx) => {
+      const nextOrder = idx + 1;
+      if (it.order !== nextOrder) {
+        updatesById.set(it.id, { ...it, order: nextOrder });
+      }
+    });
+  }
+
+  newBucket.forEach((it, idx) => {
+    const nextOrder = idx + 1;
+    const orig = itemsById[it.id];
+    if (
+      orig &&
+      ((orig.parentId ?? null) !== (it.parentId ?? null) || orig.order !== nextOrder)
+    ) {
+      updatesById.set(it.id, { ...it, order: nextOrder });
+    }
+  });
+
+  if (updatesById.size === 0) return items;
+  return items.map((it) => updatesById.get(it.id) ?? it);
+}
+

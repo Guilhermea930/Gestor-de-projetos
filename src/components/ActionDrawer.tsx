@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   Clock,
   Download,
   FileUp,
+  Link2,
   Lock,
   Paperclip,
   Pause,
@@ -16,7 +18,9 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  BreakdownItem,
   ComputedProgress,
+  DependencyType,
   ItemStatus,
   ItemType,
   Priority,
@@ -27,23 +31,34 @@ import type {
   WorkItem,
 } from '../types/pm';
 import {
+  DEPENDENCY_TYPE_LABELS,
+  DEPENDENCY_TYPE_OPTIONS,
   formatWorkItemHierarchyLabel,
   getCandidateBlockers,
   getCandidateToBlock,
   getDependencySummary,
   isItemEffectivelyCompleted,
+  normalizeItemDependencies,
 } from '../domain/dependencies';
+import {
+  computeBreakdownProgress,
+  computeBreakdownWeightSummary,
+  getNextBreakdownDefaultWeight,
+} from '../domain/hierarchy';
 import {
   ROLE_METADATA,
   canAddManualHistory,
   canAssumeItem,
   canDeleteItems,
+  canEditBreakdown,
   canEditOperationalFields,
   canEditScheduleStructure,
   canManageDependencies,
+  canManageScheduleLifecycle,
   canReassignTask,
   canToggleCompletion,
   canUploadAttachment,
+  getAllowedItemTypesForList,
   getAssignableUsers,
   isListVersioned,
 } from '../domain/permissions';
@@ -86,7 +101,7 @@ interface ActionDrawerProps {
   onToggleComplete: (itemId: string) => void;
   onUpdateItem: (itemId: string, patch: Partial<WorkItem>, logAction?: string, logDetail?: string) => void;
   onAssumeItem: (itemId: string) => void;
-  onAddBlockingLink: (blockerId: string, blockedId: string) => void;
+  onAddBlockingLink: (blockerId: string, blockedId: string, type?: DependencyType) => void;
   onRemoveBlockingLink: (blockerId: string, blockedId: string) => void;
   onAddChecklist: (itemId: string, title: string) => void;
   onToggleChecklist: (itemId: string, checklistId: string) => void;
@@ -98,6 +113,7 @@ interface ActionDrawerProps {
   onRemoveAttachment: (itemId: string, attachmentId: string) => void;
   onAddManualHistory: (itemId: string, note: string) => void;
   onDeleteItem: (itemId: string) => void;
+  closeBlockedAttemptToken?: number;
 }
 
 export function ActionDrawer({
@@ -125,18 +141,51 @@ export function ActionDrawer({
   onRemoveAttachment,
   onAddManualHistory,
   onDeleteItem,
+  closeBlockedAttemptToken = 0,
 }: ActionDrawerProps) {
   const [newCheckText, setNewCheckText] = useState('');
   const [editingName, setEditingName] = useState(item.name);
   const [editingDesc, setEditingDesc] = useState(item.description);
+  const [draftCompletedDate, setDraftCompletedDate] = useState(item.completedDate ?? '');
+  const [isLinkingPredecessor, setIsLinkingPredecessor] = useState(false);
+  const [linkDirection, setLinkDirection] = useState<'predecessor' | 'successor'>('predecessor');
   const [selectedBlockerId, setSelectedBlockerId] = useState('');
+  const [blockerDepType, setBlockerDepType] = useState<DependencyType>('FS');
   const [selectedBlockedId, setSelectedBlockedId] = useState('');
+  const [blockedDepType, setBlockedDepType] = useState<DependencyType>('FS');
+  const [newBreakdownTitle, setNewBreakdownTitle] = useState('');
+  const [newBreakdownWeight, setNewBreakdownWeight] = useState(() =>
+    String(getNextBreakdownDefaultWeight(item.breakdownItems))
+  );
+  const [weightDrafts, setWeightDrafts] = useState<Record<string, string>>({});
+  const [breakdownAddError, setBreakdownAddError] = useState<string | null>(null);
+  const [breakdownCloseError, setBreakdownCloseError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isAddingMovement, setIsAddingMovement] = useState(false);
   const [movementNote, setMovementNote] = useState('');
   const [attachError, setAttachError] = useState('');
   const [isUploadingAttach, setIsUploadingAttach] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const breakdownSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setDraftCompletedDate(item.completedDate ?? '');
+  }, [item.id, item.completedDate]);
+
+  useEffect(() => {
+    setEditingName(item.name);
+    setEditingDesc(item.description);
+  }, [item.id, item.name, item.description]);
+
+  useEffect(() => {
+    setIsLinkingPredecessor(false);
+    setLinkDirection('predecessor');
+    setSelectedBlockerId('');
+    setSelectedBlockedId('');
+    setBreakdownAddError(null);
+    setBreakdownCloseError(null);
+    setWeightDrafts({});
+  }, [item.id]);
 
   const hasAnyRunningTimer = (item.timeLogs ?? []).some((l) => l.status === 'running');
   useEffect(() => {
@@ -153,16 +202,94 @@ export function ActionDrawer({
   const candidateBlockers = getCandidateBlockers(item.id, allItems, itemsById);
   const candidateToBlock = getCandidateToBlock(item.id, allItems, itemsById);
   const listVersioned = isListVersioned(list);
+  const allowedItemTypes = getAllowedItemTypesForList(list);
+  const hasChildren = allItems.some((it) => it.parentId === item.id);
+  const canShowBreakdown = (!hasChildren && item.itemType !== 'etapa') || Boolean(item.breakdownEnabled);
+  const breakdownItems = useMemo(() => item.breakdownItems ?? [], [item.breakdownItems]);
+  const breakdownWeightKey = useMemo(
+    () => breakdownItems.map((b) => `${b.id}:${b.weight}`).join('|'),
+    [breakdownItems]
+  );
+  const breakdownProgress = computeBreakdownProgress(item);
+  const breakdownWeightSummary = useMemo(
+    () =>
+      computeBreakdownWeightSummary({
+        breakdownEnabled: item.breakdownEnabled,
+        breakdownItems,
+      }),
+    [item.breakdownEnabled, breakdownItems]
+  );
 
   const allowComplete = canToggleCompletion(currentUser.role, item, currentUser.id);
   const allowOperational = canEditOperationalFields(currentUser.role, item, currentUser.id);
+  const allowBreakdown = canEditBreakdown(currentUser.role, item, currentUser.id);
   const allowScheduleEdit = canEditScheduleStructure(currentUser.role, scheduleStatus, listVersioned);
   const allowReassign = canReassignTask(currentUser.role);
   const allowDependencies = canManageDependencies(currentUser.role, scheduleStatus, listVersioned);
+  const canShowDependencyToggle = canManageScheduleLifecycle(currentUser.role);
   const allowDelete = canDeleteItems(currentUser.role, scheduleStatus, listVersioned);
   const allowAssume = canAssumeItem(currentUser.role) && item.assigneeId !== currentUser.id;
   const allowAttach = canUploadAttachment(currentUser.role, item, currentUser.id);
   const allowManualHistory = canAddManualHistory(currentUser.role, item, currentUser.id);
+  const showExecutorNotice =
+    (currentUser.role === 'gestor' || currentUser.role === 'operador') && !allowComplete;
+  const mustBalanceBeforeClose = allowBreakdown && !breakdownWeightSummary.isValid100;
+
+  useEffect(() => {
+    setNewBreakdownWeight(String(getNextBreakdownDefaultWeight(breakdownItems)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id, item.breakdownEnabled, breakdownWeightKey]);
+
+  useEffect(() => {
+    if (breakdownWeightSummary.isValid100) {
+      setBreakdownCloseError(null);
+    }
+  }, [breakdownWeightSummary.isValid100]);
+
+  useEffect(() => {
+    if (closeBlockedAttemptToken > 0 && mustBalanceBeforeClose) {
+      setBreakdownCloseError(
+        breakdownWeightSummary.errorMessage ??
+          'A soma dos assentamentos deve totalizar 100% antes de fechar.'
+      );
+      breakdownSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [closeBlockedAttemptToken, mustBalanceBeforeClose, breakdownWeightSummary.errorMessage]);
+
+  const validateCanLeaveDrawer = (): boolean => {
+    if (!mustBalanceBeforeClose) {
+      return true;
+    }
+    setBreakdownCloseError(
+      breakdownWeightSummary.errorMessage ??
+        'A soma dos assentamentos deve totalizar 100% antes de fechar.'
+    );
+    breakdownSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return false;
+  };
+
+  const handleAttemptClose = () => {
+    if (!validateCanLeaveDrawer()) return;
+    onClose();
+  };
+
+  const handleAttemptOpenItem = (targetId: string) => {
+    if (targetId !== item.id && !validateCanLeaveDrawer()) return;
+    onOpenItem(targetId);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (!validateCanLeaveDrawer()) {
+        e.preventDefault();
+        return;
+      }
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
   const assignableUsers = useMemo(() => getAssignableUsers(users), [users]);
   const assistantRecommendation = useMemo(
     () =>
@@ -240,6 +367,132 @@ export function ActionDrawer({
     } finally {
       setIsUploadingAttach(false);
     }
+  };
+
+  const handleCompletedDateChange = (rawVal: string) => {
+    if (!allowOperational) return;
+    setDraftCompletedDate(rawVal);
+    if (rawVal === '') {
+      if (item.completedDate) {
+        onUpdateItem(
+          item.id,
+          { completedDate: null },
+          'Data de finalização removida',
+          `Removeu a data de finalização de "${item.name}".`
+        );
+      }
+      return;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawVal) && rawVal !== (item.completedDate ?? '')) {
+      onUpdateItem(
+        item.id,
+        { completedDate: rawVal },
+        'Data de finalização registrada',
+        `Definiu a data de finalização para ${rawVal}.`
+      );
+    }
+  };
+
+  const handleToggleBreakdownEnabled = (checked: boolean) => {
+    if (!allowBreakdown) return;
+    setBreakdownAddError(null);
+    if (!checked) {
+      setBreakdownCloseError(null);
+    } else {
+      setNewBreakdownWeight(String(getNextBreakdownDefaultWeight(breakdownItems)));
+    }
+    onUpdateItem(
+      item.id,
+      { breakdownEnabled: checked, breakdownItems },
+      checked ? 'Divisão em assentamentos ativada' : 'Divisão em assentamentos desativada',
+      checked
+        ? `Habilitou a divisão em assentamentos em "${item.name}".`
+        : `Desabilitou a divisão em assentamentos em "${item.name}".`
+    );
+  };
+
+  const handleAddBreakdownSubitem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!allowBreakdown) return;
+    const trimmed = newBreakdownTitle.trim();
+    if (!trimmed) return;
+    const parsed = Number(newBreakdownWeight);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setBreakdownAddError(
+        'Informe um percentual maior que 0%. Se já atingiu 100%, reduza um assentamento antes de incluir.'
+      );
+      return;
+    }
+    setBreakdownAddError(null);
+    const weight = Math.round(parsed * 100) / 100;
+    const nextSub: BreakdownItem = {
+      id: `brk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      title: trimmed,
+      weight,
+      completed: false,
+    };
+    const nextList = [...breakdownItems, nextSub];
+    onUpdateItem(
+      item.id,
+      { breakdownEnabled: true, breakdownItems: nextList },
+      'Assentamento adicionado',
+      `Adicionou "${trimmed}" (${weight}%) aos assentamentos da atividade.`
+    );
+    setNewBreakdownTitle('');
+    setNewBreakdownWeight(String(getNextBreakdownDefaultWeight(nextList)));
+  };
+
+  const handleToggleBreakdownSubitem = (subId: string) => {
+    if (!allowBreakdown) return;
+    const nextList = breakdownItems.map((b) =>
+      b.id === subId ? { ...b, completed: !b.completed } : b
+    );
+    onUpdateItem(item.id, { breakdownItems: nextList });
+  };
+
+  const handleUpdateBreakdownSubitemWeight = (subId: string, rawWeight: string) => {
+    if (!allowBreakdown) return;
+    setWeightDrafts((prev) => ({ ...prev, [subId]: rawWeight }));
+    if (rawWeight.trim() === '') return;
+    const parsed = Number(rawWeight);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    const rounded = Math.round(parsed * 100) / 100;
+    const nextList = breakdownItems.map((b) =>
+      b.id === subId ? { ...b, weight: rounded } : b
+    );
+    onUpdateItem(item.id, { breakdownItems: nextList });
+  };
+
+  const handleCommitBreakdownSubitemWeight = (sub: BreakdownItem) => {
+    const draft = weightDrafts[sub.id];
+    if (draft === undefined) return;
+    const parsed = Number(draft);
+    setWeightDrafts((prev) => {
+      const next = { ...prev };
+      delete next[sub.id];
+      return next;
+    });
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    const rounded = Math.round(parsed * 100) / 100;
+    if (rounded !== sub.weight) {
+      const nextList = breakdownItems.map((b) =>
+        b.id === sub.id ? { ...b, weight: rounded } : b
+      );
+      onUpdateItem(item.id, { breakdownItems: nextList });
+    }
+  };
+
+  const handleRemoveBreakdownSubitem = (subId: string) => {
+    if (!allowBreakdown) return;
+    const nextList = breakdownItems.filter((b) => b.id !== subId);
+    setWeightDrafts((prev) => {
+      if (!(subId in prev)) return prev;
+      const next = { ...prev };
+      delete next[subId];
+      return next;
+    });
+    setBreakdownAddError(null);
+    onUpdateItem(item.id, { breakdownItems: nextList });
   };
 
   const checklistDone = item.checklist.filter((c) => c.completed).length;
@@ -351,7 +604,8 @@ export function ActionDrawer({
           )}
           <button
             type="button"
-            onClick={onClose}
+            data-testid="drawer-close-btn"
+            onClick={handleAttemptClose}
             aria-label="Fechar painel de detalhes"
             className="p-1 text-[#6B7280] hover:text-[#111827] hover:bg-[#E5E7EB] rounded-[2px] cursor-pointer"
           >
@@ -359,6 +613,17 @@ export function ActionDrawer({
           </button>
         </div>
       </div>
+
+      {breakdownCloseError && (
+        <div
+          data-testid="drawer-close-blocked-banner"
+          role="alert"
+          className="px-4 py-2 bg-[#FEF2F2] border-b border-[#FECACA] flex items-center gap-2 text-[11px] text-[#991B1B] font-medium shrink-0"
+        >
+          <AlertTriangle className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
+          <span>{breakdownCloseError}</span>
+        </div>
+      )}
 
       {allowDelete && confirmDelete && (
         <div className="px-4 py-2 bg-[#FEF2F2] border-b border-[#FECACA] flex items-center justify-between gap-2 text-[12px]">
@@ -389,32 +654,36 @@ export function ActionDrawer({
         {/* Conclusão + Nome */}
         <div className="space-y-2">
           <div className="flex items-start gap-2.5">
-            <button
-              type="button"
-              disabled={!allowComplete || depSummary.isBlocked}
-              onClick={() => onToggleComplete(item.id)}
-              title={
-                depSummary.isBlocked
-                  ? `Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                  : undefined
-              }
-              aria-label={progress.isCompleted ? 'Reabrir atividade' : 'Concluir atividade'}
-              className={`mt-1 w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0 ${
-                progress.isCompleted
-                  ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                  : depSummary.isBlocked
-                    ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
-                    : allowComplete
-                      ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
-                      : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
-              }`}
-            >
-              {progress.isCompleted ? (
-                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-              ) : depSummary.isBlocked ? (
-                <Lock className="w-3 h-3" />
-              ) : null}
-            </button>
+            {currentUser.role !== 'visualizador' && (
+              <button
+                type="button"
+                disabled={!allowComplete || depSummary.isFinishBlocked}
+                onClick={() => onToggleComplete(item.id)}
+                title={
+                  depSummary.isFinishBlocked
+                    ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
+                    : !allowComplete
+                      ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                      : undefined
+                }
+                aria-label={progress.isCompleted ? 'Reabrir atividade' : 'Concluir atividade'}
+                className={`mt-1 w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                  progress.isCompleted
+                    ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                    : depSummary.isFinishBlocked
+                      ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                      : allowComplete
+                        ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
+                        : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                }`}
+              >
+                {progress.isCompleted ? (
+                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                ) : depSummary.isFinishBlocked ? (
+                  <Lock className="w-3 h-3" />
+                ) : null}
+              </button>
+            )}
 
             <div className="flex-1 min-w-0">
               {allowScheduleEdit ? (
@@ -441,12 +710,33 @@ export function ActionDrawer({
                     />
                   </div>
                   <span>
-                    {progress.percent}% ({progress.completedUnits}/{progress.totalUnits} itens filhos)
+                    {progress.percent}% ({progress.completedUnits}/{progress.totalUnits}{' '}
+                    {hasChildren ? 'itens filhos' : 'assentamentos'})
                   </span>
                 </div>
               )}
             </div>
           </div>
+
+          {showExecutorNotice && (
+            <div
+              data-testid="executor-only-notice"
+              className="px-2.5 py-1.5 bg-[#EFF6FF] border border-[#BFDBFE] rounded-[2px] text-[11px] text-[#1E3A8A] flex items-center justify-between gap-2"
+            >
+              <span>
+                Somente o executor atribuído pode concluir ou encerrar esta atividade.
+              </span>
+              {allowAssume && (
+                <button
+                  type="button"
+                  onClick={() => onAssumeItem(item.id)}
+                  className="px-2 py-0.5 text-[10px] font-semibold bg-[#1D4ED8] text-white hover:bg-[#1E40AF] rounded-[2px] shrink-0 cursor-pointer"
+                >
+                  Assumir
+                </button>
+              )}
+            </div>
+          )}
 
           {(currentUser.role === 'gestor' || currentUser.role === 'operador') &&
             scheduleStatus === 'em_vigor' &&
@@ -454,7 +744,7 @@ export function ActionDrawer({
             <div className="px-2.5 py-1.5 bg-[#F8FAFC] border border-[#CBD5E1] rounded-[2px] text-[11px] text-[#475563] flex items-center gap-1.5">
               <Lock className="w-3 h-3 text-[#475563] shrink-0" />
               <span>
-                Cronograma em vigor — clique em &ldquo;Modificar Planejamento&rdquo; para alterar título, nível, prazo ou bloqueios.
+                Cronograma em vigor — clique em &ldquo;Modificar Planejamento&rdquo; para alterar título, nível, peso, prazo ou bloqueios.
               </span>
             </div>
           )}
@@ -469,7 +759,7 @@ export function ActionDrawer({
             </label>
             <select
               id="drawer-item-type"
-              disabled={!allowScheduleEdit}
+              disabled={!allowScheduleEdit || allowedItemTypes.length <= 1}
               value={item.itemType}
               onChange={(e) => {
                 const nextType = e.target.value as ItemType;
@@ -482,11 +772,39 @@ export function ActionDrawer({
               }}
               className="w-full px-2 py-1.5 text-[12px] font-medium bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
             >
-              <option value="tarefa">Tarefa</option>
-              <option value="etapa">Etapa</option>
-              <option value="marco">Marco</option>
+              {allowedItemTypes.includes('tarefa') && <option value="tarefa">Tarefa</option>}
+              {allowedItemTypes.includes('etapa') && <option value="etapa">Etapa</option>}
+              {allowedItemTypes.includes('marco') && <option value="marco">Marco</option>}
             </select>
           </div>
+
+          {/* Peso manual da etapa */}
+          {item.itemType === 'etapa' && (
+            <div>
+              <label htmlFor="drawer-weight" className="block text-[11px] font-medium text-[#6B7280] mb-1">
+                Peso da etapa
+              </label>
+              <input
+                id="drawer-weight"
+                type="number"
+                min="0.1"
+                step="0.1"
+                disabled={!allowScheduleEdit}
+                value={item.weight ?? 1}
+                onChange={(e) => {
+                  const parsed = Number(e.target.value);
+                  if (!Number.isFinite(parsed) || parsed <= 0) return;
+                  onUpdateItem(
+                    item.id,
+                    { weight: parsed },
+                    'Peso atualizado',
+                    `Peso da etapa "${item.name}" ajustado para ${parsed}.`
+                  );
+                }}
+                className="w-full px-2 py-1.5 text-[12px] font-mono bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
+              />
+            </div>
+          )}
 
           {/* Status */}
           <div>
@@ -517,13 +835,35 @@ export function ActionDrawer({
               }}
               className="w-full px-2 py-1.5 text-[12px] font-medium bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
             >
-              <option value="pendente">Pendente</option>
-              <option value="em_andamento">Em andamento</option>
-              <option value="revisao">Em revisão</option>
-              <option value="concluido" disabled={depSummary.isBlocked}>
-                {depSummary.isBlocked ? 'Concluído (bloqueada)' : 'Concluído'}
+              <option value="pendente" disabled={item.completed && !allowComplete}>
+                Pendente
               </option>
-              <option value="encerrado">Encerrado</option>
+              <option
+                value="em_andamento"
+                disabled={depSummary.isStartBlocked || (item.completed && !allowComplete)}
+              >
+                {depSummary.isStartBlocked ? 'Em andamento (aguardando início)' : 'Em andamento'}
+              </option>
+              <option
+                value="revisao"
+                disabled={depSummary.isStartBlocked || (item.completed && !allowComplete)}
+              >
+                {depSummary.isStartBlocked ? 'Em revisão (aguardando início)' : 'Em revisão'}
+              </option>
+              <option value="concluido" disabled={depSummary.isFinishBlocked || !allowComplete}>
+                {depSummary.isFinishBlocked
+                  ? 'Concluído (bloqueada)'
+                  : !allowComplete
+                    ? 'Concluído (só executor)'
+                    : 'Concluído'}
+              </option>
+              <option value="encerrado" disabled={depSummary.isFinishBlocked || !allowComplete}>
+                {depSummary.isFinishBlocked
+                  ? 'Encerrado (bloqueada)'
+                  : !allowComplete
+                    ? 'Encerrado (só executor)'
+                    : 'Encerrado'}
+              </option>
             </select>
           </div>
 
@@ -584,7 +924,7 @@ export function ActionDrawer({
           )}
 
           {/* Vencimento */}
-          <div className={item.itemType === 'marco' ? '' : 'sm:col-span-2'}>
+          <div>
             <label htmlFor="drawer-duedate" className="block text-[11px] font-medium text-[#6B7280] mb-1">
               {item.itemType === 'marco' ? 'Data do marco' : 'Vencimento / Término'}
             </label>
@@ -609,6 +949,31 @@ export function ActionDrawer({
               className="w-full px-2 py-1.5 text-[12px] font-mono bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
             />
           </div>
+
+          {/* Data de finalização (campo operacional dedicado — oculto para visualizador) */}
+          {currentUser.role !== 'visualizador' && (
+            <div className={item.itemType === 'marco' ? 'sm:col-span-2' : ''}>
+              <label htmlFor="drawer-completeddate" className="block text-[11px] font-medium text-[#6B7280] mb-1">
+                Data de finalização
+              </label>
+              <input
+                id="drawer-completeddate"
+                type="date"
+                disabled={!allowOperational}
+                value={draftCompletedDate}
+                onChange={(e) => handleCompletedDateChange(e.target.value)}
+                onBlur={() => {
+                  if (draftCompletedDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(draftCompletedDate)) {
+                    setDraftCompletedDate(item.completedDate ?? '');
+                  }
+                }}
+                className="w-full px-2 py-1.5 text-[12px] font-mono bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
+              />
+              <p className="mt-0.5 text-[10px] text-[#6B7280]">
+                Registro operacional da data efetiva de conclusão.
+              </p>
+            </div>
+          )}
 
           {/* Responsável + Botão Assumir + Sugestão de menor carga */}
           <div className="sm:col-span-2">
@@ -803,62 +1168,498 @@ export function ActionDrawer({
           />
         </div>
 
-        {/* Dependências (Bloqueios) */}
+        {/* Dividir em assentamentos (soma obrigatória de 100%) */}
+        {canShowBreakdown && (
+          <div
+            ref={breakdownSectionRef}
+            data-testid="drawer-breakdown"
+            className="border-t border-[#E4E6EB] pt-4 space-y-2.5"
+          >
+            {currentUser.role !== 'visualizador' ? (
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  data-testid="drawer-breakdown-toggle"
+                  disabled={!allowBreakdown}
+                  checked={Boolean(item.breakdownEnabled)}
+                  onChange={(e) => handleToggleBreakdownEnabled(e.target.checked)}
+                  className="mt-0.5 w-3.5 h-3.5 accent-[#18191C] rounded-[2px] cursor-pointer disabled:opacity-60"
+                />
+                <span className="text-[12px] leading-snug">
+                  <strong className="text-[#111827]">Dividir em assentamentos</strong>
+                  <span className="block text-[10px] text-[#6B7280]">
+                    Permite dividir a execução em assentamentos com percentuais que somam 100% e exibir uma barra proporcional de progresso.
+                  </span>
+                </span>
+              </label>
+            ) : (
+              <div className="text-[12px] font-semibold text-[#111827]">
+                Assentamentos da atividade
+              </div>
+            )}
+
+            {item.breakdownEnabled && (
+              <div
+                className={`p-3 border rounded-[2px] space-y-2.5 ${
+                  mustBalanceBeforeClose
+                    ? 'border-[#FCA5A5] bg-[#FEF2F2]/40'
+                    : 'border-[#E4E6EB] bg-[#F9FAFB]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-2">
+                    <div className="w-16 h-1 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
+                      <div
+                        className={`h-full transition-all ${
+                          (breakdownProgress?.percent ?? 0) === 100
+                            ? 'bg-[#16A34A]'
+                            : 'bg-[#3B82F6]'
+                        }`}
+                        style={{ width: `${breakdownProgress?.percent ?? 0}%` }}
+                      />
+                    </div>
+                    <span
+                      data-testid="drawer-breakdown-percent"
+                      className="font-mono font-semibold text-[#111827] tabular-nums"
+                    >
+                      {breakdownProgress?.percent ?? 0}%
+                    </span>
+                  </div>
+                  <span
+                    data-testid="drawer-breakdown-total-weight"
+                    className={`text-[10px] font-mono font-semibold tabular-nums ${
+                      breakdownItems.length === 0
+                        ? 'text-[#6B7280]'
+                        : breakdownWeightSummary.isValid100
+                          ? 'text-[#15803D]'
+                          : 'text-[#DC2626]'
+                    }`}
+                  >
+                    Soma: {breakdownWeightSummary.totalWeight}% / 100%
+                    {breakdownItems.length > 0 && !breakdownWeightSummary.isValid100
+                      ? breakdownWeightSummary.totalWeight < 100
+                        ? ` (faltam ${breakdownWeightSummary.remainingTo100}%)`
+                        : ` (excede ${breakdownWeightSummary.excessOver100}%)`
+                      : ''}
+                  </span>
+                </div>
+
+                {breakdownCloseError && (
+                  <div
+                    data-testid="drawer-breakdown-validation-error"
+                    className="px-2.5 py-1.5 bg-[#FEF2F2] border border-[#FECACA] rounded-[2px] text-[11px] text-[#991B1B]"
+                  >
+                    {breakdownCloseError}
+                  </div>
+                )}
+
+                {breakdownItems.length === 0 ? (
+                  <p className="text-[11px] text-[#6B7280]">
+                    Nenhum assentamento cadastrado ainda. Sem assentamentos, a conclusão conta como 0% ou 100%.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {breakdownItems.map((sub) => (
+                      <li
+                        key={sub.id}
+                        className="flex items-center justify-between gap-2 px-2 py-1.5 bg-white border border-[#E4E6EB] rounded-[2px]"
+                      >
+                        <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
+                          {currentUser.role !== 'visualizador' ? (
+                            <input
+                              type="checkbox"
+                              disabled={!allowBreakdown}
+                              checked={sub.completed}
+                              onChange={() => handleToggleBreakdownSubitem(sub.id)}
+                              className="rounded-[2px] border-[#9CA3AF]"
+                            />
+                          ) : (
+                            <span
+                              className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                                sub.completed
+                                  ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                                  : 'bg-white border-[#D1D5DB]'
+                              }`}
+                            >
+                              {sub.completed && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
+                            </span>
+                          )}
+                          <span
+                            className={`text-[12px] truncate ${
+                              sub.completed ? 'line-through text-[#6B7280]' : 'text-[#111827]'
+                            }`}
+                          >
+                            {sub.title}
+                          </span>
+                        </label>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="relative flex items-center">
+                            <input
+                              type="number"
+                              min="0.1"
+                              max="100"
+                              step="0.1"
+                              aria-label={`Percentual de ${sub.title}`}
+                              disabled={!allowBreakdown}
+                              value={weightDrafts[sub.id] ?? String(sub.weight)}
+                              onChange={(e) =>
+                                handleUpdateBreakdownSubitemWeight(sub.id, e.target.value)
+                              }
+                              onBlur={() => handleCommitBreakdownSubitemWeight(sub)}
+                              className="w-20 pr-5 pl-1.5 py-0.5 text-[11px] font-mono text-right border border-[#D1D5DB] rounded-[2px] bg-white disabled:bg-[#F3F4F6]"
+                            />
+                            <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#6B7280]">
+                              %
+                            </span>
+                          </div>
+                          {allowBreakdown && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveBreakdownSubitem(sub.id)}
+                              aria-label={`Remover assentamento ${sub.title}`}
+                              className="text-[#9CA3AF] hover:text-[#DC2626] p-0.5 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {allowBreakdown && (
+                  <div className="space-y-1 pt-1">
+                    <form onSubmit={handleAddBreakdownSubitem} className="flex gap-1.5">
+                      <input
+                        type="text"
+                        aria-label="Ação do assentamento"
+                        placeholder="Ex.: Marcar a reunião..."
+                        value={newBreakdownTitle}
+                        onChange={(e) => setNewBreakdownTitle(e.target.value)}
+                        className="flex-1 min-w-0 px-2.5 py-1 text-[12px] bg-white border border-[#D1D5DB] rounded-[2px] focus:outline-none focus:border-[#2563EB]"
+                      />
+                      <div className="relative flex items-center shrink-0">
+                        <input
+                          type="number"
+                          min="0.1"
+                          max="100"
+                          step="0.1"
+                          aria-label="Percentual do assentamento"
+                          title="Percentual (%) do assentamento"
+                          value={newBreakdownWeight}
+                          onChange={(e) => {
+                            setBreakdownAddError(null);
+                            setNewBreakdownWeight(e.target.value);
+                          }}
+                          className="w-20 pr-5 pl-2 py-1 text-[12px] font-mono bg-white border border-[#D1D5DB] rounded-[2px] text-right"
+                        />
+                        <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#6B7280]">
+                          %
+                        </span>
+                      </div>
+                      <button
+                        type="submit"
+                        data-testid="drawer-breakdown-add-btn"
+                        disabled={!newBreakdownTitle.trim()}
+                        className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-45 rounded-[2px] cursor-pointer shrink-0"
+                      >
+                        Incluir
+                      </button>
+                    </form>
+                    {breakdownAddError && (
+                      <p className="text-[10px] text-[#DC2626]">{breakdownAddError}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Dependências (Bloqueios FS/SS/FF/SF) */}
         <div
           data-testid="drawer-dependencies"
           className="border-t border-[#E4E6EB] pt-4 space-y-3"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-[12px] font-semibold text-[#111827] flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-[#6B7280]" />
               <span>Dependências e Bloqueios</span>
             </h3>
-            {depSummary.isBlocked && (
-              <span className="text-[11px] font-medium text-[#DC2626]">
-                Bloqueada ({depSummary.activeBlockers.length} pendente)
+            {(depSummary.isStartBlocked || depSummary.isFinishBlocked) && (
+              <span className="text-[11px] font-medium text-[#DC2626] shrink-0">
+                Bloqueada ({depSummary.activeBlockers.length})
               </span>
             )}
           </div>
 
-          {depSummary.isBlocked && (
-            <div className="px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] rounded-[2px] text-[11px] text-[#991B1B]">
-              Conclusão bloqueada enquanto{' '}
-              <strong>
-                {depSummary.activeBlockers.map((b) => `"${b.name}"`).join(', ')}
-              </strong>{' '}
-              não for(em) concluída(s).
-            </div>
-          )}
-
-          {!allowDependencies && (
-            <div
-              data-testid="dependencies-restricted-note"
-              className="px-2.5 py-1.5 bg-[#F9FAFB] border border-[#E4E6EB] rounded-[2px] text-[11px] text-[#6B7280]"
+          {canShowDependencyToggle && (
+            <label
+              className={`flex items-start gap-2.5 select-none ${
+                allowDependencies ? 'cursor-pointer' : 'cursor-not-allowed opacity-75'
+              }`}
             >
-              {currentUser.role !== 'gestor' && currentUser.role !== 'operador'
-                ? 'Apenas Gestor ou Operador associado pode vincular ou remover bloqueios estruturais.'
-                : 'Cronograma em vigor — clique em "Modificar Planejamento" para editar bloqueios.'}
+              <input
+                type="checkbox"
+                data-testid="toggle-link-predecessor-btn"
+                disabled={!allowDependencies}
+                checked={allowDependencies && isLinkingPredecessor}
+                onChange={(e) => setIsLinkingPredecessor(e.target.checked)}
+                className="mt-0.5 w-3.5 h-3.5 accent-[#18191C] rounded-[2px] cursor-pointer disabled:cursor-not-allowed"
+              />
+              <span className="text-[12px] leading-snug">
+                <strong className="text-[#111827] inline-flex items-center gap-1">
+                  <Link2 className="w-3 h-3 text-[#4B5563]" />
+                  <span>Associar predecessor</span>
+                </strong>
+                <span className="block text-[10px] text-[#6B7280]">
+                  {allowDependencies
+                    ? 'Marque para escolher o modo (FS, SS, FF ou SF) e vincular uma atividade predecessora ou sucessora.'
+                    : 'Cronograma em vigor — clique em "Modificar Planejamento" no projeto para associar predecessores.'}
+                </span>
+              </span>
+            </label>
+          )}
+
+          {depSummary.isStartBlocked && (
+            <div className="px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] rounded-[2px] text-[11px] text-[#991B1B]">
+              Início e conclusão bloqueados por:{' '}
+              <strong>
+                {depSummary.activeBlockerEntries
+                  .filter((e) => e.blocksStart)
+                  .map((e) => `[${e.type}] "${e.item.name}"`)
+                  .join(', ')}
+              </strong>
+              .
             </div>
           )}
 
-          {/* Bloqueada por (predecessores) */}
-          <div className="space-y-1.5">
-            <div>
-              <div className="text-[11px] font-medium text-[#4B5563]">
-                Bloqueada por ({depSummary.blockers.length})
-              </div>
-              <p className="text-[10px] text-[#6B7280]">
-                Vínculo espelhado automaticamente no campo &ldquo;Bloqueia&rdquo; da atividade bloqueadora.
-              </p>
+          {depSummary.isFinishBlocked && !depSummary.isStartBlocked && (
+            <div className="px-3 py-2 bg-[#FFFBEB] border border-[#FDE68A] rounded-[2px] text-[11px] text-[#92400E]">
+              Pode ser iniciada, porém a conclusão aguarda:{' '}
+              <strong>
+                {depSummary.activeBlockerEntries
+                  .filter((e) => e.blocksFinish)
+                  .map((e) => `[${e.type}] "${e.item.name}"`)
+                  .join(', ')}
+              </strong>
+              .
             </div>
-            {depSummary.blockers.length === 0 ? (
-              <p className="text-[11px] text-[#9CA3AF]">
-                Nenhuma atividade bloqueadora vinculada.
-              </p>
-            ) : (
+          )}
+
+          {allowDependencies && isLinkingPredecessor && (
+            <div
+              data-testid="link-predecessor-panel"
+              className="p-3 border border-[#CBD5E1] bg-[#F8FAFC] rounded-[2px] space-y-2.5"
+            >
+              <div className="flex items-center gap-1 p-0.5 bg-[#E5E7EB]/70 rounded-[2px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkDirection('predecessor');
+                    setSelectedBlockedId('');
+                  }}
+                  className={`flex-1 px-2 py-1 text-[11px] font-medium rounded-[2px] transition-colors cursor-pointer ${
+                    linkDirection === 'predecessor'
+                      ? 'bg-white text-[#111827]'
+                      : 'text-[#4B5563] hover:text-[#111827]'
+                  }`}
+                >
+                  Predecessora (bloqueia esta)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkDirection('successor');
+                    setSelectedBlockerId('');
+                  }}
+                  className={`flex-1 px-2 py-1 text-[11px] font-medium rounded-[2px] transition-colors cursor-pointer ${
+                    linkDirection === 'successor'
+                      ? 'bg-white text-[#111827]'
+                      : 'text-[#4B5563] hover:text-[#111827]'
+                  }`}
+                >
+                  Sucessora (bloqueada por esta)
+                </button>
+              </div>
+
+              {linkDirection === 'predecessor' ? (
+                candidateBlockers.length === 0 ? (
+                  <p className="text-[11px] text-[#6B7280]">
+                    Nenhuma outra atividade disponível para vincular como predecessora.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-1.5">
+                      <div>
+                        <label
+                          htmlFor="predecessor-mode-select"
+                          className="block text-[10px] font-medium text-[#4B5563] mb-0.5"
+                        >
+                          Modo do vínculo
+                        </label>
+                        <select
+                          id="predecessor-mode-select"
+                          aria-label="Tipo de vínculo da predecessora"
+                          value={blockerDepType}
+                          onChange={(e) => setBlockerDepType(e.target.value as DependencyType)}
+                          className="w-full px-2 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-white rounded-[2px] text-[#111827]"
+                        >
+                          {DEPENDENCY_TYPE_OPTIONS.map((opt) => (
+                            <option key={opt.type} value={opt.type}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="predecessor-item-select"
+                          className="block text-[10px] font-medium text-[#4B5563] mb-0.5"
+                        >
+                          Atividade predecessora
+                        </label>
+                        <select
+                          id="predecessor-item-select"
+                          aria-label="Selecionar atividade predecessora"
+                          value={selectedBlockerId}
+                          onChange={(e) => setSelectedBlockerId(e.target.value)}
+                          className="w-full min-w-0 px-2 py-1.5 text-[11px] border border-[#D1D5DB] bg-white rounded-[2px] text-[#111827]"
+                        >
+                          <option value="">Selecionar atividade predecessora...</option>
+                          {candidateBlockers.map((cand) => (
+                            <option key={cand.id} value={cand.id}>
+                              {formatWorkItemHierarchyLabel(cand, itemsById)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-[#6B7280]">
+                      {DEPENDENCY_TYPE_OPTIONS.find((opt) => opt.type === blockerDepType)?.rule}
+                    </p>
+                    <div className="flex justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsLinkingPredecessor(false);
+                          setSelectedBlockerId('');
+                        }}
+                        className="px-2.5 py-1 text-[11px] border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="confirm-link-predecessor-btn"
+                        disabled={!selectedBlockerId}
+                        onClick={() => {
+                          if (!selectedBlockerId) return;
+                          onAddBlockingLink(selectedBlockerId, item.id, blockerDepType);
+                          setSelectedBlockerId('');
+                          setIsLinkingPredecessor(false);
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-45 rounded-[2px] cursor-pointer"
+                      >
+                        Vincular
+                      </button>
+                    </div>
+                  </div>
+                )
+              ) : candidateToBlock.length === 0 ? (
+                <p className="text-[11px] text-[#6B7280]">
+                  Nenhuma outra atividade disponível para vincular como sucessora.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-1.5">
+                    <div>
+                      <label
+                        htmlFor="successor-mode-select"
+                        className="block text-[10px] font-medium text-[#4B5563] mb-0.5"
+                      >
+                        Modo do vínculo
+                      </label>
+                      <select
+                        id="successor-mode-select"
+                        aria-label="Tipo de vínculo ao bloquear sucessora"
+                        value={blockedDepType}
+                        onChange={(e) => setBlockedDepType(e.target.value as DependencyType)}
+                        className="w-full px-2 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-white rounded-[2px] text-[#111827]"
+                      >
+                        {DEPENDENCY_TYPE_OPTIONS.map((opt) => (
+                          <option key={opt.type} value={opt.type}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="successor-item-select"
+                        className="block text-[10px] font-medium text-[#4B5563] mb-0.5"
+                      >
+                        Atividade sucessora
+                      </label>
+                      <select
+                        id="successor-item-select"
+                        aria-label="Selecionar atividade bloqueada por esta"
+                        value={selectedBlockedId}
+                        onChange={(e) => setSelectedBlockedId(e.target.value)}
+                        className="w-full min-w-0 px-2 py-1.5 text-[11px] border border-[#D1D5DB] bg-white rounded-[2px] text-[#111827]"
+                      >
+                        <option value="">Selecionar atividade sucessora...</option>
+                        {candidateToBlock.map((cand) => (
+                          <option key={cand.id} value={cand.id}>
+                            {formatWorkItemHierarchyLabel(cand, itemsById)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-[#6B7280]">
+                    {DEPENDENCY_TYPE_OPTIONS.find((opt) => opt.type === blockedDepType)?.rule}
+                  </p>
+                  <div className="flex justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsLinkingPredecessor(false);
+                        setSelectedBlockedId('');
+                      }}
+                      className="px-2.5 py-1 text-[11px] border border-[#D1D5DB] bg-white text-[#374151] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selectedBlockedId}
+                      onClick={() => {
+                        if (!selectedBlockedId) return;
+                        onAddBlockingLink(item.id, selectedBlockedId, blockedDepType);
+                        setSelectedBlockedId('');
+                        setIsLinkingPredecessor(false);
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-45 rounded-[2px] cursor-pointer"
+                    >
+                      Vincular
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Predecessoras vinculadas (somente quando existirem) */}
+          {depSummary.blockerEntries.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-[#4B5563]">
+                Bloqueada por ({depSummary.blockerEntries.length})
+              </div>
               <ul className="space-y-1">
-                {depSummary.blockers.map((b) => {
-                  const bDone = isItemEffectivelyCompleted(b, progressMap);
+                {depSummary.blockerEntries.map((entry) => {
+                  const b = entry.item;
                   const bLabel = formatWorkItemHierarchyLabel(b, itemsById);
                   return (
                     <li
@@ -868,15 +1669,39 @@ export function ActionDrawer({
                       <div className="flex items-center gap-2 min-w-0">
                         <Lock
                           className={`w-3 h-3 shrink-0 ${
-                            bDone ? 'text-[#16A34A]' : 'text-[#DC2626]'
+                            entry.satisfied ? 'text-[#16A34A]' : 'text-[#DC2626]'
                           }`}
                         />
+                        {allowDependencies ? (
+                          <select
+                            aria-label={`Tipo de dependência com ${b.name}`}
+                            value={entry.type}
+                            onChange={(e) =>
+                              onAddBlockingLink(b.id, item.id, e.target.value as DependencyType)
+                            }
+                            title={DEPENDENCY_TYPE_LABELS[entry.type].description}
+                            className="px-1 py-0.5 text-[10px] font-mono font-semibold border border-[#D1D5DB] bg-white rounded-[2px] text-[#111827] shrink-0"
+                          >
+                            {DEPENDENCY_TYPE_OPTIONS.map((opt) => (
+                              <option key={opt.type} value={opt.type}>
+                                {opt.type}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span
+                            title={DEPENDENCY_TYPE_LABELS[entry.type].label}
+                            className="px-1 py-0.5 text-[10px] font-mono font-semibold border border-[#D1D5DB] bg-white rounded-[2px] text-[#374151] shrink-0"
+                          >
+                            {entry.type}
+                          </span>
+                        )}
                         <button
                           type="button"
-                          onClick={() => onOpenItem(b.id)}
+                          onClick={() => handleAttemptOpenItem(b.id)}
                           title={`Abrir "${bLabel}"`}
                           className={`text-left truncate hover:text-[#2563EB] hover:underline cursor-pointer ${
-                            bDone ? 'line-through text-[#6B7280]' : 'font-medium text-[#111827]'
+                            entry.satisfied ? 'line-through text-[#6B7280]' : 'font-medium text-[#111827]'
                           }`}
                         >
                           {bLabel}
@@ -885,10 +1710,10 @@ export function ActionDrawer({
                       <div className="flex items-center gap-2 shrink-0">
                         <span
                           className={`text-[10px] font-mono ${
-                            bDone ? 'text-[#16A34A]' : 'text-[#DC2626]'
+                            entry.satisfied ? 'text-[#16A34A]' : 'text-[#DC2626]'
                           }`}
                         >
-                          {bDone ? 'Resolvido' : STATUS_LABEL[b.status]}
+                          {entry.satisfied ? 'Liberado' : STATUS_LABEL[b.status]}
                         </span>
                         {allowDependencies && (
                           <button
@@ -905,59 +1730,23 @@ export function ActionDrawer({
                   );
                 })}
               </ul>
-            )}
+            </div>
+          )}
 
-            {allowDependencies && candidateBlockers.length > 0 && (
-              <div className="flex gap-1.5 pt-1">
-                <select
-                  aria-label="Selecionar atividade que bloqueia esta"
-                  value={selectedBlockerId}
-                  onChange={(e) => setSelectedBlockerId(e.target.value)}
-                  className="flex-1 min-w-0 px-2 py-1 text-[11px] border border-[#D1D5DB] bg-white rounded-[2px]"
-                >
-                  <option value="">Adicionar bloqueadora...</option>
-                  {candidateBlockers.map((cand) => (
-                    <option key={cand.id} value={cand.id}>
-                      {formatWorkItemHierarchyLabel(cand, itemsById)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={!selectedBlockerId}
-                  onClick={() => {
-                    if (!selectedBlockerId) return;
-                    onAddBlockingLink(selectedBlockerId, item.id);
-                    setSelectedBlockerId('');
-                  }}
-                  className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50 rounded-[2px] cursor-pointer"
-                >
-                  Vincular
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Bloqueia (sucessores) */}
-          <div className="space-y-1.5 pt-1">
-            <div>
+          {/* Sucessoras bloqueadas por esta (somente quando existirem) */}
+          {depSummary.blocking.length > 0 && (
+            <div className="space-y-1.5 pt-1">
               <div className="text-[11px] font-medium text-[#4B5563]">
                 Bloqueia ({depSummary.blocking.length})
               </div>
-              <p className="text-[10px] text-[#6B7280]">
-                Cada atividade abaixo recebe este item em &ldquo;Bloqueada por&rdquo; automaticamente.
-              </p>
-            </div>
-            {depSummary.blocking.length === 0 ? (
-              <p className="text-[11px] text-[#9CA3AF]">
-                Esta atividade não bloqueia nenhuma outra.
-              </p>
-            ) : (
               <ul className="space-y-1">
                 {depSummary.blocking.map((b) => {
                   const bDone = isItemEffectivelyCompleted(b, progressMap);
                   const selfDone = progress.isCompleted;
                   const bLabel = formatWorkItemHierarchyLabel(b, itemsById);
+                  const linkType: DependencyType =
+                    normalizeItemDependencies(b).find((d) => d.itemId === item.id)?.type ?? 'FS';
+                  const isActiveBlock = depSummary.activeBlocking.some((ab) => ab.id === b.id);
                   return (
                     <li
                       key={b.id}
@@ -966,12 +1755,18 @@ export function ActionDrawer({
                       <div className="flex items-center gap-2 min-w-0">
                         <ArrowRight
                           className={`w-3 h-3 shrink-0 ${
-                            selfDone || bDone ? 'text-[#16A34A]' : 'text-[#B45309]'
+                            !isActiveBlock ? 'text-[#16A34A]' : 'text-[#B45309]'
                           }`}
                         />
+                        <span
+                          title={DEPENDENCY_TYPE_LABELS[linkType].label}
+                          className="px-1 py-0.5 text-[10px] font-mono font-semibold border border-[#D1D5DB] bg-white rounded-[2px] text-[#374151] shrink-0"
+                        >
+                          {linkType}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => onOpenItem(b.id)}
+                          onClick={() => handleAttemptOpenItem(b.id)}
                           title={`Abrir "${bLabel}"`}
                           className={`text-left truncate hover:text-[#2563EB] hover:underline cursor-pointer ${
                             bDone ? 'line-through text-[#6B7280]' : 'font-medium text-[#111827]'
@@ -983,14 +1778,14 @@ export function ActionDrawer({
                       <div className="flex items-center gap-2 shrink-0">
                         <span
                           className={`text-[10px] font-mono ${
-                            bDone
-                              ? 'text-[#16A34A]'
-                              : selfDone
-                                ? 'text-[#16A34A]'
-                                : 'text-[#B45309]'
+                            bDone || !isActiveBlock ? 'text-[#16A34A]' : 'text-[#B45309]'
                           }`}
                         >
-                          {bDone ? 'Concluído' : selfDone ? 'Liberada' : `Bloqueada · ${STATUS_LABEL[b.status]}`}
+                          {bDone
+                            ? 'Concluído'
+                            : !isActiveBlock || selfDone
+                              ? 'Liberada'
+                              : `Bloqueada · ${STATUS_LABEL[b.status]}`}
                         </span>
                         {allowDependencies && (
                           <button
@@ -1007,38 +1802,8 @@ export function ActionDrawer({
                   );
                 })}
               </ul>
-            )}
-
-            {allowDependencies && candidateToBlock.length > 0 && (
-              <div className="flex gap-1.5 pt-1">
-                <select
-                  aria-label="Selecionar atividade bloqueada por esta"
-                  value={selectedBlockedId}
-                  onChange={(e) => setSelectedBlockedId(e.target.value)}
-                  className="flex-1 min-w-0 px-2 py-1 text-[11px] border border-[#D1D5DB] bg-white rounded-[2px]"
-                >
-                  <option value="">Marcar atividade como bloqueada...</option>
-                  {candidateToBlock.map((cand) => (
-                    <option key={cand.id} value={cand.id}>
-                      {formatWorkItemHierarchyLabel(cand, itemsById)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={!selectedBlockedId}
-                  onClick={() => {
-                    if (!selectedBlockedId) return;
-                    onAddBlockingLink(item.id, selectedBlockedId);
-                    setSelectedBlockedId('');
-                  }}
-                  className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50 rounded-[2px] cursor-pointer"
-                >
-                  Bloquear
-                </button>
-              </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Checklist Interno */}
@@ -1064,13 +1829,25 @@ export function ActionDrawer({
                   className="flex items-center justify-between gap-2 px-2.5 py-1.5 border border-[#E4E6EB] bg-[#F9FAFB] rounded-[2px]"
                 >
                   <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      disabled={!allowOperational}
-                      checked={chk.completed}
-                      onChange={() => onToggleChecklist(item.id, chk.id)}
-                      className="rounded-[2px] border-[#9CA3AF]"
-                    />
+                    {currentUser.role !== 'visualizador' ? (
+                      <input
+                        type="checkbox"
+                        disabled={!allowOperational}
+                        checked={chk.completed}
+                        onChange={() => onToggleChecklist(item.id, chk.id)}
+                        className="rounded-[2px] border-[#9CA3AF]"
+                      />
+                    ) : (
+                      <span
+                        className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                          chk.completed
+                            ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                            : 'bg-white border-[#D1D5DB]'
+                        }`}
+                      >
+                        {chk.completed && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
+                      </span>
+                    )}
                     <span
                       className={`text-[12px] truncate ${
                         chk.completed ? 'line-through text-[#6B7280]' : 'text-[#111827]'

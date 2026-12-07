@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   canChangeTenantUserRole,
   canChangeTenantUserStatus,
+  canChangeTenantUserTitle,
   canCreateTenantUser,
   createTenantWithGestor,
   getTenantSeatUsage,
@@ -287,4 +288,53 @@ test('projects are strictly isolated per tenantId', () => {
 
   assert.equal(isProjectVisibleToUser(betaProject, betaGestor), true);
   assert.equal(isProjectVisibleToUser(neoconsig, betaGestor), false);
+});
+
+test('canChangeTenantUserTitle validates gestor/superadmin permissions, non-empty title, and 120-char clamp', () => {
+  const alpha = INITIAL_TENANTS.find((t) => t.id === 'tenant-alpha')!;
+  const gestor = INITIAL_USERS.find((u) => u.id === 'u-gestor')!;
+  const operador = INITIAL_USERS.find((u) => u.id === 'u-operador')!;
+  const betaOperador = INITIAL_USERS.find((u) => u.id === 'u-beta-gestor')!;
+
+  const okByGestor = canChangeTenantUserTitle({
+    tenant: alpha,
+    targetUser: operador,
+    nextTitle: '  Coordenador de Projetos  ',
+    actorRole: 'gestor',
+  });
+  assert.equal(okByGestor.allowed, true);
+  assert.equal(okByGestor.sanitizedTitle, 'Coordenador de Projetos');
+
+  const okBySuperAdmin = canChangeTenantUserTitle({
+    tenant: alpha,
+    targetUser: gestor,
+    nextTitle: 'A'.repeat(150),
+    actorRole: 'superadmin',
+  });
+  assert.equal(okBySuperAdmin.allowed, true);
+  assert.equal(okBySuperAdmin.sanitizedTitle.length, 120);
+
+  const deniedOperador = canChangeTenantUserTitle({
+    tenant: alpha,
+    targetUser: operador,
+    nextTitle: 'Nova Função',
+    actorRole: 'operador',
+  });
+  assert.equal(deniedOperador.allowed, false);
+
+  const deniedEmpty = canChangeTenantUserTitle({
+    tenant: alpha,
+    targetUser: operador,
+    nextTitle: '   ',
+    actorRole: 'gestor',
+  });
+  assert.equal(deniedEmpty.allowed, false);
+
+  const deniedCrossTenant = canChangeTenantUserTitle({
+    tenant: alpha,
+    targetUser: betaOperador,
+    nextTitle: 'Outra Função',
+    actorRole: 'gestor',
+  });
+  assert.equal(deniedCrossTenant.allowed, false);
 });

@@ -1,6 +1,7 @@
 import type {
   ActivityEntry,
   ComputedProgress,
+  PersonalDemand,
   Project,
   Team,
   User,
@@ -12,7 +13,7 @@ import { formatBRDate, getItemCompletionDateISO } from './reports';
 import { getTotalDedicatedSeconds } from './timeTracking';
 import { getEffectiveItemStatus } from './views';
 
-export type TeamPeriodPreset = 'dia' | 'semana' | 'quinzena' | 'mes';
+export type TeamPeriodPreset = 'dia' | 'semana' | 'quinzena' | 'mes' | 'desde_sempre';
 
 export interface TeamPeriodWindow {
   preset: TeamPeriodPreset;
@@ -21,20 +22,33 @@ export interface TeamPeriodWindow {
   label: string;
 }
 
+export interface TeamMemberCompletedActivity {
+  id: string;
+  kind: 'project' | 'personal';
+  title: string;
+  projectId: string | null;
+  projectName: string;
+  completionDateISO: string | null;
+  dedicatedSeconds: number;
+}
+
 export interface TeamMemberExecutionRow {
   user: User;
   executedInPeriodCount: number;
+  personalCompletedInPeriodCount: number;
   sharePercent: number;
   assignedTotalCount: number;
   inProgressCount: number;
   overdueCount: number;
   dedicatedSecondsTotal: number;
+  completedActivitiesInPeriod: TeamMemberCompletedActivity[];
 }
 
 export interface TeamExecutionPanelData {
   team: Team;
   window: TeamPeriodWindow;
   totalExecutedInPeriod: number;
+  totalPersonalCompletedInPeriod: number;
   unassignedExecutedInPeriod: number;
   totalActiveAssigned: number;
   totalDedicatedSeconds: number;
@@ -46,6 +60,15 @@ export function resolveTeamPeriodWindow(
   preset: TeamPeriodPreset,
   referenceDateISO: string
 ): TeamPeriodWindow {
+  if (preset === 'desde_sempre') {
+    return {
+      preset: 'desde_sempre',
+      startISO: '1970-01-01',
+      endISO: '9999-12-31',
+      label: 'Desde sempre (histórico completo)',
+    };
+  }
+
   const safeRef = /^\d{4}-\d{2}-\d{2}$/.test(referenceDateISO)
     ? referenceDateISO
     : new Date().toISOString().slice(0, 10);
@@ -117,6 +140,7 @@ export function computeTeamExecutionPanel(params: {
   progressMap: Record<string, ComputedProgress>;
   users: User[];
   activity: ActivityEntry[];
+  personalDemands?: PersonalDemand[];
   preset: TeamPeriodPreset;
   referenceDateISO: string;
   nowMs?: number;
@@ -128,6 +152,7 @@ export function computeTeamExecutionPanel(params: {
     progressMap,
     users,
     activity,
+    personalDemands = [],
     preset,
     referenceDateISO,
     nowMs = Date.now(),
@@ -136,6 +161,7 @@ export function computeTeamExecutionPanel(params: {
   const window = resolveTeamPeriodWindow(preset, referenceDateISO);
   const teamProjects = projects.filter((p) => p.teamId === team.id);
   const teamProjectIds = new Set(teamProjects.map((p) => p.id));
+  const projectsById = Object.fromEntries(teamProjects.map((p) => [p.id, p]));
   const teamItems = items.filter((i) => teamProjectIds.has(i.projectId));
 
   const usersById = Object.fromEntries(users.map((u) => [u.id, u]));
@@ -150,21 +176,29 @@ export function computeTeamExecutionPanel(params: {
   }
 
   const isInWindow = (iso: string | null | undefined) =>
-    Boolean(iso && iso >= window.startISO && iso <= window.endISO);
+    preset === 'desde_sempre' || Boolean(iso && iso >= window.startISO && iso <= window.endISO);
 
   const memberBuckets = new Map<string, TeamMemberExecutionRow>();
+  const memberByUid = new Map<string, TeamMemberExecutionRow>();
+
   for (const userId of memberIdSet) {
     const user = usersById[userId];
-    if (!user) continue;
-    memberBuckets.set(userId, {
+    if (!user || user.role === 'visualizador' || user.role === 'superadmin') continue;
+    const row: TeamMemberExecutionRow = {
       user,
       executedInPeriodCount: 0,
+      personalCompletedInPeriodCount: 0,
       sharePercent: 0,
       assignedTotalCount: 0,
       inProgressCount: 0,
       overdueCount: 0,
       dedicatedSecondsTotal: 0,
-    });
+      completedActivitiesInPeriod: [],
+    };
+    memberBuckets.set(userId, row);
+    if (user.uid) {
+      memberByUid.set(user.uid, row);
+    }
   }
 
   let unassignedExecutedInPeriod = 0;
@@ -198,6 +232,15 @@ export function computeTeamExecutionPanel(params: {
       row.assignedTotalCount += 1;
       if (completedInWindow) {
         row.executedInPeriodCount += 1;
+        row.completedActivitiesInPeriod.push({
+          id: item.id,
+          kind: 'project',
+          title: item.name,
+          projectId: item.projectId,
+          projectName: projectsById[item.projectId]?.name ?? 'Projeto',
+          completionDateISO,
+          dedicatedSeconds: itemDedicated,
+        });
       }
       if (!isCompleted && effectiveStatus !== 'encerrado') {
         totalActiveAssigned += 1;
@@ -213,15 +256,45 @@ export function computeTeamExecutionPanel(params: {
     }
   }
 
+  for (const demand of personalDemands) {
+    if (!demand.completed) continue;
+    const row =
+      memberBuckets.get(demand.ownerProfileId) ??
+      (demand.ownerUid ? memberByUid.get(demand.ownerUid) : undefined);
+    if (!row) continue;
+    const completionDateISO = demand.completedDate ?? demand.createdAt ?? null;
+    if (!isInWindow(completionDateISO)) continue;
+    row.personalCompletedInPeriodCount += 1;
+    row.completedActivitiesInPeriod.push({
+      id: demand.id,
+      kind: 'personal',
+      title: demand.title,
+      projectId: null,
+      projectName: 'Demanda própria',
+      completionDateISO,
+      dedicatedSeconds: 0,
+    });
+  }
+
   const rows = Array.from(memberBuckets.values());
   const totalExecutedInPeriod =
     rows.reduce((sum, r) => sum + r.executedInPeriodCount, 0) + unassignedExecutedInPeriod;
+  const totalPersonalCompletedInPeriod = rows.reduce(
+    (sum, r) => sum + r.personalCompletedInPeriodCount,
+    0
+  );
 
   for (const r of rows) {
     r.sharePercent =
       totalExecutedInPeriod > 0
         ? Math.round((r.executedInPeriodCount / totalExecutedInPeriod) * 100)
         : 0;
+    r.completedActivitiesInPeriod.sort((a, b) => {
+      const da = a.completionDateISO ?? '';
+      const db = b.completionDateISO ?? '';
+      if (da !== db) return db.localeCompare(da);
+      return a.title.localeCompare(b.title);
+    });
   }
 
   rows.sort((a, b) => {
@@ -243,6 +316,7 @@ export function computeTeamExecutionPanel(params: {
     team,
     window,
     totalExecutedInPeriod,
+    totalPersonalCompletedInPeriod,
     unassignedExecutedInPeriod,
     totalActiveAssigned,
     totalDedicatedSeconds,
@@ -250,3 +324,4 @@ export function computeTeamExecutionPanel(params: {
     members: rows,
   };
 }
+

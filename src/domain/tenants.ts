@@ -306,6 +306,42 @@ export function canChangeTenantUserRole(params: {
   return { allowed: true };
 }
 
+export function canChangeTenantUserTitle(params: {
+  tenant: Tenant;
+  targetUser: User;
+  nextTitle: string;
+  actorRole: Role;
+}): { allowed: boolean; sanitizedTitle: string; reason?: string } {
+  const { tenant, targetUser, nextTitle, actorRole } = params;
+
+  if (targetUser.role === 'superadmin' || targetUser.tenantId !== tenant.id) {
+    return {
+      allowed: false,
+      sanitizedTitle: '',
+      reason: 'Usuário não pertence a este tenant.',
+    };
+  }
+
+  if (actorRole !== 'superadmin' && actorRole !== 'gestor') {
+    return {
+      allowed: false,
+      sanitizedTitle: '',
+      reason: 'Apenas Gestores do tenant ou SuperAdmin podem editar a função de um colaborador.',
+    };
+  }
+
+  const sanitizedTitle = nextTitle.trim().slice(0, 120);
+  if (!sanitizedTitle) {
+    return {
+      allowed: false,
+      sanitizedTitle: '',
+      reason: 'Informe o cargo ou função do colaborador.',
+    };
+  }
+
+  return { allowed: true, sanitizedTitle };
+}
+
 export function buildUserInitials(name: string): string {
   const parts = name
     .trim()

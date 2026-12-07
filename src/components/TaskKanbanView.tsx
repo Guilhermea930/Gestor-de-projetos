@@ -11,16 +11,17 @@ import {
 import type {
   ComputedProgress,
   ItemStatus,
+  ScheduleStatus,
   TaskList,
   User,
   WorkItem,
 } from '../types/pm';
 import { getDependencySummary } from '../domain/dependencies';
-import { buildTreeMaps } from '../domain/hierarchy';
+import { buildTreeMaps, computeBreakdownProgress } from '../domain/hierarchy';
 import { KANBAN_COLUMNS, groupItemsByKanban } from '../domain/views';
 import {
   canAssumeItem,
-  canCreateItems,
+  canCreateItemsInList,
   canEditOperationalFields,
   canToggleCompletion,
 } from '../domain/permissions';
@@ -40,6 +41,7 @@ interface TaskKanbanViewProps {
   progressMap: Record<string, ComputedProgress>;
   usersById: Record<string, User>;
   currentUser: User;
+  scheduleStatus?: ScheduleStatus;
   referenceDateISO: string;
   selectedListId: string | null;
   onToggleComplete: (itemId: string) => void;
@@ -60,6 +62,7 @@ export function TaskKanbanView({
   progressMap,
   usersById,
   currentUser,
+  scheduleStatus = 'em_planejamento',
   referenceDateISO,
   selectedListId,
   onToggleComplete,
@@ -71,7 +74,6 @@ export function TaskKanbanView({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<ItemStatus | null>(null);
 
-  const isGestor = canCreateItems(currentUser.role);
   const listsById = Object.fromEntries(lists.map((l) => [l.id, l]));
   const { itemsById: allById, childrenMap: allChildrenMap } = buildTreeMaps(allItems);
 
@@ -80,7 +82,11 @@ export function TaskKanbanView({
     : items;
 
   const grouped = groupItemsByKanban(scopedItems, progressMap);
-  const defaultCreateListId = selectedListId ?? lists[0]?.id ?? '';
+  const defaultCreateListId = selectedListId
+    ? canCreateItemsInList(currentUser.role, scheduleStatus, listsById[selectedListId])
+      ? selectedListId
+      : ''
+    : lists.find((l) => canCreateItemsInList(currentUser.role, scheduleStatus, l))?.id ?? '';
 
   return (
     <div className="p-4">
@@ -122,7 +128,24 @@ export function TaskKanbanView({
                       allById,
                       progressMap
                     );
-                    if (col.status === 'concluido' && targetDep.isBlocked) {
+                    const isExecutor = canToggleCompletion(
+                      currentUser.role,
+                      targetItem,
+                      currentUser.id
+                    );
+                    if (
+                      (col.status === 'concluido' || col.status === 'encerrado') &&
+                      (!isExecutor || targetDep.isFinishBlocked)
+                    ) {
+                      return;
+                    }
+                    if (targetItem.completed && !isExecutor) {
+                      return;
+                    }
+                    if (
+                      (col.status === 'em_andamento' || col.status === 'revisao') &&
+                      targetDep.isStartBlocked
+                    ) {
                       return;
                     }
                     onChangeStatus(droppedId, col.status);
@@ -151,7 +174,7 @@ export function TaskKanbanView({
                   </span>
                 </div>
 
-                {isGestor && defaultCreateListId && col.status === 'pendente' && (
+                {defaultCreateListId && col.status === 'pendente' && (
                   <button
                     type="button"
                     onClick={() =>
@@ -199,9 +222,12 @@ export function TaskKanbanView({
                       allById,
                       progressMap
                     );
-                    const allowComplete =
-                      canToggleCompletion(currentUser.role, item, currentUser.id) &&
-                      !depSummary.isBlocked;
+                    const isExecutor = canToggleCompletion(
+                      currentUser.role,
+                      item,
+                      currentUser.id
+                    );
+                    const allowComplete = isExecutor && !depSummary.isFinishBlocked;
                     const allowStatusEdit = canEditOperationalFields(
                       currentUser.role,
                       item,
@@ -210,6 +236,10 @@ export function TaskKanbanView({
                     const allowAssume =
                       canAssumeItem(currentUser.role) &&
                       item.assigneeId !== currentUser.id;
+                    const breakdown =
+                      !hasChildren && item.itemType !== 'etapa'
+                        ? computeBreakdownProgress(item)
+                        : null;
 
                     return (
                       <article
@@ -255,38 +285,42 @@ export function TaskKanbanView({
 
                         {/* Checkbox + Título */}
                         <div className="flex items-start gap-2">
-                          <button
-                            type="button"
-                            disabled={!allowComplete}
-                            onClick={() => onToggleComplete(item.id)}
-                            title={
-                              depSummary.isBlocked
-                                ? `Bloqueada por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                                : undefined
-                            }
-                            aria-label={
-                              depSummary.isBlocked
-                                ? `${item.name} bloqueada por pendências`
-                                : prog.isCompleted
-                                  ? `Desmarcar conclusão de ${item.name}`
-                                  : `Concluir ${item.name}`
-                            }
-                            className={`mt-0.5 w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
-                              prog.isCompleted
-                                ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                                : depSummary.isBlocked
-                                  ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
-                                  : allowComplete
-                                    ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
-                                    : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
-                            }`}
-                          >
-                            {prog.isCompleted ? (
-                              <Check className="w-3 h-3 stroke-[2.5]" />
-                            ) : depSummary.isBlocked ? (
-                              <Lock className="w-2.5 h-2.5" />
-                            ) : null}
-                          </button>
+                          {currentUser.role !== 'visualizador' && (
+                            <button
+                              type="button"
+                              disabled={!allowComplete}
+                              onClick={() => onToggleComplete(item.id)}
+                              title={
+                                depSummary.isFinishBlocked
+                                  ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
+                                  : !isExecutor
+                                    ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                                    : undefined
+                              }
+                              aria-label={
+                                depSummary.isFinishBlocked
+                                  ? `${item.name} bloqueada por pendências`
+                                  : prog.isCompleted
+                                    ? `Desmarcar conclusão de ${item.name}`
+                                    : `Concluir ${item.name}`
+                              }
+                              className={`mt-0.5 w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
+                                prog.isCompleted
+                                  ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                                  : depSummary.isFinishBlocked
+                                    ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626] cursor-not-allowed'
+                                    : allowComplete
+                                      ? 'bg-white border-[#9CA3AF] hover:border-[#111827] cursor-pointer'
+                                      : 'bg-[#F3F4F6] border-[#D1D5DB] cursor-not-allowed opacity-60'
+                              }`}
+                            >
+                              {prog.isCompleted ? (
+                                <Check className="w-3 h-3 stroke-[2.5]" />
+                              ) : depSummary.isFinishBlocked ? (
+                                <Lock className="w-2.5 h-2.5" />
+                              ) : null}
+                            </button>
+                          )}
 
                           <div className="min-w-0 flex-1 flex items-start gap-1">
                             {item.itemType === 'marco' && (
@@ -331,8 +365,8 @@ export function TaskKanbanView({
                           </div>
                         )}
 
-                        {/* Progresso proporcional (quando etapa ou pai) */}
-                        {(hasChildren || item.itemType === 'etapa') && (
+                        {/* Progresso proporcional (etapa/pai maior; quebra da atividade menor) */}
+                        {hasChildren || item.itemType === 'etapa' ? (
                           <div className="flex items-center gap-2 pt-0.5">
                             <div className="flex-1 h-1.5 bg-[#E5E7EB] rounded-[1px] overflow-hidden">
                               <div
@@ -347,7 +381,21 @@ export function TaskKanbanView({
                               {hasChildren ? ` (${prog.completedUnits}/${prog.totalUnits})` : ''}
                             </span>
                           </div>
-                        )}
+                        ) : breakdown ? (
+                          <div className="flex items-center gap-1.5 pt-0.5">
+                            <div className="w-12 h-1 bg-[#E5E7EB] rounded-[1px] overflow-hidden shrink-0">
+                              <div
+                                className={`h-full ${
+                                  prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#3B82F6]'
+                                }`}
+                                style={{ width: `${prog.percent}%` }}
+                              />
+                            </div>
+                            <span className="text-[10px] font-mono text-[#4B5563] tabular-nums whitespace-nowrap">
+                              {prog.percent}% ({breakdown.completedUnits}/{breakdown.totalUnits})
+                            </span>
+                          </div>
+                        ) : null}
 
                         {/* Rodapé: Prioridade, Vencimento, Responsável e Seletor de coluna */}
                         <div className="pt-2 border-t border-[#F1F3F5] flex flex-wrap items-center justify-between gap-2">
@@ -402,17 +450,32 @@ export function TaskKanbanView({
                                 className="text-[11px] border border-[#D1D5DB] bg-[#F9FAFB] text-[#374151] px-1.5 py-0.5 rounded-[2px] cursor-pointer focus:outline-none focus:border-[#2563EB]"
                               >
                                 {KANBAN_COLUMNS.map((opt) => {
+                                  const blockedByFinish =
+                                    (opt.status === 'concluido' || opt.status === 'encerrado') &&
+                                    (depSummary.isFinishBlocked || !isExecutor);
+                                  const blockedByStart =
+                                    (opt.status === 'em_andamento' || opt.status === 'revisao') &&
+                                    depSummary.isStartBlocked;
+                                  const blockedReopen = item.completed && !isExecutor && opt.status !== col.status;
                                   const optionDisabled =
-                                    opt.status === 'concluido' && depSummary.isBlocked;
+                                    blockedByFinish || blockedByStart || blockedReopen;
                                   return (
                                     <option
                                       key={opt.status}
                                       value={opt.status}
                                       disabled={optionDisabled}
                                     >
-                                      {optionDisabled
+                                      {depSummary.isFinishBlocked &&
+                                      (opt.status === 'concluido' || opt.status === 'encerrado')
                                         ? `${STATUS_LABEL[opt.status]} (bloqueada)`
-                                        : STATUS_LABEL[opt.status]}
+                                        : blockedByStart
+                                          ? `${STATUS_LABEL[opt.status]} (aguardando início)`
+                                          : !isExecutor &&
+                                              (opt.status === 'concluido' ||
+                                                opt.status === 'encerrado' ||
+                                                item.completed)
+                                            ? `${STATUS_LABEL[opt.status]} (só executor)`
+                                            : STATUS_LABEL[opt.status]}
                                     </option>
                                   );
                                 })}

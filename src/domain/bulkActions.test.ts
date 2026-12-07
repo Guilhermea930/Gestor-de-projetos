@@ -24,45 +24,58 @@ const operador = INITIAL_USERS.find((u) => u.role === 'operador')!;
 const assistente = INITIAL_USERS.find((u) => u.role === 'assistente')!;
 const visualizador = INITIAL_USERS.find((u) => u.role === 'visualizador')!;
 
-test('applyBulkStatusChange updates multiple items, skips dependency-blocked completions, and updates parent progress', () => {
-  const progressMap = computeAllProgress(INITIAL_ITEMS);
-  const itemsById = Object.fromEntries(INITIAL_ITEMS.map((i) => [i.id, i]));
-  // Pick an item whose blocker ('t-13') is incomplete and NOT selected alongside t-3 and t-4
-  const externallyBlockedItem = INITIAL_ITEMS.find(
-    (i) =>
-      i.id !== 't-4' &&
-      getDependencySummary(i.id, INITIAL_ITEMS, itemsById, progressMap).isBlocked
+test('applyBulkStatusChange updates multiple items, enforces executor-only completion, skips dependency-blocked completions, and updates parent progress', () => {
+  const initialProgress = computeAllProgress(INITIAL_ITEMS);
+  const initialById = Object.fromEntries(INITIAL_ITEMS.map((i) => [i.id, i]));
+  const rawBlocked = INITIAL_ITEMS.find(
+    (i) => i.id !== 't-4' && getDependencySummary(i.id, INITIAL_ITEMS, initialById, initialProgress).isBlocked
   );
-  assert.ok(externallyBlockedItem, 'Expected a genuinely blocked item in INITIAL_ITEMS');
-  const selectedIds = ['t-4', 't-3', externallyBlockedItem.id];
+  assert.ok(rawBlocked, 'Expected a genuinely blocked item in INITIAL_ITEMS');
+  const itemsWithExecutor = INITIAL_ITEMS.map((it) =>
+    it.id === 't-3' || it.id === 't-4' || it.id === rawBlocked.id
+      ? { ...it, assigneeId: gestor.id }
+      : it
+  );
+  const progressMap = computeAllProgress(itemsWithExecutor);
+  const itemsById = Object.fromEntries(itemsWithExecutor.map((i) => [i.id, i]));
+  const externallyBlockedItem = itemsById[rawBlocked.id];
+  assert.ok(externallyBlockedItem, 'Expected a genuinely blocked item assigned to gestor');
+  const unassignedToGestor = itemsWithExecutor.find(
+    (i) => i.assigneeId && i.assigneeId !== gestor.id && !i.completed
+  )!;
+  const selectedIds = ['t-4', 't-3', externallyBlockedItem.id, unassignedToGestor.id];
 
   const res = applyBulkStatusChange({
-    items: INITIAL_ITEMS,
+    items: itemsWithExecutor,
     selectedIds,
     nextStatus: 'concluido',
     user: gestor,
     projectsById,
     progressMap,
+    completedDateISO: '2026-11-26',
   });
 
-  // t-3 and chained t-4 both complete regardless of selection order
+  // t-3 and chained t-4 both complete regardless of selection order; unassigned task to gestor is unauthorized
   assert.ok(res.updatedIds.includes('t-3'));
   assert.ok(res.updatedIds.includes('t-4'));
+  assert.equal(res.nextItems.find((i) => i.id === 't-3')?.completedDate, '2026-11-26');
   assert.ok(res.skippedBlockedIds.includes(externallyBlockedItem.id));
+  assert.ok(res.skippedUnauthorizedIds.includes(unassignedToGestor.id));
   const updatedProgress = computeAllProgress(res.nextItems);
   assert.equal(updatedProgress['et-1'].percent, 100);
   assert.equal(res.nextItems.find((i) => i.id === 'et-1')?.completed, true);
 
-  // Reopen in bulk back to em_andamento
+  // Reopen in bulk back to em_andamento by the executor
   const reopened = applyBulkStatusChange({
     items: res.nextItems,
     selectedIds: ['t-3', 't-4'],
     nextStatus: 'em_andamento',
-    user: operador,
+    user: gestor,
     projectsById,
     progressMap: updatedProgress,
   });
   assert.equal(reopened.nextItems.find((i) => i.id === 't-3')?.completed, false);
+  assert.equal(reopened.nextItems.find((i) => i.id === 't-3')?.completedDate, null);
   assert.equal(reopened.nextItems.find((i) => i.id === 't-3')?.status, 'em_andamento');
   assert.equal(reopened.nextItems.find((i) => i.id === 'et-1')?.completed, false);
 });
@@ -187,6 +200,44 @@ test('applyBulkMoveToList moves selected parent with descendants and detaches pa
     scheduleStatus: 'em_vigor',
   });
   assert.ok(allowedUnversionedVigor.movedIds.includes('et-2'));
+
+  // acoes_extras rejects etapa/marco moves and accepts tarefa moves
+  const extrasLists: TaskList[] = [
+    ...unversionedLists,
+    {
+      id: 'list-extras',
+      tenantId: project.tenantId,
+      projectId: project.id,
+      name: 'Ações Extras',
+      description: '',
+      order: 100,
+      listType: 'acoes_extras',
+      versioned: false,
+    },
+  ];
+  const rejectedEtapaMove = applyBulkMoveToList({
+    items: INITIAL_ITEMS,
+    selectedIds: ['et-2'],
+    targetListId: 'list-extras',
+    projectId: project.id,
+    projectLists: extrasLists,
+    user: gestor,
+    project,
+    scheduleStatus: 'em_planejamento',
+  });
+  assert.equal(rejectedEtapaMove.movedIds.length, 0);
+
+  const acceptedTarefaMove = applyBulkMoveToList({
+    items: INITIAL_ITEMS,
+    selectedIds: ['t-3'],
+    targetListId: 'list-extras',
+    projectId: project.id,
+    projectLists: extrasLists,
+    user: gestor,
+    project,
+    scheduleStatus: 'em_vigor',
+  });
+  assert.deepEqual(acceptedTarefaMove.movedIds, ['t-3']);
 });
 
 test('applyBulkDelete deletes selected items with descendants and cleans dangling dependencies', () => {

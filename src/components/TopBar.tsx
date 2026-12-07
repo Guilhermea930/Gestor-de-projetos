@@ -106,6 +106,16 @@ export function TopBar({
       );
     }
 
+    if (activeSection === 'personal') {
+      return (
+        <div className="flex items-center gap-2 text-[13px] min-w-0">
+          <span className="font-semibold text-[#111827] truncate">
+            Demandas Próprias
+          </span>
+        </div>
+      );
+    }
+
     return (
       <div className="flex items-center gap-1.5 sm:gap-2 text-[13px] min-w-0">
         {team && (

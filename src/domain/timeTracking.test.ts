@@ -118,3 +118,27 @@ test('discardActiveTimer cancels only active session and leaves finalized histor
   assert.equal(formatDurationCompact(8105), '2h 15m');
   assert.equal(formatDurationCompact(42), '42s');
 });
+
+test('hasUserRunningTimer detects only active running timer for the specified user', async () => {
+  const { hasUserRunningTimer } = await import('./timeTracking');
+  const now = Date.UTC(2026, 10, 25, 10, 0, 0);
+  const { nextLogs: runningLogs } = startOrResumeTimer({
+    logs: [],
+    userId: 'u-1',
+    userName: 'Ana',
+    nowMs: now,
+    stamp: '2026-11-25 10:00',
+  });
+  const pausedLogs = pauseTimer({
+    logs: runningLogs,
+    userId: 'u-1',
+    nowMs: now + 60_000,
+    stamp: '2026-11-25 10:01',
+  });
+
+  assert.equal(hasUserRunningTimer([{ timeLogs: pausedLogs }], 'u-1'), false);
+  assert.equal(hasUserRunningTimer([{ timeLogs: runningLogs }], 'u-1'), true);
+  assert.equal(hasUserRunningTimer([{ timeLogs: runningLogs }], 'u-2'), false);
+  assert.equal(hasUserRunningTimer([{ timeLogs: runningLogs }], ''), false);
+});
+

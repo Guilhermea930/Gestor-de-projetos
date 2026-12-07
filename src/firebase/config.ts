@@ -2,12 +2,14 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { installAuthStorageEventGuard, type AuthLike } from './authResilience';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'guilhermeacosta.pf@gmail.com';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+installAuthStorageEventGuard(auth as unknown as AuthLike);
 auth.languageCode = 'pt-BR';
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

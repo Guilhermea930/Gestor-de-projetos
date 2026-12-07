@@ -522,6 +522,10 @@
         "order": {
           "type": "number"
         },
+        "listType": {
+          "type": "string",
+          "enum": ["cronograma", "tarefas_adicionais", "acoes_extras"]
+        },
         "versioned": {
           "type": "boolean"
         },
@@ -598,11 +602,18 @@
           "minLength": 1,
           "maxLength": 240
         },
+        "weight": {
+          "type": "number"
+        },
         "startDate": {
           "type": "string",
           "maxLength": 20
         },
         "dueDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "completedDate": {
           "type": "string",
           "maxLength": 20
         },
@@ -615,6 +626,12 @@
           "maxLength": 4000
         },
         "checklist": {
+          "type": "array"
+        },
+        "breakdownEnabled": {
+          "type": "boolean"
+        },
+        "breakdownItems": {
           "type": "array"
         },
         "priority": {
@@ -641,6 +658,9 @@
           "type": "number"
         },
         "blockedByIds": {
+          "type": "array"
+        },
+        "dependencies": {
           "type": "array"
         },
         "ownerUid": {
@@ -1186,6 +1206,87 @@
         "memberUids",
         "createdAt"
       ]
+    },
+    "PersonalDemand": {
+      "title": "PersonalDemand",
+      "description": "Standalone personal checklist task owned by a non-viewer tenant member.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerProfileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "completedDate": {
+          "type": ["string", "null"],
+          "maxLength": 20
+        },
+        "order": {
+          "type": "number"
+        },
+        "createdDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "gestorUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "ownerProfileId",
+        "ownerUid",
+        "ownerName",
+        "title",
+        "completed",
+        "completedDate",
+        "order",
+        "createdDate",
+        "gestorUids",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1252,6 +1353,10 @@
     "/tenants/{tenantId}/digestLogs/{logId}": {
       "schema": { "$ref": "#/entities/DailyDigestLog" },
       "description": "Append-only daily email digest dispatch history."
+    },
+    "/tenants/{tenantId}/personalDemands/{demandId}": {
+      "schema": { "$ref": "#/entities/PersonalDemand" },
+      "description": "Private personal demands owned by non-viewer members and readable by tenant gestors."
     }
   }
 }

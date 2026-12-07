@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
   CheckSquare,
+  Clock,
   FolderKanban,
   LayoutTemplate,
+  ListChecks,
   LogOut,
   Mail,
   Menu,
@@ -15,11 +17,14 @@ import type {
   ActivityEntry,
   DailyDigestConfig,
   DailyDigestDispatchLog,
+  DependencyType,
   FilterState,
   ItemStatus,
   ItemType,
   ListTemplate,
+  ListType,
   ListViewMode,
+  PersonalDemand,
   Priority,
   Project,
   ProjectPlanning,
@@ -32,19 +37,25 @@ import type {
   TeamTab,
   Tenant,
   User,
+  WorkDependency,
   WorkItem,
 } from './types/pm';
 import {
   addBlockingLink,
   cleanDependenciesOnDelete,
   getDependencySummary,
+  normalizeItemDependencies,
   removeBlockingLink,
 } from './domain/dependencies';
 import {
   computeAllProgress,
+  computeBreakdownWeightSummary,
   filterWorkItems,
+  moveWorkItemInList,
   toggleWorkItemCompletion,
+  type MovePosition,
 } from './domain/hierarchy';
+import { hasUserRunningTimer } from './domain/timeTracking';
 import {
   applyBulkDelete,
   applyBulkMoveToList,
@@ -60,7 +71,9 @@ import {
   canAssumeItem,
   canBeAssignedToTask,
   canCreateItems,
+  canCreateItemsInList,
   canDeleteItems,
+  canEditBreakdown,
   canEditOperationalFields,
   canEditPlanning,
   canEditScheduleStructure,
@@ -74,6 +87,8 @@ import {
   canReassignTask,
   canToggleCompletion,
   canUploadAttachment,
+  getAllowedItemTypesForList,
+  getListType,
   isListVersioned,
   isProjectVisibleToUser,
 } from './domain/permissions';
@@ -90,6 +105,7 @@ import {
 import {
   canChangeTenantUserRole,
   canChangeTenantUserStatus,
+  canChangeTenantUserTitle,
   createTenantWithGestor,
   inviteUserToTenant,
   isTenantActive,
@@ -114,6 +130,7 @@ import { CreateModals, type ModalState } from './components/CreateModals';
 import { SuperAdminTenantsView } from './components/SuperAdminTenantsView';
 import { TenantUsersView, type InviteActionOutcome } from './components/TenantUsersView';
 import { DailyDigestModal } from './components/DailyDigestModal';
+import { PersonalDemandsView } from './components/PersonalDemandsView';
 import {
   InviteAccountMismatchScreen,
   PendingInviteScreen,
@@ -126,6 +143,7 @@ import {
   bootstrapWorkspaceForUser,
   createActivityInFirestore,
   createDailyDigestLogInFirestore,
+  createPersonalDemandInFirestore,
   createProfileAndInviteInFirestore,
   createProjectWithDefaultsInFirestore,
   createTaskListInFirestore,
@@ -134,6 +152,7 @@ import {
   createTenantInFirestore,
   createWorkItemInFirestore,
   createWorkItemsBatchInFirestore,
+  deletePersonalDemandInFirestore,
   deleteTemplateInFirestore,
   deleteTenantCascadeInFirestore,
   deleteProjectCascadeInFirestore,
@@ -150,6 +169,7 @@ import {
   subscribeTenantWorkspace,
   syncTenantSubcollectionMemberUids,
   updateGovernanceInFirestore,
+  updatePersonalDemandInFirestore,
   updatePlanningInFirestore,
   updateProjectInFirestore,
   updateTaskListInFirestore,
@@ -157,6 +177,7 @@ import {
   updateTenantRulesInFirestore,
   updateTenantUserRoleInFirestore,
   updateTenantUserStatusInFirestore,
+  updateTenantUserTitleInFirestore,
   updateWorkItemsBatchInFirestore,
   type TenantInviteRecord,
   type TenantMemberRoleInfo,
@@ -263,6 +284,8 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [lists, setLists] = useState<TaskList[]>([]);
   const [items, setItemsRaw] = useState<WorkItem[]>([]);
+  const itemsRef = useRef<WorkItem[]>(items);
+  itemsRef.current = items;
   const [templates, setTemplates] = useState<ListTemplate[]>([]);
   const [plannings, setPlannings] = useState<Record<string, ProjectPlanning>>({});
   const [scheduleGovernances, setScheduleGovernances] = useState<
@@ -273,6 +296,7 @@ export default function App() {
   const [projectActivity, setProjectActivity] = useState<ActivityEntry[]>([]);
   const [digestConfigs, setDigestConfigs] = useState<Record<string, DailyDigestConfig>>({});
   const [digestLogs, setDigestLogs] = useState<DailyDigestDispatchLog[]>([]);
+  const [personalDemands, setPersonalDemands] = useState<PersonalDemand[]>([]);
   const [isDigestModalOpen, setIsDigestModalOpen] = useState(false);
   const [digestModalTab, setDigestModalTab] = useState<'meu' | 'equipe'>('meu');
   const [digestProviderStatus, setDigestProviderStatus] = useState<DigestProviderStatus>({
@@ -376,6 +400,7 @@ export default function App() {
     globalSearch: false,
   });
   const [drawerItemId, setDrawerItemId] = useState<string | null>(null);
+  const [drawerCloseBlockedToken, setDrawerCloseBlockedToken] = useState(0);
   const [modal, setModal] = useState<ModalState>({ kind: 'none' });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -417,6 +442,7 @@ export default function App() {
     setProjectActivity(empty.projectActivity);
     setDigestConfigs(empty.digestConfigs);
     setDigestLogs(empty.digestLogs);
+    setPersonalDemands(empty.personalDemands);
     setIsDigestModalOpen(false);
     setSelectedTeamId(empty.selectedTeamId);
     setSelectedProjectId(empty.selectedProjectId);
@@ -606,6 +632,10 @@ export default function App() {
         onDigestLogs: (nextLogs) => {
           if (!session.isCurrent()) return;
           setDigestLogs(nextLogs);
+        },
+        onPersonalDemands: (nextPersonalDemands) => {
+          if (!session.isCurrent()) return;
+          setPersonalDemands(nextPersonalDemands);
         },
       },
       isBootstrappedSuperAdmin
@@ -1198,6 +1228,60 @@ export default function App() {
     [projectActivity, tenantProjectIds, activeWorkspaceTenantId]
   );
 
+  const tenantPersonalDemands = useMemo(
+    () =>
+      activeWorkspaceTenantId
+        ? personalDemands.filter((d) => d.tenantId === activeWorkspaceTenantId)
+        : [],
+    [personalDemands, activeWorkspaceTenantId]
+  );
+
+  const myPersonalDemands = useMemo(
+    () =>
+      tenantPersonalDemands.filter(
+        (d) =>
+          d.ownerProfileId === workspaceActor.id ||
+          (firebaseUser && d.ownerUid === firebaseUser.uid)
+      ),
+    [tenantPersonalDemands, workspaceActor.id, firebaseUser]
+  );
+
+  const tenantGestorUids = useMemo(() => {
+    if (!activeWorkspaceTenantId) return [];
+    const uids = new Set<string>();
+    const ownerUid = tenantOwnerMap[activeWorkspaceTenantId]?.ownerUid;
+    if (ownerUid) uids.add(ownerUid);
+    for (const prof of tenantProfiles) {
+      if (
+        prof.tenantId === activeWorkspaceTenantId &&
+        prof.role === 'gestor' &&
+        prof.status !== 'inativo' &&
+        prof.uid
+      ) {
+        uids.add(prof.uid);
+      }
+    }
+    for (const inv of tenantInvites) {
+      if (
+        inv.tenantId === activeWorkspaceTenantId &&
+        inv.role === 'gestor' &&
+        inv.status === 'aceito' &&
+        inv.acceptedUid
+      ) {
+        uids.add(inv.acceptedUid);
+      }
+    }
+    return Array.from(uids);
+  }, [activeWorkspaceTenantId, tenantOwnerMap, tenantProfiles, tenantInvites]);
+
+  const showNoTimerReminderBar =
+    Boolean(activeWorkspaceTenantId) &&
+    !isTenantBlocked &&
+    activeSection !== 'tenants' &&
+    workspaceActor.role !== 'visualizador' &&
+    workspaceActor.role !== 'superadmin' &&
+    !hasUserRunningTimer(tenantItems, workspaceActor.id);
+
   const getProjectGovernance = (projectId: string): ProjectScheduleGovernance =>
     scheduleGovernances[projectId] ?? createInitialScheduleGovernance(projectId);
 
@@ -1303,7 +1387,8 @@ export default function App() {
     detail: string,
     projectId?: string,
     itemId?: string,
-    baseItems?: WorkItem[]
+    baseItems?: WorkItem[],
+    prevBaselineItems?: WorkItem[]
   ) => {
     const tId = activeWorkspaceTenantId ?? undefined;
     const entry: ActivityEntry = {
@@ -1325,22 +1410,25 @@ export default function App() {
         setSyncError(formatActionError(err, 'Falha ao registrar movimentação no servidor.'));
       });
     }
+    const prevSnapshot = prevBaselineItems ?? itemsRef.current;
     if (itemId) {
-      const source = baseItems ?? items;
+      const source = baseItems ?? prevSnapshot;
       if (!validateItemsBeforeMutation(source, 'logActivity', { targetIds: [itemId] })) {
         return source;
       }
       const nextItems = source.map((it) =>
         it.id === itemId ? { ...it, history: [entry, ...it.history] } : it
       );
+      itemsRef.current = nextItems;
       setItems(nextItems, 'logActivity');
       if (tId) {
-        persistItemsDiff(items, nextItems, tId);
+        persistItemsDiff(prevSnapshot, nextItems, tId);
       }
       return nextItems;
     }
     if (baseItems && tId) {
-      persistItemsDiff(items, baseItems, tId);
+      itemsRef.current = baseItems;
+      persistItemsDiff(prevSnapshot, baseItems, tId);
     }
     return baseItems;
   };
@@ -1389,10 +1477,12 @@ export default function App() {
 
   const handleToggleComplete = (itemId: string) => {
     if (isTenantBlocked) return;
-    if (!validateItemsBeforeMutation(items, 'handleToggleComplete', { targetIds: [itemId] })) {
+    const prevSnapshot = itemsRef.current;
+    if (!validateItemsBeforeMutation(prevSnapshot, 'handleToggleComplete', { targetIds: [itemId] })) {
       return;
     }
-    const target = itemsById[itemId];
+    const currentById = Object.fromEntries(prevSnapshot.map((i) => [i.id, i]));
+    const target = currentById[itemId];
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
@@ -1401,29 +1491,34 @@ export default function App() {
       return;
     }
     const nextCompleted = !target.completed;
+    const liveProgressMap = computeAllProgress(prevSnapshot);
     if (
       nextCompleted &&
-      getDependencySummary(itemId, items, itemsById, progressMap).isBlocked
+      getDependencySummary(itemId, prevSnapshot, currentById, liveProgressMap).isFinishBlocked
     ) {
       return;
     }
-    const nextItems = toggleWorkItemCompletion(items, itemId, nextCompleted);
+    const nextItems = toggleWorkItemCompletion(prevSnapshot, itemId, nextCompleted, todayISO);
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleToggleComplete');
     logActivity(
       nextCompleted ? 'Atividade concluída' : 'Atividade reaberta',
       `${nextCompleted ? 'Concluiu' : 'Reabriu'} "${target.name}".`,
       target.projectId,
       target.id,
-      nextItems
+      nextItems,
+      prevSnapshot
     );
   };
 
   const handleChangeItemStatus = (itemId: string, nextStatus: ItemStatus) => {
     if (isTenantBlocked) return;
-    if (!validateItemsBeforeMutation(items, 'handleChangeItemStatus', { targetIds: [itemId] })) {
+    const prevSnapshot = itemsRef.current;
+    if (!validateItemsBeforeMutation(prevSnapshot, 'handleChangeItemStatus', { targetIds: [itemId] })) {
       return;
     }
-    const target = itemsById[itemId];
+    const currentById = Object.fromEntries(prevSnapshot.map((i) => [i.id, i]));
+    const target = currentById[itemId];
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
@@ -1432,46 +1527,106 @@ export default function App() {
       return;
     }
 
+    const isExecutor = canToggleCompletion(workspaceActor.role, target, workspaceActor.id);
+    if (nextStatus === 'concluido' || nextStatus === 'encerrado' || target.completed) {
+      if (!isExecutor) return;
+    }
+
+    const liveProgressMap = computeAllProgress(prevSnapshot);
+    const depSummary = getDependencySummary(itemId, prevSnapshot, currentById, liveProgressMap);
+
     if (nextStatus === 'concluido') {
-      if (getDependencySummary(itemId, items, itemsById, progressMap).isBlocked) {
+      if (depSummary.isFinishBlocked) {
         return;
       }
       const nextItems = !target.completed
-        ? toggleWorkItemCompletion(items, itemId, true)
-        : items.map((it) => (it.id === itemId ? { ...it, status: 'concluido' as const } : it));
+        ? toggleWorkItemCompletion(prevSnapshot, itemId, true, todayISO)
+        : prevSnapshot.map((it) =>
+            it.id === itemId
+              ? {
+                  ...it,
+                  status: 'concluido' as const,
+                  completedDate: it.completedDate ?? todayISO,
+                }
+              : it
+          );
+      itemsRef.current = nextItems;
       setItems(nextItems, 'handleChangeItemStatus');
       logActivity(
         'Atividade concluída',
         `Moveu "${target.name}" para Concluído.`,
         target.projectId,
         target.id,
-        nextItems
+        nextItems,
+        prevSnapshot
       );
       return;
     }
 
+    if (nextStatus === 'encerrado') {
+      if (depSummary.isFinishBlocked) {
+        return;
+      }
+      const toggled = target.completed
+        ? toggleWorkItemCompletion(prevSnapshot, itemId, false, todayISO)
+        : prevSnapshot;
+      const nextItems = toggled.map((it) =>
+        it.id === itemId
+          ? {
+              ...it,
+              status: 'encerrado' as const,
+              completed: false,
+              completedDate: it.completedDate ?? todayISO,
+            }
+          : it
+      );
+      itemsRef.current = nextItems;
+      setItems(nextItems, 'handleChangeItemStatus');
+      logActivity(
+        'Atividade encerrada',
+        `Atualizou "${target.name}" para Encerrado.`,
+        target.projectId,
+        target.id,
+        nextItems,
+        prevSnapshot
+      );
+      return;
+    }
+
+    if (
+      (nextStatus === 'em_andamento' || nextStatus === 'revisao') &&
+      depSummary.isStartBlocked
+    ) {
+      return;
+    }
+
     const toggled = target.completed
-      ? toggleWorkItemCompletion(items, itemId, false)
-      : items;
+      ? toggleWorkItemCompletion(prevSnapshot, itemId, false, todayISO)
+      : prevSnapshot;
     const nextItems = toggled.map((it) =>
-      it.id === itemId ? { ...it, status: nextStatus, completed: false } : it
+      it.id === itemId
+        ? { ...it, status: nextStatus, completed: false, completedDate: null }
+        : it
     );
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleChangeItemStatus');
     logActivity(
       'Status alterado',
       `Atualizou "${target.name}" para ${nextStatus.replace('_', ' ')}.`,
       target.projectId,
       target.id,
-      nextItems
+      nextItems,
+      prevSnapshot
     );
   };
 
   const handleAssumeItem = (itemId: string) => {
     if (isTenantBlocked) return;
-    if (!validateItemsBeforeMutation(items, 'handleAssumeItem', { targetIds: [itemId] })) {
+    const prevSnapshot = itemsRef.current;
+    if (!validateItemsBeforeMutation(prevSnapshot, 'handleAssumeItem', { targetIds: [itemId] })) {
       return;
     }
-    const target = itemsById[itemId];
+    const target = prevSnapshot.find((i) => i.id === itemId);
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
@@ -1479,7 +1634,7 @@ export default function App() {
     ) {
       return;
     }
-    const nextItems = items.map((it) =>
+    const nextItems = prevSnapshot.map((it) =>
       it.id === itemId
         ? {
             ...it,
@@ -1488,13 +1643,15 @@ export default function App() {
           }
         : it
     );
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleAssumeItem');
     logActivity(
       'Atividade assumida',
       `${workspaceActor.name} assumiu a responsabilidade por "${target.name}".`,
       target.projectId,
       target.id,
-      nextItems
+      nextItems,
+      prevSnapshot
     );
   };
 
@@ -1505,10 +1662,12 @@ export default function App() {
     logDetail?: string
   ) => {
     if (isTenantBlocked) return;
-    if (!validateItemsBeforeMutation(items, 'handleUpdateItem', { targetIds: [itemId] })) {
+    const prevSnapshot = itemsRef.current;
+    if (!validateItemsBeforeMutation(prevSnapshot, 'handleUpdateItem', { targetIds: [itemId] })) {
       return;
     }
-    const target = itemsById[itemId];
+    const currentById = Object.fromEntries(prevSnapshot.map((i) => [i.id, i]));
+    const target = currentById[itemId];
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked)
@@ -1516,21 +1675,29 @@ export default function App() {
       return;
     }
 
+    const targetList = listsById[target.listId];
     const gov = getProjectGovernance(target.projectId);
-    const targetListVersioned = isListVersioned(listsById[target.listId]);
-    const isFreshSessionInsertion = Boolean(sessionInsertedIds[itemId]);
+    const targetListVersioned = isListVersioned(targetList);
 
     const touchesStructuralSchedule =
       patch.itemType !== undefined ||
       patch.name !== undefined ||
+      patch.weight !== undefined ||
       patch.dueDate !== undefined ||
       patch.startDate !== undefined;
 
     if (
       touchesStructuralSchedule &&
-      !canEditScheduleStructure(workspaceActor.role, gov.status, targetListVersioned) &&
-      !(isFreshSessionInsertion && canCreateItems(workspaceActor.role))
+      !canEditScheduleStructure(workspaceActor.role, gov.status, targetListVersioned)
     ) {
+      return;
+    }
+
+    if (patch.itemType !== undefined && !getAllowedItemTypesForList(targetList).includes(patch.itemType)) {
+      return;
+    }
+
+    if (patch.weight !== undefined && (!Number.isFinite(patch.weight) || patch.weight <= 0)) {
       return;
     }
 
@@ -1546,11 +1713,26 @@ export default function App() {
       }
     }
 
+    if (patch.breakdownEnabled !== undefined || patch.breakdownItems !== undefined) {
+      if (!canEditBreakdown(workspaceActor.role, target, workspaceActor.id)) {
+        return;
+      }
+    }
+
+    if (
+      patch.completedDate !== undefined &&
+      patch.completedDate !== null &&
+      !/^\d{4}-\d{2}-\d{2}$/.test(patch.completedDate)
+    ) {
+      return;
+    }
+
     const touchesOperational =
       patch.status !== undefined ||
       patch.priority !== undefined ||
       patch.description !== undefined ||
       patch.completed !== undefined ||
+      patch.completedDate !== undefined ||
       patch.timeLogs !== undefined;
     if (
       touchesOperational &&
@@ -1559,28 +1741,64 @@ export default function App() {
       return;
     }
 
+    const touchesCompletionBoundary =
+      patch.completed !== undefined ||
+      patch.status === 'concluido' ||
+      patch.status === 'encerrado' ||
+      (target.completed && patch.status !== undefined);
     if (
-      (patch.completed === true || patch.status === 'concluido') &&
-      getDependencySummary(itemId, items, itemsById, progressMap).isBlocked
+      touchesCompletionBoundary &&
+      !canToggleCompletion(workspaceActor.role, target, workspaceActor.id)
     ) {
       return;
     }
 
-    let nextItems: WorkItem[];
-    if (patch.completed !== undefined && patch.completed !== target.completed) {
-      const merged = items.map((it) =>
-        it.id === itemId ? { ...it, ...patch } : it
-      );
-      nextItems = toggleWorkItemCompletion(merged, itemId, patch.completed);
-    } else {
-      nextItems = items.map((it) => (it.id === itemId ? { ...it, ...patch } : it));
+    const liveProgressMap = computeAllProgress(prevSnapshot);
+    const depSummary = getDependencySummary(itemId, prevSnapshot, currentById, liveProgressMap);
+    if (
+      (patch.completed === true || patch.status === 'concluido' || patch.status === 'encerrado') &&
+      depSummary.isFinishBlocked
+    ) {
+      return;
     }
+    if (
+      (patch.status === 'em_andamento' || patch.status === 'revisao') &&
+      depSummary.isStartBlocked
+    ) {
+      return;
+    }
+
+    const normalizedPatch: Partial<WorkItem> = { ...patch };
+    if (patch.completedDate === undefined) {
+      if (patch.status === 'encerrado') {
+        normalizedPatch.completedDate = target.completedDate ?? todayISO;
+      } else if (
+        patch.status !== undefined &&
+        patch.status !== 'concluido' &&
+        patch.completed !== true
+      ) {
+        normalizedPatch.completedDate = null;
+      }
+    }
+
+    let nextItems: WorkItem[];
+    if (normalizedPatch.completed !== undefined && normalizedPatch.completed !== target.completed) {
+      const merged = prevSnapshot.map((it) =>
+        it.id === itemId ? { ...it, ...normalizedPatch } : it
+      );
+      nextItems = toggleWorkItemCompletion(merged, itemId, normalizedPatch.completed, todayISO);
+    } else {
+      nextItems = prevSnapshot.map((it) =>
+        it.id === itemId ? { ...it, ...normalizedPatch } : it
+      );
+    }
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleUpdateItem');
 
     if (logAction && logDetail) {
-      logActivity(logAction, logDetail, target.projectId, target.id, nextItems);
+      logActivity(logAction, logDetail, target.projectId, target.id, nextItems, prevSnapshot);
     } else if (activeWorkspaceTenantId) {
-      persistItemsDiff(items, nextItems, activeWorkspaceTenantId);
+      persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
     }
   };
 
@@ -1592,23 +1810,35 @@ export default function App() {
     itemType: ItemType;
     name: string;
   }): string => {
+    const trimmedName = data.name.trim();
+    if (!trimmedName) {
+      return '';
+    }
+    const prevSnapshot = itemsRef.current;
+    const targetList = listsById[data.listId];
     if (
       isTenantBlocked ||
-      !canCreateItems(workspaceActor.role) ||
+      !targetList ||
+      targetList.projectId !== data.projectId ||
       !canMutateTenantProject(workspaceActor, projectsById[data.projectId], isTenantBlocked)
     ) {
       return '';
     }
-    const targetList = listsById[data.listId];
-    if (!targetList || targetList.projectId !== data.projectId) {
+    const gov = getProjectGovernance(data.projectId);
+    if (!canCreateItemsInList(workspaceActor.role, gov.status, targetList)) {
       return '';
     }
-    const existingIds = new Set(items.map((i) => i.id));
+    const allowedTypes = getAllowedItemTypesForList(targetList);
+    const effectiveItemType: ItemType = allowedTypes.includes(data.itemType)
+      ? data.itemType
+      : allowedTypes[0];
+
+    const existingIds = new Set(prevSnapshot.map((i) => i.id));
     const rawCandidateId = data.id?.trim();
     if (rawCandidateId && existingIds.has(rawCandidateId)) {
       console.error(
         `[WorkItem ID Validation] ID candidato "${rawCandidateId}" já existe na lista items antes de "handleQuickCreateItem". Gerando novo ID exclusivo.`,
-        { rawCandidateId, name: data.name, listId: data.listId }
+        { rawCandidateId, name: trimmedName, listId: data.listId }
       );
     }
     let newId =
@@ -1618,7 +1848,7 @@ export default function App() {
     while (existingIds.has(newId)) {
       newId = `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     }
-    const siblings = items.filter(
+    const siblings = prevSnapshot.filter(
       (i) => i.listId === data.listId && i.parentId === data.parentId
     );
     const tId = activeWorkspaceTenantId ?? '';
@@ -1628,19 +1858,24 @@ export default function App() {
       projectId: data.projectId,
       listId: data.listId,
       parentId: data.parentId,
-      itemType: data.itemType,
-      name: data.name,
+      itemType: effectiveItemType,
+      name: trimmedName,
+      weight: effectiveItemType === 'etapa' ? 1 : undefined,
       startDate: null,
       dueDate: null,
+      completedDate: null,
       assigneeId: null,
       description: '',
       checklist: [],
+      breakdownEnabled: false,
+      breakdownItems: [],
       priority: 'normal',
       status: 'pendente',
       completed: false,
       attachments: [],
       timeLogs: [],
       blockedByIds: [],
+      dependencies: [],
       history: [
         {
           id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -1648,45 +1883,51 @@ export default function App() {
           actorId: currentUser.id,
           actorName: currentUser.name,
           action: 'Ação criada',
-          detail: `Criou ${data.itemType} "${data.name}".`,
+          detail: `Criou ${effectiveItemType} "${trimmedName}".`,
         },
       ],
       order: siblings.length + 1,
     };
     if (
-      !validateItemsBeforeMutation(items, 'handleQuickCreateItem', {
+      !validateItemsBeforeMutation(prevSnapshot, 'handleQuickCreateItem', {
         incomingItems: [newItem],
       })
     ) {
       return '';
     }
-    setSessionInsertedIds((prev) => ({ ...prev, [newId]: true }));
-    setItems(
-      (prev) => (prev.some((it) => it.id === newItem.id) ? prev : [...prev, newItem]),
-      'handleQuickCreateItem'
-    );
-    if (tId && firebaseUser) {
+    const nextWithNew = prevSnapshot.some((it) => it.id === newItem.id)
+      ? prevSnapshot
+      : [...prevSnapshot, newItem];
+    itemsRef.current = nextWithNew;
+    setItems(nextWithNew, 'handleQuickCreateItem');
+    if (tId) {
       const { ownerUid, memberUids } = getTenantOwnerAndMembers(tId);
       void createWorkItemInFirestore(newItem, tId, ownerUid, memberUids).catch((err) => {
         setItems((prev) => prev.filter((it) => it.id !== newItem.id), 'handleQuickCreateItem:rollback');
         setSyncError(formatActionError(err, 'Sem permissão ou falha ao salvar o item no servidor.'));
       });
     }
-    logActivity('Ação criada', `Criou "${data.name}".`, data.projectId);
+    logActivity('Ação criada', `Criou "${trimmedName}".`, data.projectId);
     return newId;
   };
 
-  const handleAddBlockingLink = (blockerId: string, blockedId: string) => {
+  const handleAddBlockingLink = (
+    blockerId: string,
+    blockedId: string,
+    type: DependencyType = 'FS'
+  ) => {
     if (isTenantBlocked) return;
+    const prevSnapshot = itemsRef.current;
     if (
-      !validateItemsBeforeMutation(items, 'handleAddBlockingLink', {
+      !validateItemsBeforeMutation(prevSnapshot, 'handleAddBlockingLink', {
         targetIds: [blockerId, blockedId],
       })
     ) {
       return;
     }
-    const blocker = itemsById[blockerId];
-    const blocked = itemsById[blockedId];
+    const currentById = Object.fromEntries(prevSnapshot.map((i) => [i.id, i]));
+    const blocker = currentById[blockerId];
+    const blocked = currentById[blockedId];
     if (
       !blocker ||
       !blocked ||
@@ -1704,8 +1945,8 @@ export default function App() {
     ) {
       return;
     }
-    const nextItems = addBlockingLink(items, blockerId, blockedId);
-    if (nextItems === items) return;
+    const nextItems = addBlockingLink(prevSnapshot, blockerId, blockedId, type);
+    if (nextItems === prevSnapshot) return;
 
     const tId = activeWorkspaceTenantId;
     const stamp = nowTimestamp();
@@ -1716,7 +1957,7 @@ export default function App() {
       actorId: currentUser.id,
       actorName: currentUser.name,
       action: 'Dependência adicionada',
-      detail: `Bloqueada por "${blocker.name}".`,
+      detail: `Dependência [${type}] vinculada a "${blocker.name}".`,
     };
     const blockerHistoryEntry = {
       id: `act-${Date.now()}-${baseRand}-s`,
@@ -1724,7 +1965,7 @@ export default function App() {
       actorId: currentUser.id,
       actorName: currentUser.name,
       action: 'Dependência adicionada',
-      detail: `Passou a bloquear "${blocked.name}".`,
+      detail: `Passou a restringir [${type}] "${blocked.name}".`,
     };
     const nextItemsWithHistory = nextItems.map((it) => {
       if (it.id === blocked.id) {
@@ -1736,13 +1977,15 @@ export default function App() {
       return it;
     });
 
+    itemsRef.current = nextItemsWithHistory;
     setItems(nextItemsWithHistory, 'handleAddBlockingLink');
     logActivity(
       'Dependência adicionada',
-      `"${blocker.name}" passou a bloquear "${blocked.name}".`,
+      `"${blocker.name}" -> "${blocked.name}" (${type}).`,
       blocked.projectId,
       undefined,
-      nextItemsWithHistory
+      nextItemsWithHistory,
+      prevSnapshot
     );
     if (tId) {
       void itemsPersisterRef.current?.flush(tId);
@@ -1751,15 +1994,17 @@ export default function App() {
 
   const handleRemoveBlockingLink = (blockerId: string, blockedId: string) => {
     if (isTenantBlocked) return;
+    const prevSnapshot = itemsRef.current;
     if (
-      !validateItemsBeforeMutation(items, 'handleRemoveBlockingLink', {
+      !validateItemsBeforeMutation(prevSnapshot, 'handleRemoveBlockingLink', {
         targetIds: [blockerId, blockedId],
       })
     ) {
       return;
     }
-    const blocker = itemsById[blockerId];
-    const blocked = itemsById[blockedId];
+    const currentById = Object.fromEntries(prevSnapshot.map((i) => [i.id, i]));
+    const blocker = currentById[blockerId];
+    const blocked = currentById[blockedId];
     if (
       !blocker ||
       !blocked ||
@@ -1777,7 +2022,7 @@ export default function App() {
     ) {
       return;
     }
-    const nextItems = removeBlockingLink(items, blockerId, blockedId);
+    const nextItems = removeBlockingLink(prevSnapshot, blockerId, blockedId);
     const tId = activeWorkspaceTenantId;
     const stamp = nowTimestamp();
     const baseRand = Math.random().toString(36).slice(2, 6);
@@ -1807,13 +2052,15 @@ export default function App() {
       return it;
     });
 
+    itemsRef.current = nextItemsWithHistory;
     setItems(nextItemsWithHistory, 'handleRemoveBlockingLink');
     logActivity(
       'Dependência removida',
       `Removeu o bloqueio de "${blocker.name}" sobre "${blocked.name}".`,
       blocked.projectId,
       undefined,
-      nextItemsWithHistory
+      nextItemsWithHistory,
+      prevSnapshot
     );
     if (tId) {
       void itemsPersisterRef.current?.flush(tId);
@@ -1822,10 +2069,11 @@ export default function App() {
 
   const handleAddChecklist = (itemId: string, title: string) => {
     if (isTenantBlocked) return;
-    if (!validateItemsBeforeMutation(items, 'handleAddChecklist', { targetIds: [itemId] })) {
+    const prevSnapshot = itemsRef.current;
+    if (!validateItemsBeforeMutation(prevSnapshot, 'handleAddChecklist', { targetIds: [itemId] })) {
       return;
     }
-    const target = itemsById[itemId];
+    const target = prevSnapshot.find((i) => i.id === itemId);
     const trimmed = title.trim();
     if (
       !target ||
@@ -1840,25 +2088,28 @@ export default function App() {
       title,
       completed: false,
     };
-    const nextItems = items.map((it) =>
+    const nextItems = prevSnapshot.map((it) =>
       it.id === itemId ? { ...it, checklist: [...it.checklist, newChk] } : it
     );
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleAddChecklist');
     logActivity(
       'Checklist atualizado',
       `Adicionou item "${title}" ao checklist.`,
       target.projectId,
       target.id,
-      nextItems
+      nextItems,
+      prevSnapshot
     );
   };
 
   const handleToggleChecklist = (itemId: string, checklistId: string) => {
     if (isTenantBlocked) return;
-    if (!validateItemsBeforeMutation(items, 'handleToggleChecklist', { targetIds: [itemId] })) {
+    const prevSnapshot = itemsRef.current;
+    if (!validateItemsBeforeMutation(prevSnapshot, 'handleToggleChecklist', { targetIds: [itemId] })) {
       return;
     }
-    const target = itemsById[itemId];
+    const target = prevSnapshot.find((i) => i.id === itemId);
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
@@ -1866,7 +2117,7 @@ export default function App() {
     ) {
       return;
     }
-    const nextItems = items.map((it) =>
+    const nextItems = prevSnapshot.map((it) =>
       it.id === itemId
         ? {
             ...it,
@@ -1876,16 +2127,18 @@ export default function App() {
           }
         : it
     );
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleToggleChecklist');
-    if (activeWorkspaceTenantId) persistItemsDiff(items, nextItems, activeWorkspaceTenantId);
+    if (activeWorkspaceTenantId) persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
   };
 
   const handleRemoveChecklist = (itemId: string, checklistId: string) => {
     if (isTenantBlocked) return;
-    if (!validateItemsBeforeMutation(items, 'handleRemoveChecklist', { targetIds: [itemId] })) {
+    const prevSnapshot = itemsRef.current;
+    if (!validateItemsBeforeMutation(prevSnapshot, 'handleRemoveChecklist', { targetIds: [itemId] })) {
       return;
     }
-    const target = itemsById[itemId];
+    const target = prevSnapshot.find((i) => i.id === itemId);
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
@@ -1893,13 +2146,14 @@ export default function App() {
     ) {
       return;
     }
-    const nextItems = items.map((it) =>
+    const nextItems = prevSnapshot.map((it) =>
       it.id === itemId
         ? { ...it, checklist: it.checklist.filter((c) => c.id !== checklistId) }
         : it
     );
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleRemoveChecklist');
-    if (activeWorkspaceTenantId) persistItemsDiff(items, nextItems, activeWorkspaceTenantId);
+    if (activeWorkspaceTenantId) persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
   };
 
   const handleAddAttachment = (
@@ -1907,10 +2161,11 @@ export default function App() {
     att: { name: string; fileType: string; sizeLabel: string; url?: string }
   ) => {
     if (isTenantBlocked) return;
-    if (!validateItemsBeforeMutation(items, 'handleAddAttachment', { targetIds: [itemId] })) {
+    const prevSnapshot = itemsRef.current;
+    if (!validateItemsBeforeMutation(prevSnapshot, 'handleAddAttachment', { targetIds: [itemId] })) {
       return;
     }
-    const target = itemsById[itemId];
+    const target = prevSnapshot.find((i) => i.id === itemId);
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
@@ -1927,18 +2182,20 @@ export default function App() {
       uploadedBy: currentUser.name,
       url: att.url,
     };
-    const nextItems = items.map((it) =>
+    const nextItems = prevSnapshot.map((it) =>
       it.id === itemId
         ? { ...it, attachments: [...it.attachments, newAtt] }
         : it
     );
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleAddAttachment');
     logActivity(
       'Anexo enviado',
       `Anexou "${att.name}" em "${target.name}".`,
       target.projectId,
       target.id,
-      nextItems
+      nextItems,
+      prevSnapshot
     );
     if (activeWorkspaceTenantId) {
       void itemsPersisterRef.current?.flush(activeWorkspaceTenantId);
@@ -1947,10 +2204,11 @@ export default function App() {
 
   const handleRemoveAttachment = (itemId: string, attachmentId: string) => {
     if (isTenantBlocked) return;
-    if (!validateItemsBeforeMutation(items, 'handleRemoveAttachment', { targetIds: [itemId] })) {
+    const prevSnapshot = itemsRef.current;
+    if (!validateItemsBeforeMutation(prevSnapshot, 'handleRemoveAttachment', { targetIds: [itemId] })) {
       return;
     }
-    const target = itemsById[itemId];
+    const target = prevSnapshot.find((i) => i.id === itemId);
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked) ||
@@ -1958,7 +2216,7 @@ export default function App() {
     ) {
       return;
     }
-    const nextItems = items.map((it) =>
+    const nextItems = prevSnapshot.map((it) =>
       it.id === itemId
         ? {
             ...it,
@@ -1966,8 +2224,153 @@ export default function App() {
           }
         : it
     );
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleRemoveAttachment');
-    if (activeWorkspaceTenantId) persistItemsDiff(items, nextItems, activeWorkspaceTenantId);
+    if (activeWorkspaceTenantId) persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
+  };
+
+  const handleMoveWorkItem = (draggedId: string, targetId: string, position: MovePosition) => {
+    if (isTenantBlocked) return;
+    const prevSnapshot = itemsRef.current;
+    if (
+      !validateItemsBeforeMutation(prevSnapshot, 'handleMoveWorkItem', {
+        targetIds: [draggedId, targetId],
+      })
+    ) {
+      return;
+    }
+    const dragged = prevSnapshot.find((i) => i.id === draggedId);
+    const target = prevSnapshot.find((i) => i.id === targetId);
+    if (
+      !dragged ||
+      !target ||
+      dragged.listId !== target.listId ||
+      dragged.projectId !== target.projectId ||
+      !canMutateTenantProject(workspaceActor, projectsById[dragged.projectId], isTenantBlocked)
+    ) {
+      return;
+    }
+    const targetList = listsById[dragged.listId];
+    const gov = getProjectGovernance(dragged.projectId);
+    if (!canEditScheduleStructure(workspaceActor.role, gov.status, isListVersioned(targetList))) {
+      return;
+    }
+    const nextItems = moveWorkItemInList({
+      items: prevSnapshot,
+      draggedId,
+      targetId,
+      position,
+      allowedItemTypes: getAllowedItemTypesForList(targetList),
+    });
+    if (nextItems === prevSnapshot) return;
+    itemsRef.current = nextItems;
+    setItems(nextItems, 'handleMoveWorkItem');
+    if (activeWorkspaceTenantId) {
+      persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
+    }
+  };
+
+  const handleCreatePersonalDemand = (title: string) => {
+    if (
+      isTenantBlocked ||
+      !activeWorkspaceTenantId ||
+      !firebaseUser ||
+      workspaceActor.role === 'visualizador'
+    ) {
+      return;
+    }
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const maxOrder = myPersonalDemands.reduce((max, d) => Math.max(max, d.order), 0);
+    const newDemand: PersonalDemand = {
+      id: `pd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      tenantId: activeWorkspaceTenantId,
+      ownerProfileId: workspaceActor.id,
+      ownerUid: firebaseUser.uid,
+      ownerName: workspaceActor.name,
+      title: trimmed,
+      completed: false,
+      completedDate: null,
+      order: maxOrder + 1,
+      createdAt: todayISO,
+    };
+    setPersonalDemands((prev) => [...prev, newDemand]);
+    void createPersonalDemandInFirestore(newDemand, activeWorkspaceTenantId, tenantGestorUids).catch(
+      (err) => {
+        setPersonalDemands((prev) => prev.filter((d) => d.id !== newDemand.id));
+        setSyncError(formatActionError(err, 'Falha ao salvar demanda própria no servidor.'));
+      }
+    );
+  };
+
+  const handleTogglePersonalDemand = (demandId: string) => {
+    if (isTenantBlocked || !activeWorkspaceTenantId || workspaceActor.role === 'visualizador') {
+      return;
+    }
+    const existing = personalDemands.find((d) => d.id === demandId);
+    if (!existing) return;
+    const isOwner =
+      existing.ownerProfileId === workspaceActor.id ||
+      (firebaseUser && existing.ownerUid === firebaseUser.uid);
+    if (!isOwner) return;
+
+    const nextCompleted = !existing.completed;
+    const updated: PersonalDemand = {
+      ...existing,
+      completed: nextCompleted,
+      completedDate: nextCompleted ? todayISO : null,
+    };
+    setPersonalDemands((prev) => prev.map((d) => (d.id === demandId ? updated : d)));
+    void updatePersonalDemandInFirestore(updated, activeWorkspaceTenantId, tenantGestorUids).catch(
+      (err) => {
+        setPersonalDemands((prev) => prev.map((d) => (d.id === demandId ? existing : d)));
+        setSyncError(formatActionError(err, 'Falha ao atualizar demanda própria no servidor.'));
+      }
+    );
+  };
+
+  const handleUpdatePersonalDemandTitle = (demandId: string, nextTitle: string) => {
+    if (isTenantBlocked || !activeWorkspaceTenantId || workspaceActor.role === 'visualizador') {
+      return;
+    }
+    const trimmed = nextTitle.trim();
+    if (!trimmed) return;
+    const existing = personalDemands.find((d) => d.id === demandId);
+    if (!existing || existing.title === trimmed) return;
+    const isOwner =
+      existing.ownerProfileId === workspaceActor.id ||
+      (firebaseUser && existing.ownerUid === firebaseUser.uid);
+    if (!isOwner) return;
+
+    const updated: PersonalDemand = {
+      ...existing,
+      title: trimmed,
+    };
+    setPersonalDemands((prev) => prev.map((d) => (d.id === demandId ? updated : d)));
+    void updatePersonalDemandInFirestore(updated, activeWorkspaceTenantId, tenantGestorUids).catch(
+      (err) => {
+        setPersonalDemands((prev) => prev.map((d) => (d.id === demandId ? existing : d)));
+        setSyncError(formatActionError(err, 'Falha ao renomear demanda própria no servidor.'));
+      }
+    );
+  };
+
+  const handleDeletePersonalDemand = (demandId: string) => {
+    if (isTenantBlocked || !activeWorkspaceTenantId || workspaceActor.role === 'visualizador') {
+      return;
+    }
+    const existing = personalDemands.find((d) => d.id === demandId);
+    if (!existing) return;
+    const isOwner =
+      existing.ownerProfileId === workspaceActor.id ||
+      (firebaseUser && existing.ownerUid === firebaseUser.uid);
+    if (!isOwner) return;
+
+    setPersonalDemands((prev) => prev.filter((d) => d.id !== demandId));
+    void deletePersonalDemandInFirestore(activeWorkspaceTenantId, demandId).catch((err) => {
+      setPersonalDemands((prev) => [...prev, existing].sort((a, b) => a.order - b.order));
+      setSyncError(formatActionError(err, 'Falha ao excluir demanda própria no servidor.'));
+    });
   };
 
   const handleAddManualHistory = (itemId: string, note: string) => {
@@ -2044,13 +2447,15 @@ export default function App() {
     const currentGov = getProjectGovernance(projectId);
     const snapshot = scheduleSnapshots[projectId];
     if (snapshot) {
-      if (!validateItemsBeforeMutation(items, 'handleCancelModifySchedule')) {
+      const prevSnapshot = itemsRef.current;
+      if (!validateItemsBeforeMutation(prevSnapshot, 'handleCancelModifySchedule')) {
         return;
       }
-      const nextItems = restoreProjectItemsFromSnapshot(items, projectId, snapshot);
+      const nextItems = restoreProjectItemsFromSnapshot(prevSnapshot, projectId, snapshot);
+      itemsRef.current = nextItems;
       setItems(nextItems, 'handleCancelModifySchedule');
       if (activeWorkspaceTenantId) {
-        persistItemsDiff(items, nextItems, activeWorkspaceTenantId);
+        persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
       }
     }
     setScheduleSnapshots((prev) => {
@@ -2108,10 +2513,11 @@ export default function App() {
 
   const handleDeleteItem = (itemId: string) => {
     if (isTenantBlocked) return;
-    if (!validateItemsBeforeMutation(items, 'handleDeleteItem', { targetIds: [itemId] })) {
+    const prevSnapshot = itemsRef.current;
+    if (!validateItemsBeforeMutation(prevSnapshot, 'handleDeleteItem', { targetIds: [itemId] })) {
       return;
     }
-    const target = itemsById[itemId];
+    const target = prevSnapshot.find((i) => i.id === itemId);
     if (
       !target ||
       !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked)
@@ -2126,7 +2532,7 @@ export default function App() {
     let added = true;
     while (added) {
       added = false;
-      for (const it of items) {
+      for (const it of prevSnapshot) {
         if (it.parentId && toRemove.has(it.parentId) && !toRemove.has(it.id)) {
           toRemove.add(it.id);
           added = true;
@@ -2134,12 +2540,13 @@ export default function App() {
       }
     }
 
-    const nextItems = cleanDependenciesOnDelete(items, toRemove);
+    const nextItems = cleanDependenciesOnDelete(prevSnapshot, toRemove);
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleDeleteItem');
     if (activeWorkspaceTenantId) {
       itemsPersisterRef.current?.cancelIds(activeWorkspaceTenantId, toRemove);
       void deleteWorkItemsBatchInFirestore(activeWorkspaceTenantId, Array.from(toRemove));
-      persistItemsDiff(items, nextItems, activeWorkspaceTenantId);
+      persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
     }
     if (drawerItemId && toRemove.has(drawerItemId)) {
       setDrawerItemId(null);
@@ -2153,28 +2560,32 @@ export default function App() {
 
   const handleBulkChangeStatus = (itemIds: string[], nextStatus: ItemStatus) => {
     if (isTenantBlocked || itemIds.length === 0) return;
+    const prevSnapshot = itemsRef.current;
     if (
-      !validateItemsBeforeMutation(items, 'handleBulkChangeStatus', {
+      !validateItemsBeforeMutation(prevSnapshot, 'handleBulkChangeStatus', {
         targetIds: itemIds,
       })
     ) {
       return;
     }
+    const liveProgressMap = computeAllProgress(prevSnapshot);
     const { nextItems, updatedIds } = applyBulkStatusChange({
-      items,
+      items: prevSnapshot,
       selectedIds: itemIds,
       nextStatus,
       user: workspaceActor,
       projectsById,
-      progressMap,
+      progressMap: liveProgressMap,
       isTenantBlocked,
+      completedDateISO: todayISO,
     });
     if (updatedIds.length === 0) return;
 
-    const firstTarget = itemsById[updatedIds[0]];
+    const firstTarget = prevSnapshot.find((i) => i.id === updatedIds[0]);
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleBulkChangeStatus');
     if (activeWorkspaceTenantId) {
-      persistItemsDiff(items, nextItems, activeWorkspaceTenantId);
+      persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
       void itemsPersisterRef.current?.flush(activeWorkspaceTenantId);
     }
     if (firstTarget) {
@@ -2192,8 +2603,9 @@ export default function App() {
     targetListId: string
   ) => {
     if (isTenantBlocked || itemIds.length === 0) return;
+    const prevSnapshot = itemsRef.current;
     if (
-      !validateItemsBeforeMutation(items, 'handleBulkMoveToList', {
+      !validateItemsBeforeMutation(prevSnapshot, 'handleBulkMoveToList', {
         targetIds: itemIds,
       })
     ) {
@@ -2202,7 +2614,7 @@ export default function App() {
     const projectLists = tenantLists.filter((l) => l.projectId === projectId);
     const gov = getProjectGovernance(projectId);
     const { nextItems, movedIds } = applyBulkMoveToList({
-      items,
+      items: prevSnapshot,
       selectedIds: itemIds,
       targetListId,
       projectId,
@@ -2215,9 +2627,10 @@ export default function App() {
     if (movedIds.length === 0) return;
 
     const targetList = listsById[targetListId];
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleBulkMoveToList');
     if (activeWorkspaceTenantId) {
-      persistItemsDiff(items, nextItems, activeWorkspaceTenantId);
+      persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
       void itemsPersisterRef.current?.flush(activeWorkspaceTenantId);
     }
     logActivity(
@@ -2229,15 +2642,16 @@ export default function App() {
 
   const handleBulkDeleteItems = (itemIds: string[]) => {
     if (isTenantBlocked || itemIds.length === 0) return;
+    const prevSnapshot = itemsRef.current;
     if (
-      !validateItemsBeforeMutation(items, 'handleBulkDeleteItems', {
+      !validateItemsBeforeMutation(prevSnapshot, 'handleBulkDeleteItems', {
         targetIds: itemIds,
       })
     ) {
       return;
     }
     const { nextItems, deletedIds, deletedRootCount } = applyBulkDelete({
-      items,
+      items: prevSnapshot,
       selectedIds: itemIds,
       user: workspaceActor,
       projectsById,
@@ -2247,7 +2661,8 @@ export default function App() {
     });
     if (deletedIds.size === 0) return;
 
-    const firstDeleted = itemsById[Array.from(deletedIds)[0]];
+    const firstDeleted = prevSnapshot.find((i) => deletedIds.has(i.id));
+    itemsRef.current = nextItems;
     setItems(nextItems, 'handleBulkDeleteItems');
     if (activeWorkspaceTenantId) {
       itemsPersisterRef.current?.cancelIds(activeWorkspaceTenantId, deletedIds);
@@ -2255,7 +2670,7 @@ export default function App() {
         activeWorkspaceTenantId,
         Array.from(deletedIds)
       );
-      persistItemsDiff(items, nextItems, activeWorkspaceTenantId);
+      persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
       void itemsPersisterRef.current?.flush(activeWorkspaceTenantId);
     }
     if (drawerItemId && deletedIds.has(drawerItemId)) {
@@ -2463,6 +2878,7 @@ export default function App() {
     listId: string;
     name: string;
     description: string;
+    listType?: ListType;
     versioned: boolean;
   }) => {
     if (
@@ -2483,12 +2899,16 @@ export default function App() {
     if (!cleanName) return;
 
     const prevLists = lists;
-    const wasVersioned = isListVersioned(existingList);
+    const prevType = getListType(existingList);
+    const nextListType: ListType =
+      data.listType ?? (data.versioned ? 'cronograma' : 'tarefas_adicionais');
+    const nextVersioned = nextListType === 'cronograma';
     const updatedList: TaskList = {
       ...existingList,
       name: cleanName,
       description: data.description.trim(),
-      versioned: data.versioned,
+      listType: nextListType,
+      versioned: nextVersioned,
     };
     setLists((prev) => prev.map((l) => (l.id === updatedList.id ? updatedList : l)));
     const { ownerUid, memberUids } = getTenantOwnerAndMembers(activeWorkspaceTenantId);
@@ -2497,6 +2917,11 @@ export default function App() {
       setSyncError(formatActionError(err, 'Falha ao atualizar lista no servidor.'));
     });
 
+    const LIST_TYPE_LABEL: Record<ListType, string> = {
+      cronograma: 'Lista Cronograma',
+      tarefas_adicionais: 'Tarefas adicionais',
+      acoes_extras: 'Ações extras',
+    };
     const changes: string[] = [];
     if (existingList.name !== updatedList.name) {
       changes.push(`nome alterado para "${updatedList.name}"`);
@@ -2504,12 +2929,8 @@ export default function App() {
     if ((existingList.description ?? '') !== updatedList.description) {
       changes.push('descrição atualizada');
     }
-    if (wasVersioned !== data.versioned) {
-      changes.push(
-        data.versioned
-          ? 'versionamento ativado (edições futuras em vigor exigirão revisão)'
-          : 'versionamento desativado (lista editável livremente sem nova versão)'
-      );
+    if (prevType !== nextListType) {
+      changes.push(`tipo alterado para ${LIST_TYPE_LABEL[nextListType]}`);
     }
     const detail =
       changes.length > 0
@@ -2523,7 +2944,8 @@ export default function App() {
     templateId: string,
     projectId: string,
     listName: string,
-    versioned = true
+    versioned = true,
+    listType?: ListType
   ) => {
     if (
       isTenantBlocked ||
@@ -2536,6 +2958,9 @@ export default function App() {
     const tpl = tenantTemplates.find((t) => t.id === templateId);
     if (!tpl) return;
 
+    const resolvedListType: ListType =
+      listType ?? (versioned ? 'cronograma' : 'tarefas_adicionais');
+    const resolvedVersioned = resolvedListType === 'cronograma';
     const newListId = `list-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
     const projLists = tenantLists.filter((l) => l.projectId === projectId);
     const newList: TaskList = {
@@ -2545,10 +2970,11 @@ export default function App() {
       name: listName,
       description: tpl.description,
       order: projLists.length + 1,
-      versioned,
+      listType: resolvedListType,
+      versioned: resolvedVersioned,
     };
 
-    const existingIds = new Set(items.map((i) => i.id));
+    const existingIds = new Set(itemsRef.current.map((i) => i.id));
     const tempToRealId: Record<string, string> = {};
     tpl.items.forEach((b, idx) => {
       let candidate = `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${idx}`;
@@ -2559,32 +2985,44 @@ export default function App() {
       tempToRealId[b.tempId] = candidate;
     });
 
-    const newWorkItems: WorkItem[] = tpl.items.map((b, idx) => ({
-      id: tempToRealId[b.tempId],
-      tenantId: activeWorkspaceTenantId,
-      listId: newListId,
-      projectId,
-      parentId: b.parentTempId ? tempToRealId[b.parentTempId] ?? null : null,
-      itemType: b.itemType,
-      name: b.name,
-      dueDate: b.offsetDays !== null ? addDaysISO(todayISO, b.offsetDays) : null,
-      assigneeId: null,
-      description: b.description,
-      checklist: b.checklistTitles.map((title, cIdx) => ({
-        id: `chk-${Date.now()}-${idx}-${cIdx}`,
-        title,
+    const onlyTasks = resolvedListType === 'acoes_extras';
+    const newWorkItems: WorkItem[] = tpl.items.map((b, idx) => {
+      const effectiveItemType: ItemType = onlyTasks ? 'tarefa' : b.itemType;
+      return {
+        id: tempToRealId[b.tempId],
+        tenantId: activeWorkspaceTenantId,
+        listId: newListId,
+        projectId,
+        parentId: b.parentTempId ? tempToRealId[b.parentTempId] ?? null : null,
+        itemType: effectiveItemType,
+        name: b.name,
+        weight: effectiveItemType === 'etapa' ? 1 : undefined,
+        startDate: null,
+        dueDate: b.offsetDays !== null ? addDaysISO(todayISO, b.offsetDays) : null,
+        completedDate: null,
+        assigneeId: null,
+        description: b.description,
+        checklist: b.checklistTitles.map((title, cIdx) => ({
+          id: `chk-${Date.now()}-${idx}-${cIdx}`,
+          title,
+          completed: false,
+        })),
+        breakdownEnabled: false,
+        breakdownItems: [],
+        priority: b.priority,
+        status: 'pendente',
         completed: false,
-      })),
-      priority: b.priority,
-      status: 'pendente',
-      completed: false,
-      attachments: [],
-      history: [],
-      order: idx + 1,
-    }));
+        attachments: [],
+        timeLogs: [],
+        blockedByIds: [],
+        dependencies: [],
+        history: [],
+        order: idx + 1,
+      };
+    });
 
     if (
-      !validateItemsBeforeMutation(items, 'handleInstantiateTemplate', {
+      !validateItemsBeforeMutation(itemsRef.current, 'handleInstantiateTemplate', {
         incomingItems: newWorkItems,
       })
     ) {
@@ -2939,6 +3377,85 @@ export default function App() {
       return {
         ok: false,
         error: formatActionError(err, 'Não foi possível alterar o tipo do usuário.'),
+      };
+    }
+  };
+
+  const handleChangeTenantUserTitle = async (
+    tenantId: string,
+    targetUser: User,
+    nextTitle: string
+  ): Promise<{ ok: boolean; error?: string; message?: string }> => {
+    const targetTenant = tenants.find((t) => t.id === tenantId);
+    if (!targetTenant) {
+      return { ok: false, error: 'Tenant não encontrado.' };
+    }
+    const actorRole: Role = isBootstrappedSuperAdmin ? 'superadmin' : workspaceActor.role;
+    const check = canChangeTenantUserTitle({
+      tenant: targetTenant,
+      targetUser,
+      nextTitle,
+      actorRole,
+    });
+    if (!check.allowed) {
+      return {
+        ok: false,
+        error: check.reason || 'Não é possível editar a função deste colaborador.',
+      };
+    }
+
+    if (check.sanitizedTitle === targetUser.title.trim()) {
+      return { ok: true };
+    }
+
+    const matchedInvite = tenantInvites.find(
+      (inv) => inv.tenantId === tenantId && inv.profileId === targetUser.id
+    );
+    const boundUid = targetUser.uid ?? matchedInvite?.acceptedUid ?? null;
+
+    try {
+      const savedTitle = await updateTenantUserTitleInFirestore({
+        tenantId,
+        profileId: targetUser.id,
+        nextTitle: check.sanitizedTitle,
+        boundUid,
+        inviteId: matchedInvite?.id ?? null,
+        actorUid: firebaseUser?.uid,
+        isSuperAdmin: isBootstrappedSuperAdmin,
+      });
+
+      setTenantProfiles((prev) =>
+        prev.map((p) =>
+          p.id === targetUser.id && p.tenantId === tenantId
+            ? { ...p, title: savedTitle }
+            : p
+        )
+      );
+      if (matchedInvite) {
+        setTenantInvites((prev) =>
+          prev.map((inv) =>
+            inv.id === matchedInvite.id && inv.tenantId === tenantId
+              ? { ...inv, title: savedTitle }
+              : inv
+          )
+        );
+      }
+
+      if (activeWorkspaceTenantId === tenantId) {
+        logActivity(
+          'Função de usuário alterada',
+          `Alterou a função de ${targetUser.name} para "${savedTitle}".`
+        );
+      }
+
+      return {
+        ok: true,
+        message: `Função de ${targetUser.name} atualizada para "${savedTitle}".`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatActionError(err, 'Não foi possível atualizar a função do usuário.'),
       };
     }
   };
@@ -3538,7 +4055,31 @@ export default function App() {
     );
   }
 
+  const canLeaveOpenDrawer = (): boolean => {
+    if (!drawerItem) return true;
+    if (!canEditBreakdown(workspaceActor.role, drawerItem, workspaceActor.id)) return true;
+    const summary = computeBreakdownWeightSummary(drawerItem);
+    if (summary.isValid100) return true;
+    setDrawerCloseBlockedToken((prev) => prev + 1);
+    return false;
+  };
+
+  const requestDrawerItem = (nextId: string | null) => {
+    if (nextId === drawerItemId) return;
+    if (!canLeaveOpenDrawer()) return;
+    setDrawerCloseBlockedToken(0);
+    setDrawerItemId(nextId);
+  };
+
   const handleSelectMainSection = (sec: MainSection) => {
+    if (sec === 'personal' && workspaceActor.role === 'visualizador') {
+      setMobileNavOpen(false);
+      return;
+    }
+    if (!canLeaveOpenDrawer()) {
+      setMobileNavOpen(false);
+      return;
+    }
     if (sec === 'scope') {
       setScope(
         workspaceActor.role === 'assistente'
@@ -3558,7 +4099,58 @@ export default function App() {
     }
     setActiveSection(sec);
     setDrawerItemId(null);
+    setDrawerCloseBlockedToken(0);
     setMobileNavOpen(false);
+  };
+
+  const handleSelectTeamFromSidebar = (teamId: string) => {
+    if (!canLeaveOpenDrawer()) {
+      setMobileNavOpen(false);
+      return;
+    }
+    setSelectedTeamId(teamId);
+    setTeamTab(workspaceActor.role === 'assistente' ? 'projetos' : 'overview');
+    setActiveSection('team');
+    setDrawerItemId(null);
+    setDrawerCloseBlockedToken(0);
+  };
+
+  const handleSelectProjectFromSidebar = (projectId: string, listId: string | null = null) => {
+    if (!canLeaveOpenDrawer()) {
+      setMobileNavOpen(false);
+      return;
+    }
+    setSelectedProjectId(projectId);
+    setSelectedListId(listId);
+    setFilters((prev) =>
+      prev.globalSearch ? { ...prev, globalSearch: false } : prev
+    );
+    setProjectScope(
+      workspaceActor.role === 'assistente' ? 'minhas_tarefas' : 'projetos_associados'
+    );
+    setActiveSection('project');
+    setProjectTab(
+      listId || workspaceActor.role === 'assistente' ? 'listas' : 'overview'
+    );
+    setDrawerItemId(null);
+    setDrawerCloseBlockedToken(0);
+  };
+
+  const handleSelectScopeFromSidebar = (nextScope: ScopeMode) => {
+    if (!canLeaveOpenDrawer()) {
+      setMobileNavOpen(false);
+      return;
+    }
+    setScope(nextScope);
+    setFilters((prev) => ({
+      ...prev,
+      teamId: 'all',
+      projectId: 'all',
+      globalSearch: false,
+    }));
+    setActiveSection('scope');
+    setDrawerItemId(null);
+    setDrawerCloseBlockedToken(0);
   };
 
   const isSuperAdminRole = canManageTenants(currentUser.role);
@@ -3608,36 +4200,10 @@ export default function App() {
         scope={scope}
         onEnterTenant={handleEnterTenant}
         onExitTenant={handleExitTenant}
-        onSelectTeam={(teamId) => {
-          setSelectedTeamId(teamId);
-          setTeamTab(workspaceActor.role === 'assistente' ? 'projetos' : 'overview');
-          setActiveSection('team');
-        }}
-        onSelectProject={(projectId, listId = null) => {
-          setSelectedProjectId(projectId);
-          setSelectedListId(listId);
-          setFilters((prev) =>
-            prev.globalSearch ? { ...prev, globalSearch: false } : prev
-          );
-          setProjectScope(
-            workspaceActor.role === 'assistente' ? 'minhas_tarefas' : 'projetos_associados'
-          );
-          setActiveSection('project');
-          setProjectTab(
-            listId || workspaceActor.role === 'assistente' ? 'listas' : 'overview'
-          );
-        }}
-        onSelectScopeView={(nextScope) => {
-          setScope(nextScope);
-          setFilters((prev) => ({
-            ...prev,
-            teamId: 'all',
-            projectId: 'all',
-            globalSearch: false,
-          }));
-          setActiveSection('scope');
-        }}
-        onSelectSection={(sec) => setActiveSection(sec)}
+        onSelectTeam={handleSelectTeamFromSidebar}
+        onSelectProject={handleSelectProjectFromSidebar}
+        onSelectScopeView={handleSelectScopeFromSidebar}
+        onSelectSection={handleSelectMainSection}
         onOpenCreateTeam={() => setModal({ kind: 'create-team' })}
         onOpenCreateProject={(teamId) =>
           setModal({ kind: 'create-project', defaultTeamId: teamId })
@@ -3666,18 +4232,27 @@ export default function App() {
           onOpenQuickAction={() => {
             if (isTenantBlocked || activeSection === 'templates') return;
             if (activeProject) {
-              const targetListId =
-                selectedListId ??
-                tenantLists.find((l) => l.projectId === activeProject.id)?.id;
-              if (targetListId) {
+              const gov = getProjectGovernance(activeProject.id);
+              const selectedObj = selectedListId ? listsById[selectedListId] : undefined;
+              const targetList =
+                selectedObj &&
+                selectedObj.projectId === activeProject.id &&
+                canCreateItemsInList(workspaceActor.role, gov.status, selectedObj)
+                  ? selectedObj
+                  : tenantLists.find(
+                      (l) =>
+                        l.projectId === activeProject.id &&
+                        canCreateItemsInList(workspaceActor.role, gov.status, l)
+                    );
+              if (targetList) {
                 setModal({
                   kind: 'create-item',
                   projectId: activeProject.id,
-                  listId: targetListId,
+                  listId: targetList.id,
                   parentId: null,
                   defaultType: 'tarefa',
                 });
-              } else {
+              } else if (canManageProjectLists(workspaceActor.role)) {
                 setModal({ kind: 'create-list', projectId: activeProject.id });
               }
             }
@@ -3761,6 +4336,7 @@ export default function App() {
                     onEnterTenant={handleEnterTenant}
                     onToggleUserStatus={handleToggleTenantUserStatus}
                     onChangeUserRole={handleChangeTenantUserRole}
+                    onChangeUserTitle={handleChangeTenantUserTitle}
                   />
                 </div>
               )}
@@ -3783,6 +4359,9 @@ export default function App() {
                       }
                       onChangeUserRole={(targetUser, nextRole) =>
                         handleChangeTenantUserRole(activeTenant.id, targetUser, nextRole)
+                      }
+                      onChangeUserTitle={(targetUser, nextTitle) =>
+                        handleChangeTenantUserTitle(activeTenant.id, targetUser, nextTitle)
                       }
                       onResetUserBindings={handleResetTenantUserBindings}
                       onOpenDailyDigest={() => {
@@ -3821,7 +4400,7 @@ export default function App() {
                   onAssumeItem={handleAssumeItem}
                   onUpdateItem={handleUpdateItem}
                   onQuickCreateItem={handleQuickCreateItem}
-                  onOpenItem={(id) => setDrawerItemId(id)}
+                  onOpenItem={(id) => requestDrawerItem(id)}
                   onOpenCreateItem={({ listId, parentId, defaultType }) =>
                     setModal({
                       kind: 'create-item',
@@ -3872,6 +4451,7 @@ export default function App() {
                     setModal({ kind: 'edit-list', listId: list.id })
                   }
                   onMarkReportSent={handleMarkMonthlyReportSent}
+                  onMoveWorkItem={handleMoveWorkItem}
                 />
               )}
 
@@ -3913,6 +4493,7 @@ export default function App() {
                   lists={tenantLists}
                   plannings={plannings}
                   allItems={tenantItems}
+                  personalDemands={tenantPersonalDemands}
                   progressMap={progressMap}
                   users={tenantUsers}
                   usersById={usersById}
@@ -3942,7 +4523,7 @@ export default function App() {
                   onOpenDeleteProject={(projectId) =>
                     setModal({ kind: 'delete-project', projectId })
                   }
-                  onOpenItem={(id) => setDrawerItemId(id)}
+                  onOpenItem={(id) => requestDrawerItem(id)}
                 />
               )}
 
@@ -3999,9 +4580,20 @@ export default function App() {
                     isGlobalSearch={filters.search.trim().length > 0 && filters.projectId === 'all'}
                     onToggleComplete={handleToggleComplete}
                     onAssumeItem={handleAssumeItem}
-                    onOpenItem={(id) => setDrawerItemId(id)}
+                    onOpenItem={(id) => requestDrawerItem(id)}
                   />
                 </div>
+              )}
+
+              {activeSection === 'personal' && workspaceActor.role !== 'visualizador' && (
+                <PersonalDemandsView
+                  demands={myPersonalDemands}
+                  currentUser={workspaceActor}
+                  onCreateDemand={handleCreatePersonalDemand}
+                  onToggleDemand={handleTogglePersonalDemand}
+                  onUpdateDemandTitle={handleUpdatePersonalDemandTitle}
+                  onDeleteDemand={handleDeletePersonalDemand}
+                />
               )}
 
               {activeSection === 'teams' && (
@@ -4085,6 +4677,17 @@ export default function App() {
           )}
         </main>
 
+        {showNoTimerReminderBar && (
+          <div
+            role="status"
+            data-testid="no-timer-reminder-bar"
+            className="h-[24px] px-3 bg-[#D97706] text-white border-t border-[#B45309] flex items-center justify-center gap-1.5 text-[11px] font-medium tracking-tight shrink-0 z-20"
+          >
+            <Clock className="w-3 h-3 shrink-0" />
+            <span>Você não está contabilizando tempo de atividade</span>
+          </div>
+        )}
+
         {/* Barra de navegação inferior no Mobile (< lg) */}
         <nav
           aria-label="Navegação rápida mobile"
@@ -4116,16 +4719,28 @@ export default function App() {
                 <span>Projetos</span>
               </button>
               {currentUser.role !== 'visualizador' && (
-                <button
-                  type="button"
-                  onClick={() => handleSelectMainSection('scope')}
-                  className={`min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                    activeSection === 'scope' ? 'text-[#60A5FA]' : 'text-[#9CA3AF]'
-                  }`}
-                >
-                  <CheckSquare className="w-4 h-4" />
-                  <span>Tarefas</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMainSection('scope')}
+                    className={`min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
+                      activeSection === 'scope' ? 'text-[#60A5FA]' : 'text-[#9CA3AF]'
+                    }`}
+                  >
+                    <CheckSquare className="w-4 h-4" />
+                    <span>Tarefas</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMainSection('personal')}
+                    className={`min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
+                      activeSection === 'personal' ? 'text-[#60A5FA]' : 'text-[#9CA3AF]'
+                    }`}
+                  >
+                    <ListChecks className="w-4 h-4" />
+                    <span>Próprias</span>
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -4223,18 +4838,32 @@ export default function App() {
                     <span>Projetos</span>
                   </button>
                   {currentUser.role !== 'visualizador' && (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectMainSection('scope')}
-                      className={`px-2 py-2 rounded-[2px] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer ${
-                        activeSection === 'scope'
-                          ? 'bg-[#2563EB] text-white'
-                          : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
-                      }`}
-                    >
-                      <CheckSquare className="w-3.5 h-3.5" />
-                      <span>Tarefas</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectMainSection('scope')}
+                        className={`px-2 py-2 rounded-[2px] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer ${
+                          activeSection === 'scope'
+                            ? 'bg-[#2563EB] text-white'
+                            : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
+                        }`}
+                      >
+                        <CheckSquare className="w-3.5 h-3.5" />
+                        <span>Tarefas</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectMainSection('personal')}
+                        className={`px-2 py-2 rounded-[2px] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer ${
+                          activeSection === 'personal'
+                            ? 'bg-[#2563EB] text-white'
+                            : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
+                        }`}
+                      >
+                        <ListChecks className="w-3.5 h-3.5" />
+                        <span>Próprias</span>
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"
@@ -4298,38 +4927,10 @@ export default function App() {
               scope={scope}
               onEnterTenant={handleEnterTenant}
               onExitTenant={handleExitTenant}
-              onSelectTeam={(teamId) => {
-                setSelectedTeamId(teamId);
-                setTeamTab(workspaceActor.role === 'assistente' ? 'projetos' : 'overview');
-                setActiveSection('team');
-              }}
-              onSelectProject={(projectId, listId = null) => {
-                setSelectedProjectId(projectId);
-                setSelectedListId(listId);
-                setFilters((prev) =>
-                  prev.globalSearch ? { ...prev, globalSearch: false } : prev
-                );
-                setProjectScope(
-                  workspaceActor.role === 'assistente'
-                    ? 'minhas_tarefas'
-                    : 'projetos_associados'
-                );
-                setActiveSection('project');
-                setProjectTab(
-                  listId || workspaceActor.role === 'assistente' ? 'listas' : 'overview'
-                );
-              }}
-              onSelectScopeView={(nextScope) => {
-                setScope(nextScope);
-                setFilters((prev) => ({
-                  ...prev,
-                  teamId: 'all',
-                  projectId: 'all',
-                  globalSearch: false,
-                }));
-                setActiveSection('scope');
-              }}
-              onSelectSection={(sec) => setActiveSection(sec)}
+              onSelectTeam={handleSelectTeamFromSidebar}
+              onSelectProject={handleSelectProjectFromSidebar}
+              onSelectScopeView={handleSelectScopeFromSidebar}
+              onSelectSection={handleSelectMainSection}
               onOpenCreateTeam={() => {
                 setMobileNavOpen(false);
                 setModal({ kind: 'create-team' });
@@ -4390,8 +4991,9 @@ export default function App() {
           progressMap={progressMap}
           currentUser={workspaceActor}
           scheduleStatus={getProjectGovernance(drawerItem.projectId).status}
-          onClose={() => setDrawerItemId(null)}
-          onOpenItem={(id) => setDrawerItemId(id)}
+          onClose={() => requestDrawerItem(null)}
+          onOpenItem={(id) => requestDrawerItem(id)}
+          closeBlockedAttemptToken={drawerCloseBlockedToken}
           onToggleComplete={handleToggleComplete}
           onUpdateItem={handleUpdateItem}
           onAssumeItem={handleAssumeItem}
@@ -4477,7 +5079,7 @@ export default function App() {
           setActiveSection('project');
           setModal({ kind: 'none' });
         }}
-        onCreateList={({ projectId, name, description, templateId, versioned }) => {
+        onCreateList={({ projectId, name, description, templateId, listType, versioned }) => {
           if (
             isTenantBlocked ||
             !canManageProjectLists(workspaceActor.role) ||
@@ -4486,8 +5088,17 @@ export default function App() {
           ) {
             return;
           }
+          const resolvedListType: ListType =
+            listType ?? (versioned ? 'cronograma' : 'tarefas_adicionais');
+          const resolvedVersioned = resolvedListType === 'cronograma';
           if (templateId && canManageTemplates(workspaceActor.role)) {
-            handleInstantiateTemplate(templateId, projectId, name, versioned);
+            handleInstantiateTemplate(
+              templateId,
+              projectId,
+              name,
+              resolvedVersioned,
+              resolvedListType
+            );
           } else {
             const projLists = tenantLists.filter((l) => l.projectId === projectId);
             const newList: TaskList = {
@@ -4497,7 +5108,8 @@ export default function App() {
               name,
               description,
               order: projLists.length + 1,
-              versioned,
+              listType: resolvedListType,
+              versioned: resolvedVersioned,
             };
             setLists((prev) => [...prev, newList]);
             setSelectedListId(newList.id);
@@ -4505,9 +5117,15 @@ export default function App() {
             void createTaskListInFirestore(newList, ownerUid, memberUids).catch((err) => {
               setSyncError(formatActionError(err, 'Falha ao criar lista no servidor.'));
             });
+            const listTypeLabel =
+              resolvedListType === 'cronograma'
+                ? 'Lista Cronograma'
+                : resolvedListType === 'tarefas_adicionais'
+                  ? 'Tarefas adicionais'
+                  : 'Ações extras';
             logActivity(
               'Lista criada',
-              `Criou a lista "${name}" (${versioned ? 'versionada' : 'sem versionamento'}).`,
+              `Criou a lista "${name}" (${listTypeLabel}).`,
               projectId
             );
           }
@@ -4521,23 +5139,34 @@ export default function App() {
           parentId,
           itemType,
           name,
+          weight,
           startDate,
           dueDate,
           assigneeId,
           priority,
           description,
           blockedByIds,
+          dependencies,
         }) => {
+          const prevSnapshot = itemsRef.current;
+          const targetList = listsById[listId];
           if (
             isTenantBlocked ||
-            !canCreateItems(workspaceActor.role) ||
+            !targetList ||
+            targetList.projectId !== projectId ||
             !canMutateTenantProject(workspaceActor, projectsById[projectId], isTenantBlocked)
           ) {
             return;
           }
-          const targetList = listsById[listId];
-          if (!targetList || targetList.projectId !== projectId) return;
-          const siblings = tenantItems.filter(
+          const gov = getProjectGovernance(projectId);
+          if (!canCreateItemsInList(workspaceActor.role, gov.status, targetList)) {
+            return;
+          }
+          const allowedTypes = getAllowedItemTypesForList(targetList);
+          if (!allowedTypes.includes(itemType)) {
+            return;
+          }
+          const siblings = prevSnapshot.filter(
             (i) => i.listId === listId && i.parentId === parentId
           );
           const safeAssigneeId =
@@ -4546,9 +5175,11 @@ export default function App() {
             canBeAssignedToTask(usersById[assigneeId].role)
               ? assigneeId
               : null;
-          const safeBlockedByIds = (blockedByIds ?? []).filter(
-            (bid) => itemsById[bid]?.projectId === projectId
-          );
+          const normalizedDeps: WorkDependency[] = normalizeItemDependencies({
+            dependencies,
+            blockedByIds,
+          }).filter((d) => prevSnapshot.some((it) => it.id === d.itemId && it.projectId === projectId));
+          const safeBlockedByIds = normalizedDeps.map((d) => d.itemId);
           const normalizedStartDate =
             itemType === 'marco'
               ? null
@@ -4556,11 +5187,17 @@ export default function App() {
                 ? dueDate
                 : startDate ?? null;
           const tId = activeWorkspaceTenantId ?? '';
-          const existingIds = new Set(items.map((i) => i.id));
+          const existingIds = new Set(prevSnapshot.map((i) => i.id));
           let newId = `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
           while (existingIds.has(newId)) {
             newId = `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
           }
+          const normalizedWeight =
+            itemType === 'etapa' && typeof weight === 'number' && Number.isFinite(weight) && weight > 0
+              ? weight
+              : itemType === 'etapa'
+                ? 1
+                : undefined;
           const newItem: WorkItem = {
             id: newId,
             tenantId: tId || undefined,
@@ -4569,17 +5206,22 @@ export default function App() {
             parentId,
             itemType: itemType as ItemType,
             name,
+            weight: normalizedWeight,
             startDate: normalizedStartDate,
             dueDate,
+            completedDate: null,
             assigneeId: safeAssigneeId,
             description,
             checklist: [],
+            breakdownEnabled: false,
+            breakdownItems: [],
             priority: priority as Priority,
             status: 'pendente',
             completed: false,
             attachments: [],
             timeLogs: [],
             blockedByIds: safeBlockedByIds,
+            dependencies: normalizedDeps,
             history: [
               {
                 id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -4593,16 +5235,17 @@ export default function App() {
             order: siblings.length + 1,
           };
           if (
-            !validateItemsBeforeMutation(items, 'onCreateItem', {
+            !validateItemsBeforeMutation(prevSnapshot, 'onCreateItem', {
               incomingItems: [newItem],
             })
           ) {
             return;
           }
-          setItems(
-            (prev) => (prev.some((it) => it.id === newItem.id) ? prev : [...prev, newItem]),
-            'onCreateItem'
-          );
+          const nextWithNew = prevSnapshot.some((it) => it.id === newItem.id)
+            ? prevSnapshot
+            : [...prevSnapshot, newItem];
+          itemsRef.current = nextWithNew;
+          setItems(nextWithNew, 'onCreateItem');
           if (tId) {
             const { ownerUid, memberUids } = getTenantOwnerAndMembers(tId);
             void createWorkItemInFirestore(newItem, tId, ownerUid, memberUids).catch((err) => {

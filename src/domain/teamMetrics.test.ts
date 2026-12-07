@@ -10,6 +10,7 @@ import {
 } from '../data/seed';
 import { computeAllProgress } from './hierarchy';
 import { computeTeamExecutionPanel, resolveTeamPeriodWindow } from './teamMetrics';
+import type { PersonalDemand } from '../types/pm';
 
 test('resolveTeamPeriodWindow resolves dia, semana, quinzena (1st & 2nd half), and mes accurately', () => {
   const dia = resolveTeamPeriodWindow('dia', '2026-11-25');
@@ -91,3 +92,75 @@ test('computeTeamExecutionPanel counts numeric completed items per team member a
   });
   assert.ok(dayPanel.totalExecutedInPeriod <= monthPanel.totalExecutedInPeriod);
 });
+
+test('teamMetrics supports desde_sempre, excludes visualizador, aggregates personalDemands, and lists completedActivitiesInPeriod', () => {
+  const progressMap = computeAllProgress(INITIAL_ITEMS);
+  const grcTeam = INITIAL_TEAMS.find((t) => t.id === 'team-grc')!;
+  const visualizador = INITIAL_USERS.find((u) => u.role === 'visualizador')!;
+  const assistente = INITIAL_USERS.find((u) => u.role === 'assistente')!;
+
+  const teamWithViewer = {
+    ...grcTeam,
+    memberIds: Array.from(new Set([...grcTeam.memberIds, visualizador.id])),
+  };
+
+  const personalDemands: PersonalDemand[] = [
+    {
+      id: 'pd-1',
+      tenantId: 'tenant-1',
+      ownerUid: assistente.uid ?? 'uid-assistente',
+      ownerProfileId: assistente.id,
+      ownerName: assistente.name,
+      title: 'Revisar planilha pessoal',
+      completed: true,
+      createdAt: '2026-10-10',
+      completedDate: '2026-10-15',
+      order: 0,
+    },
+    {
+      id: 'pd-2',
+      tenantId: 'tenant-1',
+      ownerUid: assistente.uid ?? 'uid-assistente',
+      ownerProfileId: assistente.id,
+      ownerName: assistente.name,
+      title: 'Anotação pendente',
+      completed: false,
+      createdAt: '2026-11-20',
+      completedDate: null,
+      order: 1,
+    },
+  ];
+
+  const allTimeWindow = resolveTeamPeriodWindow('desde_sempre', TODAY_ISO);
+  assert.equal(allTimeWindow.preset, 'desde_sempre');
+  assert.equal(allTimeWindow.startISO, '1970-01-01');
+
+  const panel = computeTeamExecutionPanel({
+    team: teamWithViewer,
+    projects: INITIAL_PROJECTS,
+    items: INITIAL_ITEMS,
+    progressMap,
+    users: INITIAL_USERS,
+    activity: INITIAL_PROJECT_ACTIVITY,
+    personalDemands,
+    preset: 'desde_sempre',
+    referenceDateISO: TODAY_ISO,
+    nowMs: Date.UTC(2026, 10, 25, 12, 0, 0),
+  });
+
+  // Visualizador must not appear in team execution panel
+  assert.equal(panel.members.some((m) => m.user.role === 'visualizador'), false);
+  assert.equal(panel.totalPersonalCompletedInPeriod, 1);
+
+  const assistenteRow = panel.members.find((m) => m.user.id === assistente.id)!;
+  assert.equal(assistenteRow.personalCompletedInPeriodCount, 1);
+  assert.ok(
+    assistenteRow.completedActivitiesInPeriod.some(
+      (act) => act.kind === 'personal' && act.title === 'Revisar planilha pessoal' && act.projectName === 'Demanda própria'
+    )
+  );
+  assert.ok(
+    assistenteRow.completedActivitiesInPeriod.some((act) => act.kind === 'project')
+  );
+});
+

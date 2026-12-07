@@ -41,6 +41,7 @@ test('every collection in firebase-blueprint.json has a matching rules block and
     'match /activities/{activityId}',
     'match /digestConfigs/{configId}',
     'match /digestLogs/{logId}',
+    'match /personalDemands/{demandId}',
   ];
 
   for (const m of requiredMatches) {
@@ -175,3 +176,26 @@ test('inativo user status is validated and suspended/inactive accounts cannot se
   const invitesUpdateBlock = rulesText.match(/match \/invites\/\{inviteId\}[\s\S]*?allow update:[\s\S]*?allow delete:/)?.[0] ?? '';
   assert.ok(invitesUpdateBlock.includes("existing().status in ['pendente', 'aceito']"), 'Inactive invites must not be self-accepted');
 });
+
+test('Tier 2b allows completedDate and activity breakdown while lists and items validate listType, weight, and typed dependencies', () => {
+  const tier2bMatch = rulesText.match(/\/\/ Tier 2b:[\s\S]*?hasTenantRoleIn\(tenantId,\s*\['gestor',\s*'operador',\s*'assistente'\]\)/);
+  assert.ok(tier2bMatch, 'Expected Tier 2b block');
+  const tier2b = tier2bMatch[0];
+  for (const field of ['completedDate', 'breakdownEnabled', 'breakdownItems']) {
+    assert.ok(tier2b.includes(`'${field}'`), `Tier 2b must allow operational field ${field}`);
+  }
+
+  assert.ok(rulesText.includes("data.listType in ['cronograma', 'tarefas_adicionais', 'acoes_extras']"));
+  assert.ok(rulesText.includes("(!('weight' in data) ||"));
+  assert.ok(rulesText.includes("(!('dependencies' in data) ||"));
+});
+
+test('personalDemands rules enforce ownerUid isolation, gestor read/backfill, and non-viewer creation', () => {
+  const pdBlock = rulesText.match(/match \/personalDemands\/\{demandId\}[\s\S]*$/)?.[0] ?? '';
+  assert.ok(pdBlock.includes('isValidPersonalDemand'), 'personalDemands must invoke isValidPersonalDemand');
+  assert.ok(pdBlock.includes('incoming().ownerUid == request.auth.uid'), 'personalDemands create must bind ownerUid');
+  assert.ok(pdBlock.includes('isTenantOperationalWriter(tenantId)'), 'personalDemands must restrict creation to operational roles (excluding visualizador)');
+  assert.ok(pdBlock.includes("request.auth.uid in existing().gestorUids"), 'personalDemands list must scope gestor reads via gestorUids without get()');
+});
+
+

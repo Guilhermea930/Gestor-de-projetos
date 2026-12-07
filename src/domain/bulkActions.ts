@@ -13,6 +13,8 @@ import {
   canDeleteItems,
   canEditOperationalFields,
   canEditScheduleStructure,
+  canToggleCompletion,
+  getAllowedItemTypesForList,
   isListVersioned,
   isProjectVisibleToUser,
 } from './permissions';
@@ -51,6 +53,7 @@ export function applyBulkStatusChange(params: {
   projectsById: Record<string, Project>;
   progressMap: Record<string, ComputedProgress>;
   isTenantBlocked?: boolean;
+  completedDateISO?: string;
 }): BulkStatusChangeResult {
   const {
     items,
@@ -59,6 +62,7 @@ export function applyBulkStatusChange(params: {
     user,
     projectsById,
     isTenantBlocked = false,
+    completedDateISO,
   } = params;
 
   if (isTenantBlocked || selectedIds.length === 0) {
@@ -80,9 +84,13 @@ export function applyBulkStatusChange(params: {
   for (const id of uniqueSelectedIds) {
     const target = initialById[id];
     if (!target) continue;
+    const requiresCompletionChange = nextStatus === 'concluido' || nextStatus === 'encerrado' || target.completed;
+    const hasOperationalPerm = canEditOperationalFields(user.role, target, user.id);
+    const hasCompletionPerm = !requiresCompletionChange || canToggleCompletion(user.role, target, user.id);
     if (
       !canMutateTenantProject(user, projectsById[target.projectId], isTenantBlocked) ||
-      !canEditOperationalFields(user.role, target, user.id)
+      !hasOperationalPerm ||
+      !hasCompletionPerm
     ) {
       skippedUnauthorizedIds.push(id);
       continue;
@@ -101,12 +109,12 @@ export function applyBulkStatusChange(params: {
         const currentProgress = computeAllProgress(working);
         const target = currentById[id];
         if (!target) continue;
-        if (getDependencySummary(id, working, currentById, currentProgress).isBlocked) {
+        if (getDependencySummary(id, working, currentById, currentProgress).isFinishBlocked) {
           nextRemaining.push(id);
           continue;
         }
         if (!target.completed) {
-          working = toggleWorkItemCompletion(working, id, true);
+          working = toggleWorkItemCompletion(working, id, true, completedDateISO);
         } else if (target.status !== 'concluido') {
           working = working.map((it) =>
             it.id === id ? { ...it, status: 'concluido' as const } : it
@@ -126,15 +134,35 @@ export function applyBulkStatusChange(params: {
     };
   }
 
+  const skippedBlockedIds: string[] = [];
+  const isStartingStatus = nextStatus === 'em_andamento' || nextStatus === 'revisao';
+
   for (const id of authorizedIds) {
     const currentById = Object.fromEntries(working.map((it) => [it.id, it]));
+    const currentProgress = computeAllProgress(working);
     const target = currentById[id];
     if (!target) continue;
+    const depSummary = getDependencySummary(id, working, currentById, currentProgress);
+    if (isStartingStatus && depSummary.isStartBlocked) {
+      skippedBlockedIds.push(id);
+      continue;
+    }
+    if (nextStatus === 'encerrado' && depSummary.isFinishBlocked) {
+      skippedBlockedIds.push(id);
+      continue;
+    }
     if (target.completed) {
       working = toggleWorkItemCompletion(working, id, false);
     }
     working = working.map((it) =>
-      it.id === id ? { ...it, status: nextStatus, completed: false } : it
+      it.id === id
+        ? {
+            ...it,
+            status: nextStatus,
+            completed: false,
+            completedDate: nextStatus === 'encerrado' ? (it.completedDate ?? completedDateISO ?? null) : null,
+          }
+        : it
     );
     updatedSet.add(id);
   }
@@ -142,7 +170,7 @@ export function applyBulkStatusChange(params: {
   return {
     nextItems: working,
     updatedIds: authorizedIds.filter((id) => updatedSet.has(id)),
-    skippedBlockedIds: [],
+    skippedBlockedIds,
     skippedUnauthorizedIds,
   };
 }
@@ -193,6 +221,7 @@ export function applyBulkMoveToList(params: {
     return { nextItems: items, movedIds: [], detachedParentIds: [] };
   }
 
+  const allowedTypesInTarget = new Set(getAllowedItemTypesForList(targetList));
   const listsById = Object.fromEntries(projectLists.map((l) => [l.id, l]));
   const projectItems = items.filter((it) => it.projectId === projectId);
   const projectItemIds = new Set(projectItems.map((it) => it.id));
@@ -212,6 +241,9 @@ export function applyBulkMoveToList(params: {
     (it) => expandedIds.has(it.id) && it.listId !== targetListId
   );
   if (movingItems.length === 0) {
+    return { nextItems: items, movedIds: [], detachedParentIds: [] };
+  }
+  if (movingItems.some((it) => !allowedTypesInTarget.has(it.itemType))) {
     return { nextItems: items, movedIds: [], detachedParentIds: [] };
   }
 

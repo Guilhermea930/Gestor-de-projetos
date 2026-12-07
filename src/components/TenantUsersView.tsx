@@ -2,14 +2,17 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
+  Check,
   CheckCircle2,
   Copy,
   Mail,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   UserCheck,
   UserMinus,
   UserPlus,
+  X,
 } from 'lucide-react';
 import type { Role, Tenant, User } from '../types/pm';
 import type { TenantInviteRecord } from '../firebase/workspaceService';
@@ -62,6 +65,10 @@ interface TenantUsersViewProps {
     user: User,
     nextRole: Exclude<Role, 'superadmin'>
   ) => Promise<UserManagementOutcome>;
+  onChangeUserTitle?: (
+    user: User,
+    nextTitle: string
+  ) => Promise<UserManagementOutcome>;
   onResetUserBindings?: () => Promise<{
     ok: boolean;
     count?: number;
@@ -81,6 +88,7 @@ export function TenantUsersView({
   onResendInvite,
   onToggleUserStatus,
   onChangeUserRole,
+  onChangeUserTitle,
   onResetUserBindings,
   onOpenDailyDigest,
 }: TenantUsersViewProps) {
@@ -91,6 +99,8 @@ export function TenantUsersView({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [editingTitleUserId, setEditingTitleUserId] = useState<string | null>(null);
+  const [editingTitleDraft, setEditingTitleDraft] = useState('');
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [isResettingBindings, setIsResettingBindings] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -215,6 +225,51 @@ export function TenantUsersView({
         });
         return;
       }
+      if (res.message) {
+        setRosterFeedback({ kind: 'success', text: res.message });
+      }
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const handleStartEditTitle = (targetUser: User) => {
+    setRosterFeedback(null);
+    setEditingTitleUserId(targetUser.id);
+    setEditingTitleDraft(targetUser.title || '');
+  };
+
+  const handleCancelEditTitle = () => {
+    setEditingTitleUserId(null);
+    setEditingTitleDraft('');
+  };
+
+  const handleSaveTitle = async (targetUser: User) => {
+    if (!onChangeUserTitle) return;
+    const trimmed = editingTitleDraft.trim();
+    if (!trimmed) {
+      setRosterFeedback({
+        kind: 'error',
+        text: 'Informe o cargo ou função do colaborador.',
+      });
+      return;
+    }
+    if (trimmed === targetUser.title.trim()) {
+      handleCancelEditTitle();
+      return;
+    }
+    setRosterFeedback(null);
+    setUpdatingUserId(targetUser.id);
+    try {
+      const res = await onChangeUserTitle(targetUser, trimmed);
+      if (!res.ok) {
+        setRosterFeedback({
+          kind: 'error',
+          text: res.error || 'Não foi possível atualizar a função do colaborador.',
+        });
+        return;
+      }
+      handleCancelEditTitle();
       if (res.message) {
         setRosterFeedback({ kind: 'success', text: res.message });
       }
@@ -607,11 +662,12 @@ export function TenantUsersView({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-[12px] min-w-[760px]">
+          <table className="w-full text-left border-collapse text-[12px] min-w-[860px]">
             <thead>
               <tr className="border-b border-[#E5E7EB] bg-[#FAFAFA] text-[11px] font-medium text-[#6B7280]">
                 <th className="px-4 py-2">Usuário</th>
                 <th className="px-4 py-2">E-mail</th>
+                <th className="px-4 py-2">Cargo / Função</th>
                 <th className="px-4 py-2">Perfil</th>
                 <th className="px-4 py-2">Cota</th>
                 <th className="px-4 py-2">Situação / Envio</th>
@@ -663,12 +719,82 @@ export function TenantUsersView({
                           >
                             {u.name}
                           </div>
-                          <div className="text-[11px] text-[#6B7280]">{u.title}</div>
                         </div>
                       </div>
                     </td>
                     <td className="px-4 py-2.5 font-mono text-[11px] text-[#4B5563]">
                       {u.email || inv?.email || '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-[12px] text-[#374151]">
+                      {onChangeUserTitle && editingTitleUserId === u.id ? (
+                        <div className="flex items-center gap-1 min-w-[180px]">
+                          <input
+                            type="text"
+                            autoFocus
+                            maxLength={120}
+                            disabled={isBusy}
+                            data-testid={`user-title-input-${u.id}`}
+                            aria-label={`Função de ${u.name}`}
+                            value={editingTitleDraft}
+                            onChange={(e) => setEditingTitleDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleSaveTitle(u);
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                handleCancelEditTitle();
+                              }
+                            }}
+                            placeholder="Ex.: Analista de Riscos"
+                            className="flex-1 min-w-0 px-2 py-1 text-[11px] border border-[#2563EB] bg-white text-[#111827] rounded-[2px] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={isBusy || !editingTitleDraft.trim()}
+                            data-testid={`save-user-title-${u.id}`}
+                            aria-label={`Salvar função de ${u.name}`}
+                            title="Salvar função"
+                            onClick={() => void handleSaveTitle(u)}
+                            className="p-1 bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-50 rounded-[2px] cursor-pointer shrink-0"
+                          >
+                            <Check className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            aria-label={`Cancelar edição da função de ${u.name}`}
+                            title="Cancelar"
+                            onClick={handleCancelEditTitle}
+                            className="p-1 border border-[#D1D5DB] bg-white text-[#4B5563] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer shrink-0"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`truncate max-w-[200px] ${
+                              u.title ? 'text-[#374151]' : 'text-[#9CA3AF] italic'
+                            }`}
+                          >
+                            {u.title || 'Sem função'}
+                          </span>
+                          {onChangeUserTitle && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              data-testid={`edit-user-title-${u.id}`}
+                              aria-label={`Editar função de ${u.name}`}
+                              title="Editar cargo / função"
+                              onClick={() => handleStartEditTitle(u)}
+                              className="p-1 text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer shrink-0 disabled:opacity-50"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 font-medium text-[#111827]">
                       {onChangeUserRole ? (

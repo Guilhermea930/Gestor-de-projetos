@@ -23,6 +23,13 @@ import {
 } from 'firebase/auth';
 import { auth, googleProvider, testConnection } from './config';
 import {
+  classifyAuthSyncError,
+  installAuthStorageEventGuard,
+  installAuthUnhandledRejectionGuard,
+  setAuthResilienceCallbacks,
+  type AuthLike,
+} from './authResilience';
+import {
   buildInviteAccessUrl,
   parseInviteContextFromUrl,
   sanitizeFirebaseEmailLinkUrl,
@@ -184,12 +191,41 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
 
     detectEmailLinkOnLoad();
 
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setFirebaseUser(user);
-      setEmailVerified(Boolean(user?.emailVerified));
-      setAuthReady(true);
+    installAuthStorageEventGuard(auth as unknown as AuthLike);
+    setAuthResilienceCallbacks({
+      onSessionInvalidated: (message) => {
+        setAuthError(null);
+        setAuthNotice(message);
+        setFirebaseUser(null);
+        setEmailVerified(false);
+        setAuthReady(true);
+      },
+      onTransientNetworkError: () => {
+        setIsOffline(true);
+      },
     });
-    return () => unsubscribe();
+    const uninstallRejectionGuard = installAuthUnhandledRejectionGuard(
+      auth as unknown as AuthLike
+    );
+
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (user) => {
+        setFirebaseUser(user);
+        setEmailVerified(Boolean(user?.emailVerified));
+        setAuthReady(true);
+      },
+      (err) => {
+        const mapped = mapFirebaseAuthError(err);
+        if (mapped) setAuthError(mapped);
+        setAuthReady(true);
+      }
+    );
+    return () => {
+      unsubscribe();
+      uninstallRejectionGuard();
+      setAuthResilienceCallbacks(null);
+    };
   }, []);
 
   const clearAuthFeedback = () => {
@@ -402,8 +438,14 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         setAuthError('Seu e-mail ainda não foi confirmado. Abra o link enviado para sua caixa de entrada.');
       }
     } catch (err) {
-      const mapped = mapFirebaseAuthError(err);
-      if (mapped) setAuthError(mapped);
+      if (classifyAuthSyncError(err) === 'session_invalidated') {
+        await signOut(auth).catch(() => {});
+        setAuthError(null);
+        setAuthNotice('Sua sessão expirou ou foi encerrada. Faça login novamente.');
+      } else {
+        const mapped = mapFirebaseAuthError(err);
+        if (mapped) setAuthError(mapped);
+      }
     } finally {
       setIsRefreshingAuth(false);
     }

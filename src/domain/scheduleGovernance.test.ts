@@ -13,12 +13,17 @@ import {
 import {
   canAddManualHistory,
   canCreateItems,
+  canCreateItemsInList,
   canDeleteItems,
   canEditOperationalFields,
   canEditScheduleStructure,
   canManageDependencies,
   canViewFullPlanning,
   canViewOverview,
+  getAllowedItemTypesForList,
+  getListType,
+  isListIncludedInReports,
+  isListVersioned,
 } from './permissions';
 import { INITIAL_ITEMS, INITIAL_USERS } from '../data/seed';
 
@@ -142,3 +147,32 @@ test('assistente cannot view overview or full planning', () => {
   assert.equal(canViewOverview('operador'), true);
   assert.equal(canViewOverview('visualizador'), true);
 });
+
+test('3 list types control versioning, closed cronograma creation lock, report inclusion, and allowed item types', () => {
+  const cronogramaList = { listType: 'cronograma' as const, versioned: true };
+  const additionalList = { listType: 'tarefas_adicionais' as const, versioned: false };
+  const extrasList = { listType: 'acoes_extras' as const, versioned: false };
+
+  assert.equal(getListType(cronogramaList), 'cronograma');
+  assert.equal(isListVersioned(cronogramaList), true);
+  assert.equal(isListIncludedInReports(cronogramaList), true);
+  assert.deepEqual(getAllowedItemTypesForList(cronogramaList), ['etapa', 'tarefa', 'marco']);
+  assert.equal(canCreateItemsInList('gestor', 'em_planejamento', cronogramaList), true);
+  assert.equal(canCreateItemsInList('gestor', 'em_vigor', cronogramaList), false);
+  assert.equal(canCreateItemsInList('operador', 'em_vigor', cronogramaList), false);
+  assert.equal(canCreateItemsInList('gestor', 'modificando', cronogramaList), true);
+
+  assert.equal(getListType(additionalList), 'tarefas_adicionais');
+  assert.equal(isListVersioned(additionalList), false);
+  assert.equal(isListIncludedInReports(additionalList), true);
+  assert.deepEqual(getAllowedItemTypesForList(additionalList), ['etapa', 'tarefa', 'marco']);
+  assert.equal(canCreateItemsInList('operador', 'em_vigor', additionalList), true);
+
+  assert.equal(getListType(extrasList), 'acoes_extras');
+  assert.equal(isListVersioned(extrasList), false);
+  assert.equal(isListIncludedInReports(extrasList), false);
+  assert.deepEqual(getAllowedItemTypesForList(extrasList), ['tarefa']);
+  assert.equal(canCreateItemsInList('gestor', 'em_vigor', extrasList), true);
+  assert.equal(canCreateItemsInList('assistente', 'em_vigor', extrasList), false);
+});
+

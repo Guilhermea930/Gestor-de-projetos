@@ -7,6 +7,7 @@ import {
   Folder,
   Layers,
   LayoutTemplate,
+  ListChecks,
   ListTodo,
   Plus,
   UserCheck,
@@ -320,6 +321,22 @@ export function Sidebar({
               >
                 <Layers className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Projetos associados (Leitura)</span>
+              </button>
+            )}
+
+            {currentUser.role !== 'visualizador' && (
+              <button
+                type="button"
+                data-testid="sidebar-personal-btn"
+                onClick={() => handleSelectSec('personal')}
+                className={`w-full flex items-center gap-2 px-2 py-1.5 text-[12px] rounded-[2px] text-left cursor-pointer ${
+                  activeSection === 'personal'
+                    ? 'bg-[#E8EEF8] text-[#1D4ED8] font-medium'
+                    : 'text-[#374151] hover:bg-[#ECEEF2]'
+                }`}
+              >
+                <ListChecks className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Demandas Próprias</span>
               </button>
             )}
 

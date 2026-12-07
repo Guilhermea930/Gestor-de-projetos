@@ -3,14 +3,28 @@ import type {
   ComputedProgress,
   ItemStatus,
   ItemType,
+  ListType,
   Project,
   TaskList,
   User,
   WorkItem,
 } from '../types/pm';
 import { addDaysISO, ITEM_TYPE_LABEL, STATUS_LABEL } from '../utils/format';
-import { computeCollectionProgress, matchesDueFilter, parseDateUTC } from './hierarchy';
+import {
+  buildTreeMaps,
+  computeCollectionProgress,
+  getEffectiveItemWeight,
+  matchesDueFilter,
+  parseDateUTC,
+} from './hierarchy';
+import { getListType, isListIncludedInReports } from './permissions';
 import { getEffectiveItemStatus } from './views';
+
+export const REPORT_LIST_TYPE_LABEL: Record<ListType, string> = {
+  cronograma: 'Lista Cronograma',
+  tarefas_adicionais: 'Tarefas adicionais',
+  acoes_extras: 'Ações extras',
+};
 
 export type OverviewReportType = 'cliente' | 'cronograma' | 'indicadores' | 'completo';
 
@@ -29,6 +43,26 @@ export interface ResolvedReportPeriod {
   endISO: string;
   label: string;
   isValid: boolean;
+}
+
+export interface BaselineChartPoint {
+  dateISO: string;
+  label: string;
+  plannedPercent: number;
+  actualPercent: number | null;
+}
+
+export type BaselineStatus = 'adiantado' | 'em_dia' | 'atrasado';
+
+export interface BaselineReportSummary {
+  plannedPercent: number;
+  actualPercent: number;
+  deltaPercent: number;
+  status: BaselineStatus;
+  statusLabel: string;
+  startDateISO: string;
+  endDateISO: string;
+  series: BaselineChartPoint[];
 }
 
 export interface ReportActivityRow {
@@ -81,6 +115,8 @@ export interface OverviewReportIndicators {
 export interface ReportListSection {
   listId: string;
   listName: string;
+  listType: ListType;
+  listTypeLabel: string;
   projectName?: string;
   progressPercent: number;
   totalItems: number;
@@ -99,6 +135,8 @@ export interface OverviewReportData {
   period: ResolvedReportPeriod;
   generatedAt: string;
   authorName: string;
+  attentionPoints?: string;
+  baseline: BaselineReportSummary;
   plannedItems: ReportActivityRow[];
   completedItems: ReportActivityRow[];
   earlyItems: ReportActivityRow[];
@@ -213,6 +251,10 @@ export function getItemCompletionDateISO(
 ): string | null {
   if (!isCompleted) return null;
 
+  if (item.completedDate && /^\d{4}-\d{2}-\d{2}$/.test(item.completedDate)) {
+    return item.completedDate;
+  }
+
   const isCompletionEntry = (entry: ActivityEntry) => {
     const txt = `${entry.action} ${entry.detail}`.toLowerCase();
     return txt.includes('conclu');
@@ -231,6 +273,188 @@ export function getItemCompletionDateISO(
   }
 
   return item.dueDate ?? null;
+}
+
+export function computeProjectBaseline(params: {
+  items: WorkItem[];
+  allItems: WorkItem[];
+  progressMap: Record<string, ComputedProgress>;
+  activity: ActivityEntry[];
+  referenceDateISO: string;
+  actualProgressPercent: number;
+  fallbackStartISO: string;
+  fallbackEndISO: string;
+}): BaselineReportSummary {
+  const {
+    items,
+    allItems,
+    progressMap,
+    activity,
+    referenceDateISO,
+    actualProgressPercent,
+    fallbackStartISO,
+    fallbackEndISO,
+  } = params;
+
+  if (items.length === 0) {
+    return {
+      plannedPercent: 0,
+      actualPercent: 0,
+      deltaPercent: 0,
+      status: 'em_dia',
+      statusLabel: 'Em dia / Alinhado ao cronograma (0%)',
+      startDateISO: fallbackStartISO,
+      endDateISO: fallbackEndISO,
+      series: [
+        { dateISO: fallbackStartISO, label: formatBRDate(fallbackStartISO).slice(0, 5), plannedPercent: 0, actualPercent: 0 },
+        { dateISO: referenceDateISO, label: formatBRDate(referenceDateISO).slice(0, 5), plannedPercent: 0, actualPercent: 0 },
+      ],
+    };
+  }
+
+  const { itemsById, childrenMap } = buildTreeMaps(allItems);
+  const scopeIds = new Set(items.map((i) => i.id));
+  const roots = items.filter((i) => !i.parentId || !scopeIds.has(i.parentId));
+  const completionDateById = new Map<string, string | null>();
+  const datePool: string[] = [];
+
+  for (const it of items) {
+    const done = progressMap[it.id]?.isCompleted ?? it.completed;
+    const compISO = getItemCompletionDateISO(it, done, activity);
+    completionDateById.set(it.id, compISO);
+    if (it.startDate) datePool.push(it.startDate);
+    if (it.dueDate) datePool.push(it.dueDate);
+    if (compISO) datePool.push(compISO);
+  }
+  datePool.push(referenceDateISO);
+  datePool.sort();
+
+  const startDateISO = datePool[0] ?? fallbackStartISO;
+  const endDateISO = datePool[datePool.length - 1] ?? fallbackEndISO;
+
+  const computeNodePlannedFraction = (itemId: string, atDateISO: string): number => {
+    const item = itemsById[itemId];
+    if (!item) return 0;
+    const children = childrenMap[itemId] ?? [];
+    if (children.length > 0) {
+      let wSum = 0;
+      let wTotal = 0;
+      for (const child of children) {
+        const w = getEffectiveItemWeight(child);
+        wSum += computeNodePlannedFraction(child.id, atDateISO) * w;
+        wTotal += w;
+      }
+      return wTotal > 0 ? wSum / wTotal : 0;
+    }
+
+    if (item.startDate && item.dueDate) {
+      if (atDateISO < item.startDate) return 0;
+      if (atDateISO >= item.dueDate) return 1;
+      const totalSpan = Math.max(1, parseDateUTC(item.dueDate) - parseDateUTC(item.startDate));
+      return Math.max(0, Math.min(1, (parseDateUTC(atDateISO) - parseDateUTC(item.startDate)) / totalSpan));
+    }
+    if (item.dueDate) {
+      if (atDateISO >= item.dueDate) return 1;
+      if (item.itemType === 'marco') return 0;
+      const impliedStart = addDaysISO(item.dueDate, -3);
+      if (atDateISO <= impliedStart) return 0;
+      const totalSpan = Math.max(1, parseDateUTC(item.dueDate) - parseDateUTC(impliedStart));
+      return Math.max(0, Math.min(1, (parseDateUTC(atDateISO) - parseDateUTC(impliedStart)) / totalSpan));
+    }
+    if (item.startDate) {
+      return atDateISO >= item.startDate ? 0.5 : 0;
+    }
+    return 0;
+  };
+
+  const computeNodeActualFraction = (itemId: string, atDateISO: string): number => {
+    const item = itemsById[itemId];
+    if (!item) return 0;
+    if (atDateISO === referenceDateISO) {
+      return (progressMap[itemId]?.percent ?? (item.completed ? 100 : 0)) / 100;
+    }
+    const children = childrenMap[itemId] ?? [];
+    if (children.length > 0) {
+      let wSum = 0;
+      let wTotal = 0;
+      for (const child of children) {
+        const w = getEffectiveItemWeight(child);
+        wSum += computeNodeActualFraction(child.id, atDateISO) * w;
+        wTotal += w;
+      }
+      return wTotal > 0 ? wSum / wTotal : 0;
+    }
+    const compISO = completionDateById.get(itemId);
+    if (compISO && compISO <= atDateISO) return 1;
+    return 0;
+  };
+
+  const evalPlannedAt = (atDateISO: string): number => {
+    let wSum = 0;
+    let wTotal = 0;
+    for (const root of roots) {
+      const w = getEffectiveItemWeight(root);
+      wSum += computeNodePlannedFraction(root.id, atDateISO) * w;
+      wTotal += w;
+    }
+    return wTotal > 0 ? Math.round((wSum / wTotal) * 100) : 0;
+  };
+
+  const evalActualAt = (atDateISO: string): number | null => {
+    if (atDateISO > referenceDateISO) return null;
+    if (atDateISO === referenceDateISO) return actualProgressPercent;
+    let wSum = 0;
+    let wTotal = 0;
+    for (const root of roots) {
+      const w = getEffectiveItemWeight(root);
+      wSum += computeNodeActualFraction(root.id, atDateISO) * w;
+      wTotal += w;
+    }
+    return wTotal > 0 ? Math.round((wSum / wTotal) * 100) : 0;
+  };
+
+  const startMs = parseDateUTC(startDateISO);
+  const endMs = Math.max(startMs, parseDateUTC(endDateISO));
+  const totalDays = Math.max(1, Math.round((endMs - startMs) / (1000 * 60 * 60 * 24)));
+  const checkpointSet = new Set<string>([startDateISO, endDateISO, referenceDateISO]);
+  const segments = Math.min(6, Math.max(2, totalDays));
+  for (let i = 1; i < segments; i++) {
+    const offsetDays = Math.round((totalDays * i) / segments);
+    checkpointSet.add(addDaysISO(startDateISO, offsetDays));
+  }
+
+  const series: BaselineChartPoint[] = Array.from(checkpointSet)
+    .sort()
+    .map((dateISO) => ({
+      dateISO,
+      label: dateISO === referenceDateISO ? `Hoje (${formatBRDate(dateISO).slice(0, 5)})` : formatBRDate(dateISO).slice(0, 5),
+      plannedPercent: evalPlannedAt(dateISO),
+      actualPercent: evalActualAt(dateISO),
+    }));
+
+  const plannedPercent = evalPlannedAt(referenceDateISO);
+  const actualPercent = actualProgressPercent;
+  const deltaPercent = actualPercent - plannedPercent;
+  const status: BaselineStatus =
+    deltaPercent >= 3 ? 'adiantado' : deltaPercent <= -3 ? 'atrasado' : 'em_dia';
+  const signedDelta = `${deltaPercent >= 0 ? `+${deltaPercent}` : deltaPercent}%`;
+  const statusLabel =
+    status === 'adiantado'
+      ? `Adiantado (${signedDelta} em relação ao cronograma previsto)`
+      : status === 'atrasado'
+        ? `Atrasado (${signedDelta} em relação ao cronograma previsto)`
+        : `Em dia / Alinhado ao cronograma (${signedDelta})`;
+
+  return {
+    plannedPercent,
+    actualPercent,
+    deltaPercent,
+    status,
+    statusLabel,
+    startDateISO,
+    endDateISO,
+    series,
+  };
 }
 
 function sortRowsByDateAndOrder(a: ReportActivityRow, b: ReportActivityRow): number {
@@ -257,6 +481,7 @@ export function buildOverviewReportData(params: {
   generatedAt: string;
   authorName: string;
   delayReasons?: Record<string, string>;
+  attentionPoints?: string;
 }): OverviewReportData {
   const {
     reportType,
@@ -275,9 +500,17 @@ export function buildOverviewReportData(params: {
     generatedAt,
     authorName,
     delayReasons = {},
+    attentionPoints = '',
   } = params;
 
-  const listsById = Object.fromEntries(lists.map((l) => [l.id, l]));
+  const excludedListIds = new Set(
+    lists.filter((l) => !isListIncludedInReports(l)).map((l) => l.id)
+  );
+  const includedLists = lists.filter((l) => isListIncludedInReports(l));
+  const reportItems = items.filter((i) => !excludedListIds.has(i.listId));
+  const reportAllItems = allItems.filter((i) => !excludedListIds.has(i.listId));
+
+  const listsById = Object.fromEntries(includedLists.map((l) => [l.id, l]));
   const projectsById = Object.fromEntries(projects.map((p) => [p.id, p]));
   const refMs = parseDateUTC(referenceDateISO);
 
@@ -316,7 +549,7 @@ export function buildOverviewReportData(params: {
     };
   };
 
-  const rows = items.map(toRow);
+  const rows = reportItems.map(toRow);
   const inRange = (iso: string | null | undefined) =>
     Boolean(iso && period.isValid && iso >= period.startISO && iso <= period.endISO);
 
@@ -354,7 +587,18 @@ export function buildOverviewReportData(params: {
   ).length;
 
   const totalCompletedItems = rows.filter((r) => r.isCompleted).length;
-  const overallProgress = computeCollectionProgress(items, allItems);
+  const overallProgress = computeCollectionProgress(reportItems, reportAllItems);
+  const baseline = computeProjectBaseline({
+    items: reportItems,
+    allItems: reportAllItems,
+    progressMap,
+    activity,
+    referenceDateISO,
+    actualProgressPercent: overallProgress.percent,
+    fallbackStartISO: period.startISO || referenceDateISO,
+    fallbackEndISO: period.endISO || referenceDateISO,
+  });
+
   const periodAdherencePercent =
     plannedItems.length > 0
       ? Math.round(
@@ -385,10 +629,10 @@ export function buildOverviewReportData(params: {
 
   const byContainer: ReportContainerBreakdown[] =
     scopeKind === 'projeto'
-      ? lists.map((l) => {
-          const lItems = items.filter((i) => i.listId === l.id);
+      ? includedLists.map((l) => {
+          const lItems = reportItems.filter((i) => i.listId === l.id);
           const lRows = rows.filter((r) => r.item.listId === l.id);
-          const prog = computeCollectionProgress(lItems, allItems);
+          const prog = computeCollectionProgress(lItems, reportAllItems);
           return {
             id: l.id,
             name: l.name,
@@ -403,9 +647,9 @@ export function buildOverviewReportData(params: {
           };
         })
       : projects.map((p) => {
-          const pItems = items.filter((i) => i.projectId === p.id);
+          const pItems = reportItems.filter((i) => i.projectId === p.id);
           const pRows = rows.filter((r) => r.item.projectId === p.id);
-          const prog = computeCollectionProgress(pItems, allItems);
+          const prog = computeCollectionProgress(pItems, reportAllItems);
           return {
             id: p.id,
             name: p.name,
@@ -445,9 +689,9 @@ export function buildOverviewReportData(params: {
   ).length;
 
   const projectIdsInScope = new Set(
-    projects.length > 0 ? projects.map((p) => p.id) : items.map((i) => i.projectId)
+    projects.length > 0 ? projects.map((p) => p.id) : reportItems.map((i) => i.projectId)
   );
-  const relevantLists = [...lists]
+  const relevantLists = [...includedLists]
     .filter((l) => projectIdsInScope.has(l.projectId))
     .sort((a, b) => {
       if (scopeKind === 'equipe' && a.projectId !== b.projectId) {
@@ -461,14 +705,17 @@ export function buildOverviewReportData(params: {
   const buildListSection = (
     listId: string,
     listName: string,
+    listType: ListType,
     projectName: string | undefined,
     sectionRows: ReportActivityRow[],
     sectionItems: WorkItem[]
   ): ReportListSection => {
-    const prog = computeCollectionProgress(sectionItems, allItems);
+    const prog = computeCollectionProgress(sectionItems, reportAllItems);
     return {
       listId,
       listName,
+      listType,
+      listTypeLabel: REPORT_LIST_TYPE_LABEL[listType],
       projectName,
       progressPercent: prog.percent,
       totalItems: sectionRows.length,
@@ -498,10 +745,12 @@ export function buildOverviewReportData(params: {
   const byListSections: ReportListSection[] = relevantLists
     .map((l) => {
       const sectionRows = rows.filter((r) => r.item.listId === l.id);
-      const sectionItems = items.filter((i) => i.listId === l.id);
+      const sectionItems = reportItems.filter((i) => i.listId === l.id);
+      const listType = getListType(l);
       return buildListSection(
         l.id,
         l.name,
+        listType,
         scopeKind === 'equipe' ? projectsById[l.projectId]?.name : undefined,
         sectionRows,
         sectionItems
@@ -512,9 +761,16 @@ export function buildOverviewReportData(params: {
   const coveredListIds = new Set(byListSections.map((s) => s.listId));
   const orphanRows = rows.filter((r) => !coveredListIds.has(r.item.listId));
   if (orphanRows.length > 0) {
-    const orphanItems = items.filter((i) => !coveredListIds.has(i.listId));
+    const orphanItems = reportItems.filter((i) => !coveredListIds.has(i.listId));
     byListSections.push(
-      buildListSection('outros', 'Outras atividades', undefined, orphanRows, orphanItems)
+      buildListSection(
+        'outros',
+        'Outras atividades',
+        'tarefas_adicionais',
+        undefined,
+        orphanRows,
+        orphanItems
+      )
     );
   }
 
@@ -526,6 +782,8 @@ export function buildOverviewReportData(params: {
     period,
     generatedAt,
     authorName,
+    attentionPoints: attentionPoints.trim() || undefined,
+    baseline,
     plannedItems,
     completedItems,
     earlyItems,
@@ -558,12 +816,18 @@ const REPORT_TYPE_TITLE: Record<OverviewReportType, string> = {
 
 export function buildOverviewReportMarkdown(report: OverviewReportData): string {
   const lines: string[] = [];
-  const { indicators, period } = report;
+  const { indicators, period, baseline } = report;
 
   lines.push(`# ${REPORT_TYPE_TITLE[report.reportType]} — ${report.scopeTitle}`);
   lines.push(`Escopo: ${report.scopeSubtitle}`);
   lines.push(`Período analisado: ${period.label}`);
   lines.push(`Emitido por: ${report.authorName} em ${report.generatedAt}`);
+  lines.push('');
+
+  lines.push('## Linha de Base (Baseline do Cronograma)');
+  lines.push(
+    `- Previsto até a data de referência: **${baseline.plannedPercent}%** · Realizado: **${baseline.actualPercent}%** · Situação: **${baseline.statusLabel}**`
+  );
   lines.push('');
 
   if (report.reportType === 'cliente') {
@@ -641,6 +905,12 @@ export function buildOverviewReportMarkdown(report: OverviewReportData): string 
       }
     }
 
+    if (report.attentionPoints) {
+      lines.push('## Pontos de Atenção');
+      lines.push(report.attentionPoints);
+      lines.push('');
+    }
+
     return lines.join('\n');
   }
 
@@ -674,47 +944,70 @@ export function buildOverviewReportMarkdown(report: OverviewReportData): string 
   }
 
   if (report.reportType === 'cronograma' || report.reportType === 'completo') {
-    lines.push('## Cronograma do Período');
+    lines.push('## Cronograma do Período (Separado por Lista)');
     lines.push(
-      `Conforme cronograma, as atividades previstas para o período (${formatBRDate(period.startISO)} a ${formatBRDate(period.endISO)}) eram:`
+      `Conforme cronograma, as atividades previstas para o período (${formatBRDate(period.startISO)} a ${formatBRDate(period.endISO)}) estão organizadas abaixo por lista:`
     );
-    if (report.plannedItems.length === 0) {
-      lines.push('- Nenhuma atividade prevista com vencimento neste período.');
-    } else {
-      for (const row of report.plannedItems) {
-        lines.push(
-          `- [${row.itemTypeLabel}] **${row.item.name}** (${row.containerName}) — Prazo: ${row.dueDateLabel} · Responsável: ${row.assigneeName} · Situação: ${row.statusLabel}`
-        );
-      }
-    }
     lines.push('');
 
-    lines.push('### Atividades Realizadas no Período');
-    lines.push('Foram realizadas estas no período:');
-    if (report.completedItems.length === 0) {
-      lines.push('- Nenhuma atividade concluída neste período.');
+    if (report.byListSections.length === 0) {
+      lines.push('_Nenhuma lista disponível para este escopo._');
+      lines.push('');
     } else {
-      for (const row of report.completedItems) {
-        const doneDate = formatBRDate(row.completionDateISO ?? row.item.dueDate);
+      for (const sec of report.byListSections) {
+        const headingTitle = sec.projectName
+          ? `${sec.projectName} · ${sec.listName}`
+          : sec.listName;
         lines.push(
-          `- [${row.itemTypeLabel}] **${row.item.name}** (${row.containerName}) — Concluída em: ${doneDate} · Responsável: ${row.assigneeName}`
+          `### Lista: ${headingTitle} · ${sec.listTypeLabel} (${sec.progressPercent}% concluída · ${sec.completedTotalCount}/${sec.totalItems})`
         );
-      }
-    }
-    lines.push('');
+        lines.push('');
 
-    lines.push('### Atividades em Atraso e Motivos');
-    if (report.delayedItems.length === 0) {
-      lines.push('Nenhuma atividade em atraso identificada para este período.');
-    } else {
-      lines.push('Tais atividades estão atrasadas pelos seguintes motivos:');
-      for (const row of report.delayedItems) {
-        const reason = row.delayReason || 'Motivo não informado';
-        lines.push(
-          `- [${row.itemTypeLabel}] **${row.item.name}** (Vencimento: ${row.dueDateLabel} · ${row.daysOverdue} dia(s) de atraso · Responsável: ${row.assigneeName}) — **Motivo:** ${reason}`
-        );
+        lines.push('#### Previstas no período:');
+        if (sec.plannedItems.length === 0) {
+          lines.push('- Nenhuma atividade prevista com vencimento neste período nesta lista.');
+        } else {
+          for (const row of sec.plannedItems) {
+            lines.push(
+              `- [${row.itemTypeLabel}] **${row.item.name}** — Prazo: ${row.dueDateLabel} · Responsável: ${row.assigneeName} · Situação: ${row.statusLabel}`
+            );
+          }
+        }
+        lines.push('');
+
+        lines.push('#### Foram realizadas estas no período:');
+        if (sec.completedItems.length === 0) {
+          lines.push('- Nenhuma atividade concluída neste período nesta lista.');
+        } else {
+          for (const row of sec.completedItems) {
+            const doneDate = formatBRDate(row.completionDateISO ?? row.item.dueDate);
+            lines.push(
+              `- [${row.itemTypeLabel}] **${row.item.name}** — Concluída em: ${doneDate} · Responsável: ${row.assigneeName}`
+            );
+          }
+        }
+        lines.push('');
+
+        lines.push('#### Atividades em Atraso e Motivos:');
+        if (sec.delayedItems.length === 0) {
+          lines.push('- Nenhuma atividade em atraso identificada para este período nesta lista.');
+        } else {
+          lines.push('Tais atividades estão atrasadas pelos seguintes motivos:');
+          for (const row of sec.delayedItems) {
+            const reason = row.delayReason || 'Motivo não informado';
+            lines.push(
+              `- [${row.itemTypeLabel}] **${row.item.name}** (Vencimento: ${row.dueDateLabel} · ${row.daysOverdue} dia(s) de atraso · Responsável: ${row.assigneeName}) — **Motivo:** ${reason}`
+            );
+          }
+        }
+        lines.push('');
       }
     }
+  }
+
+  if (report.attentionPoints) {
+    lines.push('## Pontos de Atenção');
+    lines.push(report.attentionPoints);
     lines.push('');
   }
 

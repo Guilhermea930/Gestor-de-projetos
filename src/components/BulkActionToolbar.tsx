@@ -5,6 +5,7 @@ import type { ItemStatus, TaskList } from '../types/pm';
 interface BulkActionToolbarProps {
   selectedCount: number;
   projectLists: TaskList[];
+  allowedTargetListIds?: string[];
   canBulkStatus: boolean;
   canBulkMove: boolean;
   canBulkDelete: boolean;
@@ -17,6 +18,7 @@ interface BulkActionToolbarProps {
 export function BulkActionToolbar({
   selectedCount,
   projectLists,
+  allowedTargetListIds,
   canBulkStatus,
   canBulkMove,
   canBulkDelete,
@@ -25,15 +27,18 @@ export function BulkActionToolbar({
   onBulkDelete,
   onClearSelection,
 }: BulkActionToolbarProps) {
+  const selectableLists = allowedTargetListIds
+    ? projectLists.filter((l) => allowedTargetListIds.includes(l.id))
+    : projectLists;
   const [selectedStatus, setSelectedStatus] = useState<ItemStatus>('em_andamento');
-  const [targetListId, setTargetListId] = useState<string>(projectLists[0]?.id ?? '');
+  const [targetListId, setTargetListId] = useState<string>(selectableLists[0]?.id ?? '');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   useEffect(() => {
-    if (projectLists.length > 0 && !projectLists.some((l) => l.id === targetListId)) {
-      setTargetListId(projectLists[0].id);
+    if (selectableLists.length > 0 && !selectableLists.some((l) => l.id === targetListId)) {
+      setTargetListId(selectableLists[0].id);
     }
-  }, [projectLists, targetListId]);
+  }, [selectableLists, targetListId]);
 
   useEffect(() => {
     setConfirmingDelete(false);
@@ -110,7 +115,7 @@ export function BulkActionToolbar({
           </div>
         )}
 
-        {canBulkMove && projectLists.length > 1 && (
+        {canBulkMove && selectableLists.length > 0 && (
           <div className="flex items-center gap-1 bg-[#23252A] border border-[#374151] px-2 py-1 rounded-[2px]">
             <label htmlFor="bulk-move-list-select" className="text-[11px] text-[#9CA3AF] whitespace-nowrap">
               Lista:
@@ -122,7 +127,7 @@ export function BulkActionToolbar({
               onChange={(e) => setTargetListId(e.target.value)}
               className="text-[11px] font-medium text-white bg-transparent focus:outline-none cursor-pointer max-w-[160px]"
             >
-              {projectLists.map((list) => (
+              {selectableLists.map((list) => (
                 <option key={list.id} value={list.id} className="text-[#111827]">
                   {list.name}
                 </option>
