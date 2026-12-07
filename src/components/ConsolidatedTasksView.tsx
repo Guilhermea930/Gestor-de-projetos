@@ -98,18 +98,20 @@ export function ConsolidatedTasksView({
             : 'Visão consolidada de todas as ações nos projetos em que você está associado.';
 
   return (
-    <div className="p-3 sm:p-4 space-y-3" data-testid="consolidated-tasks-view">
+    <div className="w-full p-4 sm:p-6 space-y-4" data-testid="consolidated-tasks-view">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h1 className="text-[16px] font-semibold text-[#111827]">{title}</h1>
-          <p className="text-[12px] text-[#6B7280]">{subtitle}</p>
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
+            {title}
+          </h1>
+          <p className="text-[13px] text-[#4B5563] mt-0.5">{subtitle}</p>
         </div>
         <div className="flex items-center gap-3">
           {onExitGlobalSearch && (
             <button
               type="button"
               onClick={onExitGlobalSearch}
-              className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] cursor-pointer"
+              className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[4px] transition-colors cursor-pointer"
             >
               Voltar à visão do projeto
             </button>
@@ -120,7 +122,7 @@ export function ConsolidatedTasksView({
         </div>
       </div>
 
-      <div className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-x-auto">
+      <div className="bg-white border border-[#D1D5DB] rounded-[4px] overflow-x-auto">
         <div className="min-w-[920px]">
           <div className="border-l-[4px] border-l-transparent grid grid-cols-[minmax(210px,1fr)_140px_165px_110px_106px_74px_110px_82px] px-3 py-2 bg-[#F3F4F6] border-b border-[#D1D5DB] text-[11px] font-medium text-[#6B7280]">
             <div>Ação</div>

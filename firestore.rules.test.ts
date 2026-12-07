@@ -64,7 +64,7 @@ test('Dirty Dozen invariants: email_verified, no blanket list reads, no get() in
 
   // 6 & 7: Strict keys & ID regex poisoning guard
   assert.match(rulesText, /id\.size\(\) <= 128 && id\.matches\('\^\[a-zA-Z0-9_\\\\-\]\+\$'\)/);
-  assert.ok(rulesText.includes('keys().hasOnly('));
+  assert.ok(rulesText.includes('let keys = data.keys();') && rulesText.includes('keys.hasOnly('));
 
   // 8: Server timestamps enforced via request.time
   assert.ok(rulesText.includes('incoming().createdAt == request.time'));
@@ -82,43 +82,51 @@ test('Dirty Dozen invariants: email_verified, no blanket list reads, no get() in
 });
 
 test('members self-repair allows aceito invite matching acceptedUid or verified email owner and Tier 2b restricts to operational fields', () => {
+  const selfSyncFn = rulesText.match(/function matchesInviteeRecord[\s\S]*?function memberMatchesProfile/)?.[0] ?? '';
+  assert.ok(selfSyncFn.includes("status == 'aceito'"));
+  assert.ok(selfSyncFn.includes('acceptedUid == request.auth.uid'));
+  assert.ok(selfSyncFn.includes('request.auth.token.email.lower()'));
+
   const membersBlockMatch = rulesText.match(/match \/members\/\{memberUid\}[\s\S]*?match \/profiles\/\{profileId\}/);
   assert.ok(membersBlockMatch, 'Expected members block');
   const membersBlock = membersBlockMatch[0];
-  assert.ok(membersBlock.includes("status == 'aceito'"));
-  assert.ok(membersBlock.includes('acceptedUid == request.auth.uid'));
-  assert.ok(membersBlock.includes('request.auth.token.email.lower()'));
+  assert.ok(membersBlock.includes('canSelfSyncMemberFromInvite(tenantId, memberUid, incoming())'));
   assert.ok(membersBlock.includes("'inviteId'"));
 
   const invitesBlockMatch = rulesText.match(/match \/invites\/\{inviteId\}[\s\S]*?match \/teams\/\{teamId\}/);
   assert.ok(invitesBlockMatch, 'Expected invites block');
   assert.ok(invitesBlockMatch[0].includes('existing().acceptedUid != request.auth.uid'));
 
-  const tier2bMatch = rulesText.match(/\/\/ Tier 2b:[\s\S]*?hasTenantRoleIn\(tenantId,\s*\['gestor',\s*'operador',\s*'assistente'\]\)/);
-  assert.ok(tier2bMatch, 'Expected Tier 2b block');
-  const tier2b = tier2bMatch[0];
-  for (const field of ['description', 'checklist', 'priority', 'status', 'completed', 'attachments', 'timeLogs', 'history', 'updatedAt']) {
-    assert.ok(tier2b.includes(`'${field}'`), `Tier 2b missing operational field ${field}`);
+  const schedLockMatch = rulesText.match(/function isWorkItemScheduleUnchanged[\s\S]*?function isValidWorkItemUpdateForMember/);
+  assert.ok(schedLockMatch, 'Expected isWorkItemScheduleUnchanged helper');
+  const schedLock = schedLockMatch[0];
+  for (const locked of ['listId', 'parentId', 'itemType', 'name', 'weight', 'startDate', 'dueDate', 'assigneeId', 'order', 'blockedByIds', 'dependencies', 'memberUids']) {
+    assert.ok(schedLock.includes(locked), `Tier 2b schedule lock must protect ${locked}`);
   }
-  for (const forbidden of ['assigneeId', 'name', 'dueDate', 'startDate', 'blockedByIds']) {
-    assert.equal(tier2b.includes(`'${forbidden}'`), false, `Tier 2b must not allow ${forbidden}`);
+  for (const operational of ['description', 'checklist', 'breakdownEnabled', 'breakdownItems', 'priority', 'status', 'completed', 'completedDate', 'attachments', 'timeLogs', 'history', 'updatedAt']) {
+    assert.equal(schedLock.includes(operational), false, `Tier 2b schedule lock must allow operational field ${operational}`);
   }
+
+  const updateHelper = rulesText.match(/function isValidWorkItemUpdateForMember[\s\S]*?\/\/ =+/)?.[0] ?? '';
+  assert.ok(updateHelper.includes('// Tier 1:'), 'Expected Tier 1 Gestor branch');
+  assert.ok(updateHelper.includes('// Tier 1b:'), 'Expected Tier 1b responsible operator branch');
+  assert.ok(updateHelper.includes('// Tier 2b:'), 'Expected Tier 2b operational branch');
+  assert.ok(
+    updateHelper.includes('isProjectResponsibleForMember(m, tenantId, oldData.projectId)'),
+    'Tier 1b must reuse pre-loaded member doc via isProjectResponsibleForMember'
+  );
+  assert.ok(
+    updateHelper.includes("m.role in ['operador', 'assistente'] && isWorkItemScheduleUnchanged(newData, oldData)"),
+    'Tier 2b must lock schedule fields for linked-only operador and assistente'
+  );
+  assert.ok(updateHelper.includes('let memberPath ='), 'canUpdateWorkItem must cache memberPath via let for single get()');
 
   const itemsMatch = rulesText.match(/match \/items\/\{itemId\}[\s\S]*?match \/templates\/\{templateId\}/);
   assert.ok(itemsMatch, 'Expected items block');
   const itemsBlock = itemsMatch[0];
-  const tier2bPos = itemsBlock.indexOf('// Tier 2b:');
-  const tier1bPos = itemsBlock.indexOf('// Tier 1b:');
-  const tier1Pos = itemsBlock.indexOf('// Tier 1:');
-  assert.ok(tier2bPos > 0 && tier1bPos > tier2bPos && tier1Pos > tier1bPos, 'Tier 2b must precede Tier 1b and Tier 1');
-  assert.ok(
-    itemsBlock.includes('isProjectResponsibleOperator(tenantId, existing().projectId)'),
-    'Tier 1b must scope operador full schedule/assignee updates to project-responsible operator'
-  );
-  assert.ok(
-    tier2b.indexOf('affectedKeys().hasOnly(') < tier2b.indexOf('hasTenantRoleIn('),
-    'Tier 2b must check affectedKeys() before hasTenantRoleIn() DB lookups'
-  );
+  assert.ok(itemsBlock.includes('isValidWorkItem(incoming(), tenantId, itemId)'));
+  assert.ok(itemsBlock.includes('canUpdateWorkItem(tenantId, incoming(), existing())'));
+  assert.ok(itemsBlock.includes('isGestorOrResponsibleOperator(tenantId, incoming().projectId)'));
 });
 
 test('projects update allows gestor to reassign teamId to an existing team and edit memberIds, associatedUids, responsibleOperatorIds, and responsibleUids', () => {
@@ -169,24 +177,25 @@ test('isBootstrappedAdmin and invites list match lowercased auth token email wit
 test('isValidWorkItem treats blockedByIds safely for legacy docs and supports encerrado status', () => {
   const fnMatch = rulesText.match(/function isValidWorkItem[\s\S]*?function isValidListTemplate/);
   assert.ok(fnMatch, 'Expected isValidWorkItem helper');
-  assert.ok(fnMatch[0].includes("(!('blockedByIds' in data) || isStringList(data.blockedByIds, 30))"));
+  assert.ok(fnMatch[0].includes("isOptStrList(data, 'blockedByIds', 30)"));
   assert.ok(fnMatch[0].includes("'encerrado'"));
+  assert.ok(fnMatch[0].includes('let keys = data.keys();'), 'isValidWorkItem must cache data.keys() via let');
 });
 
 test('lists, plannings, and governances rules support versioned flag and project-responsible operator editing', () => {
   const listsBlock = rulesText.match(/match \/lists\/\{listId\}[\s\S]*?match \/items\/\{itemId\}/)?.[0] ?? '';
   assert.ok(listsBlock.includes("'versioned'"), 'lists update must allow versioned');
-  assert.ok(listsBlock.includes('isProjectResponsibleOperator'), 'lists must allow project-responsible operator');
+  assert.ok(listsBlock.includes('isGestorOrResponsibleOperator'), 'lists must allow gestor or project-responsible operator');
 
   const planningsBlock = rulesText.match(/match \/plannings\/\{projectId\}[\s\S]*?match \/governances\/\{projectId\}/)?.[0] ?? '';
   assert.ok(planningsBlock.includes("'restricoes'"));
   assert.ok(planningsBlock.includes("'comunicacao'"));
   assert.ok(planningsBlock.includes("'qualidade'"));
   assert.ok(planningsBlock.includes("'reportReminderEnabled'"));
-  assert.ok(planningsBlock.includes('isProjectResponsibleOperator'), 'plannings must allow project-responsible operator');
+  assert.ok(planningsBlock.includes('isGestorOrResponsibleOperator'), 'plannings must allow gestor or project-responsible operator');
 
   const govBlock = rulesText.match(/match \/governances\/\{projectId\}[\s\S]*?match \/activities\/\{activityId\}/)?.[0] ?? '';
-  assert.ok(govBlock.includes('isProjectResponsibleOperator'), 'governances must allow project-responsible operator');
+  assert.ok(govBlock.includes('isGestorOrResponsibleOperator'), 'governances must allow gestor or project-responsible operator');
   assert.equal(rulesText.includes('isProjectAssociatedOperator'), false, 'Legacy isProjectAssociatedOperator helper must be fully replaced');
 });
 
@@ -213,16 +222,16 @@ test('inativo user status is validated and suspended/inactive accounts cannot se
 });
 
 test('Tier 2b allows completedDate and activity breakdown while lists and items validate listType, weight, and typed dependencies', () => {
-  const tier2bMatch = rulesText.match(/\/\/ Tier 2b:[\s\S]*?hasTenantRoleIn\(tenantId,\s*\['gestor',\s*'operador',\s*'assistente'\]\)/);
-  assert.ok(tier2bMatch, 'Expected Tier 2b block');
-  const tier2b = tier2bMatch[0];
+  const schedLockMatch = rulesText.match(/function isWorkItemScheduleUnchanged[\s\S]*?function isValidWorkItemUpdateForMember/);
+  assert.ok(schedLockMatch, 'Expected isWorkItemScheduleUnchanged helper');
+  const schedLock = schedLockMatch[0];
   for (const field of ['completedDate', 'breakdownEnabled', 'breakdownItems']) {
-    assert.ok(tier2b.includes(`'${field}'`), `Tier 2b must allow operational field ${field}`);
+    assert.equal(schedLock.includes(field), false, `Tier 2b must allow operational field ${field}`);
   }
 
   assert.ok(rulesText.includes("data.listType in ['cronograma', 'tarefas_adicionais', 'acoes_extras']"));
-  assert.ok(rulesText.includes("(!('weight' in data) ||"));
-  assert.ok(rulesText.includes("(!('dependencies' in data) ||"));
+  assert.ok(rulesText.includes('isOptWeight(data)'));
+  assert.ok(rulesText.includes("isOptMapList(data, 'dependencies', 30)"));
 });
 
 test('personalDemands rules enforce ownerUid isolation, gestor read/backfill, and non-viewer creation', () => {
@@ -230,7 +239,60 @@ test('personalDemands rules enforce ownerUid isolation, gestor read/backfill, an
   assert.ok(pdBlock.includes('isValidPersonalDemand'), 'personalDemands must invoke isValidPersonalDemand');
   assert.ok(pdBlock.includes('incoming().ownerUid == request.auth.uid'), 'personalDemands create must bind ownerUid');
   assert.ok(pdBlock.includes('isTenantOperationalWriter(tenantId)'), 'personalDemands must restrict creation to operational roles (excluding visualizador)');
-  assert.ok(pdBlock.includes("request.auth.uid in existing().gestorUids"), 'personalDemands list must scope gestor reads via gestorUids without get()');
+  assert.ok(pdBlock.includes('request.auth.uid in existing().gestorUids'), 'personalDemands list must scope gestor reads via gestorUids without get()');
 });
+
+test('TenantMember.profileId, authoritative profile role sync, verified self-UID binding, and dual responsible operator matching are enforced safely', () => {
+  assert.ok(blueprint.entities.TenantMember.properties.profileId, 'TenantMember blueprint must define optional profileId');
+
+  const validMemberFn = rulesText.match(/function isValidTenantMember[\s\S]*?function isValidTenantProfile/)?.[0] ?? '';
+  assert.ok(validMemberFn.includes("'profileId'"), 'isValidTenantMember must allowlist profileId');
+  assert.ok(validMemberFn.includes("isOptId(data, 'profileId')"));
+
+  const respFn = rulesText.match(/function matchesProjectResponsible[\s\S]*?function isActiveProfileRoleMatch/)?.[0] ?? '';
+  assert.ok(respFn.includes('responsibleUids'), 'matchesProjectResponsible must check responsibleUids');
+  assert.ok(respFn.includes('responsibleOperatorIds'), 'matchesProjectResponsible must also match verified member profileId against responsibleOperatorIds');
+  assert.ok(respFn.includes('memberIds'), 'matchesProjectResponsible profileId match must require membership in project.memberIds');
+
+  const inviteeHelper = rulesText.match(/function matchesInviteeRecord[\s\S]*?function memberMatchesProfile/)?.[0] ?? '';
+  assert.ok(inviteeHelper.includes('isActiveProfileRoleMatch(get(profPath).data, newData.role)'), 'members self-create/self-update must validate authoritative profile role');
+  assert.ok(inviteeHelper.includes('newData.profileId == inv.profileId'), 'members self-create/self-update must bind profileId to verified invite.profileId');
+
+  const profilesBlock = rulesText.match(/match \/profiles\/\{profileId\}[\s\S]*?match \/invites\/\{inviteId\}/)?.[0] ?? '';
+  assert.ok(profilesBlock.includes("affectedKeys().hasOnly(['uid', 'status', 'updatedAt'])"), 'profiles self-UID binding must strictly allowlist uid, status, updatedAt');
+  assert.ok(profilesBlock.includes("existing().status != 'inativo'"), 'profiles self-UID binding must block inactive profiles');
+  assert.ok(profilesBlock.includes('incoming().uid == request.auth.uid'), 'profiles self-UID binding must bind uid strictly to caller');
+  assert.ok(profilesBlock.includes('canSelfBindProfileUid(tenantId, profileId)'));
+});
+
+test('WorkItem update rules avoid Map.diff() evaluations and excessive member/project lookups', () => {
+  const itemsMatch = rulesText.match(/match \/items\/\{itemId\}[\s\S]*?match \/templates\/\{templateId\}/)?.[0] ?? '';
+  assert.equal(itemsMatch.includes('.diff('), false, 'items match block must not call expensive Map.diff() on 29-field WorkItem docs');
+
+  const updateHelpers = rulesText.match(/function isWorkItemScheduleUnchanged[\s\S]*?\/\/ =+/)?.[0] ?? '';
+  assert.equal(updateHelpers.includes('.diff('), false, 'WorkItem update helpers must not call expensive Map.diff()');
+  assert.ok(updateHelpers.includes('let memberPath ='), 'canUpdateWorkItem must cache memberPath via let for single member get()');
+
+  const gestorRespFn = rulesText.match(/function hasGestorOrResponsibleMember[\s\S]*?function isActiveProfileRoleMatch/)?.[0] ?? '';
+  assert.ok(gestorRespFn.includes('let memberPath ='), 'hasGestorOrResponsibleMember must cache memberPath via let for single get()');
+});
+
+test('templates rules allow active operadores to create templates while restricting update and delete to gestor', () => {
+  const creatorFn = rulesText.match(/function isTenantTemplateCreator[\s\S]*?function isTenantOperationalWriter/)?.[0] ?? '';
+  assert.ok(
+    creatorFn.includes("hasTenantRoleIn(tenantId, ['gestor', 'operador'])"),
+    'isTenantTemplateCreator must allow active gestor and operador'
+  );
+
+  const templatesBlock = rulesText.match(/match \/templates\/\{templateId\}[\s\S]*?match \/plannings\/\{projectId\}/)?.[0] ?? '';
+  assert.ok(templatesBlock.includes('allow create:') && templatesBlock.includes('isTenantTemplateCreator(tenantId)'));
+  assert.ok(templatesBlock.includes('allow update:') && templatesBlock.includes('isTenantGestor(tenantId)'));
+  assert.ok(
+    templatesBlock.includes('allow delete: if isValidId(tenantId) && isValidId(templateId) && isTenantGestor(tenantId);'),
+    'templates delete must remain strictly restricted to gestor/admin'
+  );
+});
+
+
 
 

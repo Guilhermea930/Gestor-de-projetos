@@ -1,21 +1,37 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
 @layer base {
   :root {
     --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-mono: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
   }
 
   body {
     font-family: var(--font-sans);
     background-color: #f8f9fb;
     color: #111827;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   code,
   pre,
   .font-mono,
   .tabular-nums {
+    font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
   }
 }
@@ -32,7 +48,7 @@
 
 ::-webkit-scrollbar-thumb {
   background: #d1d5db;
-  border-radius: 1px;
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {

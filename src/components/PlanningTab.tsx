@@ -318,24 +318,24 @@ export function PlanningTab({
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1180px] space-y-5">
+    <div className="w-full p-4 sm:p-6 space-y-5">
       {/* Cabeçalho e Ações de Relatório */}
-      <div className="bg-white border border-[#E4E6EB] p-4 rounded-[2px] flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[16px] font-semibold text-[#111827]">
+      <div className="bg-white border border-[#E4E6EB] p-4 sm:p-5 rounded-[4px] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex-1 min-w-0 max-w-4xl">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
             Planejamento PMBOK — {project.name}
           </h1>
-          <p className="text-[12px] text-[#6B7280]">
+          <p className="text-[13px] text-[#4B5563] mt-0.5">
             Campos opcionais de escopo, partes interessadas, premissas e gestão de riscos.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {currentUser.role !== 'visualizador' && (
             <button
               type="button"
               onClick={handleGenerateReport}
-              className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-3 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Gerar Relatório de Planejamento</span>
@@ -344,7 +344,7 @@ export function PlanningTab({
 
           {canEdit && (
             <label
-              className={`px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1.5 ${
+              className={`h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[4px] flex items-center gap-1.5 transition-colors ${
                 isUploadingReport ? 'opacity-50 cursor-wait' : 'cursor-pointer'
               }`}
             >

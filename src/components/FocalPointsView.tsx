@@ -34,14 +34,16 @@ export function FocalPointsView({
   });
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1120px] space-y-4">
-      <div className="bg-white border border-[#E4E6EB] p-4 rounded-[2px] flex flex-wrap items-center justify-between gap-3">
+    <div className="w-full p-4 sm:p-6 space-y-5">
+      <div className="bg-white border border-[#E4E6EB] p-4 sm:p-5 rounded-[4px] flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <Users className="w-4 h-4 text-[#4B5563]" />
-            <h1 className="text-[16px] font-semibold text-[#111827]">{title}</h1>
+            <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
+              {title}
+            </h1>
           </div>
-          <p className="text-[12px] text-[#6B7280] mt-0.5">{subtitle}</p>
+          <p className="text-[13px] text-[#4B5563] mt-0.5">{subtitle}</p>
         </div>
 
         <div className="relative flex items-center w-full sm:w-auto">
@@ -52,14 +54,14 @@ export function FocalPointsView({
             placeholder="Filtrar ponto focal..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="pl-8 pr-3 py-1.5 text-[12px] border border-[#D1D5DB] bg-white text-[#111827] rounded-[2px] w-full sm:w-[220px] focus:outline-none focus:border-[#2563EB]"
+            className="h-8 pl-8 pr-3 text-[12px] border border-[#D1D5DB] bg-white text-[#111827] rounded-[4px] w-full sm:w-[240px] focus:outline-none focus:border-[#2563EB]"
           />
         </div>
       </div>
 
       <div
         data-testid="focal-points-table"
-        className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+        className="bg-white border border-[#D1D5DB] rounded-[4px] overflow-hidden"
       >
         <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E4E6EB] flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[13px] font-semibold text-[#111827]">

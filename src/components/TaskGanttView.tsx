@@ -301,10 +301,10 @@ export function TaskGanttView({
   }
 
   return (
-    <div className="p-3 sm:p-4">
+    <div className="w-full p-4 sm:p-5">
       <div
         data-testid="gantt-view"
-        className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+        className="bg-white border border-[#D1D5DB] rounded-[4px] overflow-hidden"
       >
         {/* Barra de controles do Gantt (inspirada no ClickUp) */}
         <div className="px-3 py-2 bg-[#F3F4F6] border-b border-[#D1D5DB] flex flex-wrap items-center justify-between gap-2">

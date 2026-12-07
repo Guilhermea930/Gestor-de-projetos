@@ -73,6 +73,7 @@ import {
   canCreateItems,
   canCreateItemsInList,
   canDeleteItems,
+  canDeleteTemplates,
   canEditBreakdown,
   canEditOperationalFields,
   canEditPlanning,
@@ -158,6 +159,7 @@ import {
   deleteProjectCascadeInFirestore,
   deleteWorkItemsBatchInFirestore,
   ensureOwnTenantMembership,
+  tryRepairOwnMembershipForTenant,
   fetchTenantAuthorizationSnapshot,
   purgeAllTenantsInFirestore,
   resendInviteEmailInFirestore,
@@ -958,6 +960,9 @@ export default function App() {
     const memberInfo = memberRolesByTenant[subscribedTenantId];
     const isTenantOwner = tenantOwnerMap[subscribedTenantId]?.ownerUid === firebaseUser.uid;
     if (!myInvite) {
+      if (memberInfo && memberInfo.status === 'ativo' && memberInfo.inviteId && !memberInfo.profileId) {
+        void tryRepairOwnMembershipForTenant(subscribedTenantId);
+      }
       if (!memberInfo && !isTenantOwner) {
         setSyncError(
           'Permissão de membro não encontrada no servidor para este usuário. Solicite ao Gestor reenviar seu convite ou abrir o workspace para sincronizar.'
@@ -975,11 +980,20 @@ export default function App() {
     if (myInvite.status === 'inativo' || memberInfo?.status === 'suspenso') {
       return;
     }
+    const myProfile = tenantProfiles.find(
+      (p) => p.tenantId === subscribedTenantId && p.id === myInvite.profileId
+    );
+    const expectedRole =
+      myProfile && myProfile.status !== 'inativo' ? myProfile.role : myInvite.role;
+    const needsProfileIdSync = Boolean(
+      myInvite.profileId && memberInfo?.profileId !== myInvite.profileId
+    );
     if (
       !memberInfo ||
-      memberInfo.role !== myInvite.role ||
+      memberInfo.role !== expectedRole ||
       memberInfo.status !== 'ativo' ||
-      memberInfo.inviteId !== myInvite.id
+      memberInfo.inviteId !== myInvite.id ||
+      needsProfileIdSync
     ) {
       void ensureOwnTenantMembership(subscribedTenantId, firebaseUser.uid, myInvite)
         .then(() => {
@@ -1012,6 +1026,7 @@ export default function App() {
     rostersLoadedKey,
     tenantIdsKey,
     tenantInvites,
+    tenantProfiles,
     memberRolesByTenant,
     tenantOwnerMap,
   ]);
@@ -1116,6 +1131,8 @@ export default function App() {
       );
       if (myInvite) {
         await ensureOwnTenantMembership(subscribedTenantId, firebaseUser.uid, myInvite);
+      } else {
+        await tryRepairOwnMembershipForTenant(subscribedTenantId);
       }
       await runBootstrap();
       await verifyTenantMembershipConsistency(subscribedTenantId, firebaseUser.uid);
@@ -4434,7 +4451,7 @@ export default function App() {
     canInviteUsers(currentUser.role) || (isSuperAdminRole && showMobileTenantNav);
 
   return (
-    <div className="h-screen w-full overflow-hidden flex bg-[#F8F9FB] text-[#111827]">
+    <div className="h-dvh w-full overflow-hidden flex bg-[#F8F9FB] text-[#111827]">
       {/* Coluna 1: Dark Left Rail */}
       <LeftRail
         activeSection={activeSection}
@@ -4608,7 +4625,7 @@ export default function App() {
           ) : (
             <>
               {activeSection === 'tenants' && canManageTenants(currentUser.role) && (
-                <div className="flex-1 overflow-y-auto">
+                <div className="flex-1 w-full overflow-y-auto">
                   <SuperAdminTenantsView
                     tenants={tenants}
                     users={users}
@@ -4631,7 +4648,7 @@ export default function App() {
               {activeSection === 'users' &&
                 canInviteUsers(workspaceActor.role) &&
                 activeTenant && (
-                  <div className="flex-1 overflow-y-auto">
+                  <div className="flex-1 w-full overflow-y-auto">
                     <TenantUsersView
                       tenant={activeTenant}
                       users={tenantUsers}
@@ -4884,7 +4901,7 @@ export default function App() {
               )}
 
               {activeSection === 'teams' && (
-                <div className="flex-1 overflow-y-auto">
+                <div className="flex-1 w-full overflow-y-auto">
                   <TeamsView
                     teams={tenantTeams}
                     projects={tenantProjects}
@@ -4931,12 +4948,21 @@ export default function App() {
 
               {activeSection === 'templates' &&
                 canManageTemplates(workspaceActor.role) && (
-                  <div className="flex-1 overflow-y-auto">
+                  <div className="flex-1 w-full overflow-y-auto">
                     <TemplatesLibrary
                       templates={tenantTemplates}
-                      projects={tenantProjects}
+                      projects={tenantProjects.filter((p) =>
+                        canMutateTenantProject(workspaceActor, p, isTenantBlocked)
+                      )}
+                      canDelete={canDeleteTemplates(workspaceActor.role)}
                       onCreateTemplate={(tplData) => {
-                        if (!activeWorkspaceTenantId) return;
+                        if (
+                          isTenantBlocked ||
+                          !activeWorkspaceTenantId ||
+                          !canManageTemplates(workspaceActor.role)
+                        ) {
+                          return;
+                        }
                         const newTpl: ListTemplate = {
                           ...tplData,
                           id: `tpl-${Date.now()}`,
@@ -4949,12 +4975,17 @@ export default function App() {
                         void createTemplateInFirestore(newTpl, activeWorkspaceTenantId, ownerUid, memberUids);
                       }}
                       onDeleteTemplate={(templateId) => {
+                        if (
+                          isTenantBlocked ||
+                          !activeWorkspaceTenantId ||
+                          !canDeleteTemplates(workspaceActor.role)
+                        ) {
+                          return;
+                        }
                         setTemplates((prev) =>
                           prev.filter((t) => t.id !== templateId)
                         );
-                        if (activeWorkspaceTenantId) {
-                          void deleteTemplateInFirestore(activeWorkspaceTenantId, templateId);
-                        }
+                        void deleteTemplateInFirestore(activeWorkspaceTenantId, templateId);
                       }}
                       onInstantiateTemplate={handleInstantiateTemplate}
                     />
@@ -5092,109 +5123,38 @@ export default function App() {
               </button>
             </div>
 
-            <div className="p-2 bg-[#222429] border-b border-[#272A30] grid grid-cols-3 gap-1 shrink-0">
-              {isSuperAdminRole && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleExitTenant();
-                    setMobileNavOpen(false);
-                  }}
-                  className={`px-2 py-2 rounded-[2px] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer ${
-                    activeSection === 'tenants'
-                      ? 'bg-[#2563EB] text-white'
-                      : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
-                  }`}
-                >
-                  <Building2 className="w-3.5 h-3.5" />
-                  <span>Tenants</span>
-                </button>
-              )}
-              {showMobileTenantNav && (
-                <>
+            {showMobileTenantNav && (showMobileTemplates || showMobileUsers) && (
+              <div className="p-2 bg-[#222429] border-b border-[#272A30] grid grid-cols-2 gap-1.5 shrink-0">
+                {showMobileTemplates && (
                   <button
                     type="button"
-                    onClick={() => handleSelectMainSection('project')}
-                    className={`px-2 py-2 rounded-[2px] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer ${
-                      activeSection === 'project'
+                    onClick={() => handleSelectMainSection('templates')}
+                    className={`px-2 py-2 rounded-[4px] flex items-center justify-center gap-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                      activeSection === 'templates'
                         ? 'bg-[#2563EB] text-white'
                         : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
                     }`}
                   >
-                    <FolderKanban className="w-3.5 h-3.5" />
-                    <span>Projetos</span>
+                    <LayoutTemplate className="w-3.5 h-3.5" />
+                    <span>Modelos</span>
                   </button>
-                  {currentUser.role !== 'visualizador' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectMainSection('scope')}
-                        className={`px-2 py-2 rounded-[2px] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer ${
-                          activeSection === 'scope'
-                            ? 'bg-[#2563EB] text-white'
-                            : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
-                        }`}
-                      >
-                        <CheckSquare className="w-3.5 h-3.5" />
-                        <span>Tarefas</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectMainSection('personal')}
-                        className={`px-2 py-2 rounded-[2px] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer ${
-                          activeSection === 'personal'
-                            ? 'bg-[#2563EB] text-white'
-                            : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
-                        }`}
-                      >
-                        <ListChecks className="w-3.5 h-3.5" />
-                        <span>Próprias</span>
-                      </button>
-                    </>
-                  )}
+                )}
+                {showMobileUsers && (
                   <button
                     type="button"
-                    onClick={() => handleSelectMainSection('teams')}
-                    className={`px-2 py-2 rounded-[2px] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer ${
-                      activeSection === 'teams' || activeSection === 'team'
+                    onClick={() => handleSelectMainSection('users')}
+                    className={`px-2 py-2 rounded-[4px] flex items-center justify-center gap-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                      activeSection === 'users'
                         ? 'bg-[#2563EB] text-white'
                         : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
                     }`}
                   >
-                    <Users className="w-3.5 h-3.5" />
-                    <span>Equipes</span>
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Usuários</span>
                   </button>
-                  {showMobileTemplates && (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectMainSection('templates')}
-                      className={`px-2 py-2 rounded-[2px] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer ${
-                        activeSection === 'templates'
-                          ? 'bg-[#2563EB] text-white'
-                          : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
-                      }`}
-                    >
-                      <LayoutTemplate className="w-3.5 h-3.5" />
-                      <span>Modelos</span>
-                    </button>
-                  )}
-                  {showMobileUsers && (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectMainSection('users')}
-                      className={`px-2 py-2 rounded-[2px] flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer ${
-                        activeSection === 'users'
-                          ? 'bg-[#2563EB] text-white'
-                          : 'text-[#D1D5DB] hover:bg-[#2C2E33]'
-                      }`}
-                    >
-                      <UserPlus className="w-3.5 h-3.5" />
-                      <span>Usuários</span>
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             <Sidebar
               isMobileDrawer

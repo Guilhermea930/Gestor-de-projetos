@@ -164,6 +164,10 @@
           "type": "string",
           "maxLength": 128
         },
+        "profileId": {
+          "type": "string",
+          "maxLength": 128
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

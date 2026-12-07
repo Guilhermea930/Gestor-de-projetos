@@ -53,7 +53,7 @@ export function BulkActionToolbar({
       role="region"
       aria-label="Ações em lote"
       data-testid="bulk-action-toolbar"
-      className="mx-4 mt-3 px-3 py-2 bg-[#18191C] text-white border border-[#18191C] rounded-[2px] flex flex-wrap items-center justify-between gap-2.5"
+      className="mx-4 sm:mx-5 mt-3 px-3.5 py-2 bg-[#18191C] text-white border border-[#18191C] rounded-[4px] flex flex-wrap items-center justify-between gap-2.5"
     >
       <div className="flex items-center gap-2.5">
         <span

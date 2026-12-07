@@ -290,14 +290,14 @@ export function TeamView({
 
       <div className="flex-1 overflow-y-auto min-h-0">
         {effectiveTab === 'overview' && showOverview && (
-          <div className="p-4 sm:p-6 max-w-[1180px] space-y-6">
+          <div className="w-full p-4 sm:p-6 space-y-5">
             {/* Cabeçalho Consolidado da Equipe */}
-            <div className="bg-white border border-[#E4E6EB] p-5 rounded-[2px]">
+            <div className="bg-white border border-[#E4E6EB] p-4 sm:p-5 rounded-[4px]">
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-1.5 max-w-2xl">
+                <div className="space-y-1.5 flex-1 min-w-0 max-w-4xl">
                   <div className="flex items-center gap-2">
                     <span
-                      className="w-5 h-5 text-[11px] font-bold text-white flex items-center justify-center rounded-[2px]"
+                      className="w-5 h-5 text-[11px] font-bold text-white flex items-center justify-center rounded-[4px]"
                       style={{ backgroundColor: team.color }}
                     >
                       {team.code}
@@ -306,8 +306,10 @@ export function TeamView({
                       Visão Consolidada da Equipe · {teamMembers.length} membro(s)
                     </span>
                   </div>
-                  <h1 className="text-[18px] font-semibold text-[#111827]">{team.name}</h1>
-                  <p className="text-[13px] text-[#4B5563]">
+                  <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
+                    {team.name}
+                  </h1>
+                  <p className="text-[13px] text-[#4B5563] leading-relaxed">
                     Consolidação de {stats.totalProjects} projeto(s) e{' '}
                     {stats.visibleItems.length} demanda(s) registradas nesta área.
                   </p>
@@ -676,13 +678,13 @@ export function TeamView({
         )}
 
         {effectiveTab === 'painel' && isGestor && panelData && (
-          <div className="p-4 sm:p-6 max-w-[1180px] space-y-5" data-testid="team-execution-panel">
+          <div className="w-full p-4 sm:p-6 space-y-5" data-testid="team-execution-panel">
             {/* Cabeçalho + Filtros de Período */}
-            <div className="bg-white border border-[#E4E6EB] p-4 sm:p-5 rounded-[2px] flex flex-wrap items-center justify-between gap-4">
+            <div className="bg-white border border-[#E4E6EB] p-4 sm:p-5 rounded-[4px] flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span
-                    className="w-5 h-5 text-[11px] font-bold text-white flex items-center justify-center rounded-[2px]"
+                    className="w-5 h-5 text-[11px] font-bold text-white flex items-center justify-center rounded-[4px]"
                     style={{ backgroundColor: team.color }}
                   >
                     {team.code}
@@ -691,7 +693,7 @@ export function TeamView({
                     Painel da Equipe · Exclusivo para Gestores
                   </span>
                 </div>
-                <h1 className="text-[17px] sm:text-[18px] font-semibold text-[#111827]">
+                <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
                   {team.name} — Distribuição de Entregas
                 </h1>
                 <div className="text-[12px] font-mono text-[#4B5563] tabular-nums">
@@ -933,15 +935,15 @@ export function TeamView({
         )}
 
         {effectiveTab === 'projetos' && (
-          <div className="p-4 sm:p-6 max-w-[1180px] space-y-4">
+          <div className="w-full p-4 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-[15px] font-semibold text-[#111827]">
+                <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-[#111827]">
                   {isAssistente
                     ? `Minhas Demandas Associadas (${filteredDemands.length})`
                     : `Todas as Demandas da Equipe (${filteredDemands.length})`}
                 </h2>
-                <p className="text-[12px] text-[#6B7280]">
+                <p className="text-[13px] text-[#4B5563] mt-0.5">
                   Clique em qualquer item para abrir o painel de detalhes ou selecione um projeto.
                 </p>
               </div>

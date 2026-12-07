@@ -56,14 +56,14 @@ export function FilterToolbar({
     typeof resultsCount === 'number' && filters.search.trim().length > 0;
 
   return (
-    <div className="px-3 sm:px-4 py-2 bg-white border-b border-[#E4E6EB] flex flex-wrap items-center justify-between gap-2 min-w-0">
+    <div className="px-4 sm:px-5 py-2.5 bg-white border-b border-[#E4E6EB] flex flex-wrap items-center justify-between gap-2 min-w-0">
       <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
         {/* Escopo: Minhas tarefas vs Todos os projetos / Projetos associados / Todas do projeto */}
         {showScopeToggle && (
           <div
             role="group"
             aria-label="Escopo de visualização"
-            className="inline-flex border border-[#D1D5DB] bg-[#F3F4F6] p-0.5 rounded-[2px] max-w-full"
+            className="h-8 inline-flex items-center border border-[#D1D5DB] bg-[#F3F4F6] p-0.5 rounded-[4px] max-w-full"
           >
             <button
               type="button"
@@ -151,7 +151,7 @@ export function FilterToolbar({
                 search: e.target.value,
               })
             }
-            className={`pl-7 py-1 text-[12px] border border-[#D1D5DB] bg-white text-[#111827] placeholder-[#9CA3AF] rounded-[2px] w-full sm:w-[240px] md:w-[265px] focus:outline-none focus:border-[#2563EB] ${
+            className={`h-8 pl-7 text-[12px] border border-[#D1D5DB] bg-white text-[#111827] placeholder-[#9CA3AF] rounded-[4px] w-full sm:w-[240px] md:w-[265px] focus:outline-none focus:border-[#2563EB] ${
               filters.search.length > 0 ? 'pr-7' : 'pr-2.5'
             }`}
           />
@@ -160,7 +160,7 @@ export function FilterToolbar({
               type="button"
               aria-label="Limpar busca"
               onClick={() => onChangeFilters({ ...filters, search: '' })}
-              className="absolute right-1.5 p-0.5 text-[#6B7280] hover:text-[#111827] rounded-[2px] cursor-pointer"
+              className="absolute right-1.5 p-0.5 text-[#6B7280] hover:text-[#111827] rounded-[3px] cursor-pointer"
             >
               <X className="w-3 h-3" />
             </button>
@@ -169,7 +169,7 @@ export function FilterToolbar({
 
         {/* Filtro de Equipe (tela consolidada Tarefas) */}
         {showProjectFilter && teams.length > 0 && (
-          <div className="flex items-center gap-1 border border-[#D1D5DB] bg-white px-2 py-1 rounded-[2px]">
+          <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] bg-white px-2.5 rounded-[4px]">
             <label htmlFor="filter-team" className="text-[11px] text-[#6B7280] whitespace-nowrap">
               Equipe:
             </label>
@@ -206,7 +206,7 @@ export function FilterToolbar({
 
         {/* Filtro de Projeto */}
         {showProjectFilter && (
-          <div className="flex items-center gap-1 border border-[#D1D5DB] bg-white px-2 py-1 rounded-[2px]">
+          <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] bg-white px-2.5 rounded-[4px]">
             <label htmlFor="filter-project" className="text-[11px] text-[#6B7280] whitespace-nowrap">
               Projeto:
             </label>
@@ -235,7 +235,7 @@ export function FilterToolbar({
 
         {/* Filtro de Responsável (oculto para Assistente que vê apenas suas próprias demandas) */}
         {currentUser.role !== 'assistente' && (
-          <div className="flex items-center gap-1 border border-[#D1D5DB] bg-white px-2 py-1 rounded-[2px]">
+          <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] bg-white px-2.5 rounded-[4px]">
             <label htmlFor="filter-assignee" className="text-[11px] text-[#6B7280] whitespace-nowrap">
               Responsável:
             </label>
@@ -258,7 +258,7 @@ export function FilterToolbar({
         )}
 
         {/* Filtro de Vencimento */}
-        <div className="flex items-center gap-1 border border-[#D1D5DB] bg-white px-2 py-1 rounded-[2px]">
+        <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] bg-white px-2.5 rounded-[4px]">
           <label htmlFor="filter-due" className="text-[11px] text-[#6B7280] whitespace-nowrap">
             Vencimento:
           </label>
@@ -282,7 +282,7 @@ export function FilterToolbar({
         </div>
 
         {/* Filtro de Status / Situação */}
-        <div className="flex items-center gap-1 border border-[#D1D5DB] bg-white px-2 py-1 rounded-[2px]">
+        <div className="h-8 flex items-center gap-1 border border-[#D1D5DB] bg-white px-2.5 rounded-[4px]">
           <label htmlFor="filter-status" className="text-[11px] text-[#6B7280] whitespace-nowrap">
             Status:
           </label>
@@ -331,7 +331,7 @@ export function FilterToolbar({
                 globalSearch: false,
               })
             }
-            className="px-2 py-1 text-[11px] font-medium text-[#4B5563] hover:text-[#111827] border border-[#D1D5DB] bg-[#F9FAFB] rounded-[2px] flex items-center gap-1 cursor-pointer"
+            className="h-8 px-2.5 text-[11px] font-medium text-[#4B5563] hover:text-[#111827] border border-[#D1D5DB] bg-[#F9FAFB] rounded-[4px] flex items-center gap-1 transition-colors cursor-pointer"
           >
             <X className="w-3 h-3" />
             <span>Limpar</span>

@@ -6,6 +6,7 @@ import {
   canCreateItems,
   canCreateItemsInList,
   canDeleteItems,
+  canDeleteTemplates,
   canEditBreakdown,
   canEditOperationalFields,
   canEditPlanning,
@@ -13,6 +14,7 @@ import {
   canManageDependencies,
   canManageProjectLists,
   canManageScheduleLifecycle,
+  canManageTemplates,
   canReassignTask,
   canRenameOrReassignAny,
   canUploadAttachment,
@@ -275,4 +277,18 @@ test('updateProjectRecord keeps only active operador users who are members in re
 
   assert.ok(updatedProject);
   assert.deepEqual(updatedProject.responsibleOperatorIds, [opResponsible.id]);
+});
+
+test('operadores can access and insert templates in Biblioteca de Modelos but only gestor can delete them', () => {
+  assert.equal(canManageTemplates('gestor'), true);
+  assert.equal(canManageTemplates('operador'), true);
+  assert.equal(canManageTemplates('assistente'), false);
+  assert.equal(canManageTemplates('visualizador'), false);
+  assert.equal(canManageTemplates('superadmin'), false);
+
+  assert.equal(canDeleteTemplates('gestor'), true);
+  assert.equal(canDeleteTemplates('operador'), false);
+  assert.equal(canDeleteTemplates('assistente'), false);
+  assert.equal(canDeleteTemplates('visualizador'), false);
+  assert.equal(canDeleteTemplates('superadmin'), false);
 });

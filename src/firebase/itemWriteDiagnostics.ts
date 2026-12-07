@@ -21,6 +21,38 @@ export const WORK_ITEM_REQUIRED_FIELDS = [
   'updatedAt',
 ] as const;
 
+export const WORK_ITEM_ALLOWED_FIELDS = new Set<string>([
+  'id',
+  'tenantId',
+  'listId',
+  'projectId',
+  'parentId',
+  'itemType',
+  'name',
+  'weight',
+  'startDate',
+  'dueDate',
+  'completedDate',
+  'assigneeId',
+  'description',
+  'checklist',
+  'breakdownEnabled',
+  'breakdownItems',
+  'priority',
+  'status',
+  'completed',
+  'attachments',
+  'timeLogs',
+  'history',
+  'order',
+  'blockedByIds',
+  'dependencies',
+  'ownerUid',
+  'memberUids',
+  'createdAt',
+  'updatedAt',
+]);
+
 export const GESTOR_ALLOWED_UPDATE_KEYS = new Set([
   'listId',
   'parentId',
@@ -158,6 +190,72 @@ export function buildWorkItemPathVariables(params: {
   };
 }
 
+export function isMemberResponsibleForProjectDoc(params: {
+  authUid: string | null;
+  memberData?: Record<string, unknown>;
+  projectData?: Record<string, unknown>;
+}): boolean {
+  const { authUid, memberData, projectData } = params;
+  if (!projectData) return false;
+  const respUids = projectData.responsibleUids;
+  if (authUid && Array.isArray(respUids) && respUids.includes(authUid)) {
+    return true;
+  }
+  const memberProfileId =
+    typeof memberData?.profileId === 'string' && memberData.profileId.trim().length > 0
+      ? memberData.profileId.trim()
+      : null;
+  const memberIds = projectData.memberIds;
+  const respOpIds = projectData.responsibleOperatorIds;
+  if (
+    memberProfileId &&
+    Array.isArray(memberIds) &&
+    Array.isArray(respOpIds) &&
+    memberIds.includes(memberProfileId) &&
+    respOpIds.includes(memberProfileId)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function formatRuleEvaluationDiagnosticHint(report: RuleEvaluationReport): string | null {
+  if (report.failedChecks.length === 0) return null;
+  for (const check of report.failedChecks) {
+    if (check.includes('email_verified is false')) {
+      return 'E-mail ainda não verificado na autenticação.';
+    }
+    if (check.includes('members/') && check.includes('does not exist')) {
+      return 'Vínculo de membro ausente no tenant (clique em Ressincronizar acesso ou recarregue a página).';
+    }
+    if (check.includes('member status is')) {
+      return 'Seu perfil está inativo ou suspenso neste tenant.';
+    }
+    if (check.includes('isProjectResponsibleOperator()')) {
+      return 'Apenas o Operador responsável pelo projeto ou o Gestor pode criar ou alterar estrutura/datas/responsável.';
+    }
+    if (check.includes('isTenantOperatorOrGestor()') || check.includes('isTenantOperationalWriter()')) {
+      return 'Seu perfil atual no servidor não possui permissão para esta operação.';
+    }
+    if (check.includes('existing_doc_missing')) {
+      return 'A tarefa não foi encontrada no servidor (pode ter sido removida ou ainda não sincronizada).';
+    }
+    if (check.includes('document_already_exists')) {
+      return 'Já existe uma tarefa com este identificador no servidor.';
+    }
+    if (check.includes('exists(project)')) {
+      return 'Projeto de destino não encontrado no servidor.';
+    }
+    if (check.includes('exists(list)')) {
+      return 'Lista de destino não encontrada no servidor.';
+    }
+    if (check.includes('rejects keys:')) {
+      return 'Seu perfil não tem permissão para alterar um dos campos editados.';
+    }
+  }
+  return null;
+}
+
 export function evaluateCreateWorkItemRulePreconditions(params: {
   authUid: string | null;
   emailVerified: boolean;
@@ -233,13 +331,18 @@ export function evaluateCreateWorkItemRulePreconditions(params: {
       );
     } else if (mRole === 'operador') {
       if (projectDoc.readable && projectDoc.exists) {
-        const respUids = projectDoc.data?.responsibleUids;
-        if (!Array.isArray(respUids) || !authUid || !respUids.includes(authUid)) {
+        if (
+          !isMemberResponsibleForProjectDoc({
+            authUid,
+            memberData: memberDoc.data,
+            projectData: projectDoc.data,
+          })
+        ) {
           failedChecks.push(
-            `isProjectResponsibleOperator(): uid "${authUid ?? 'none'}" missing in project responsibleUids`
+            `isProjectResponsibleOperator(): uid "${authUid ?? 'none'}" (profileId "${String(memberDoc.data?.profileId ?? 'none')}") missing in project responsibleUids and responsibleOperatorIds`
           );
         } else {
-          passedChecks.push('isProjectResponsibleOperator(): active operador in responsibleUids');
+          passedChecks.push('isProjectResponsibleOperator(): active operador responsible for project');
         }
       } else {
         passedChecks.push(`isTenantOperatorOrGestor(): active ${String(mRole)}`);
@@ -400,13 +503,18 @@ export function evaluateUpdateWorkItemRulePreconditions(params: {
         `isProjectResponsibleOperator(): project "${String(existingItemDoc.data?.projectId ?? '')}" does not exist`
       );
     } else {
-      const respUids = projectDoc.data?.responsibleUids;
-      if (!Array.isArray(respUids) || !authUid || !respUids.includes(authUid)) {
+      if (
+        !isMemberResponsibleForProjectDoc({
+          authUid,
+          memberData: memberDoc.data,
+          projectData: projectDoc.data,
+        })
+      ) {
         failedChecks.push(
-          `isProjectResponsibleOperator(): uid "${authUid ?? 'none'}" missing in project responsibleUids for non-operational update`
+          `isProjectResponsibleOperator(): uid "${authUid ?? 'none'}" (profileId "${String(memberDoc.data?.profileId ?? 'none')}") missing in project responsibleUids and responsibleOperatorIds for non-operational update`
         );
       } else {
-        passedChecks.push('isProjectResponsibleOperator(): active operador in responsibleUids');
+        passedChecks.push('isProjectResponsibleOperator(): active operador responsible for project');
       }
     }
   }
@@ -510,6 +618,98 @@ export function evaluateUpdateWorkItemRulePreconditions(params: {
       (merged.memberUids.length > 0 && typeof merged.memberUids[0] !== 'string')
     ) {
       failedChecks.push(`isValidWorkItem(): invalid memberUids`);
+    }
+    const unknownKeys = Object.keys(merged).filter((k) => !WORK_ITEM_ALLOWED_FIELDS.has(k));
+    if (unknownKeys.length > 0) {
+      failedChecks.push(
+        `isValidWorkItem(): unexpected fields not allowed by hasOnly: [${unknownKeys.join(', ')}]`
+      );
+    }
+    if (
+      'weight' in merged &&
+      merged.weight !== null &&
+      (typeof merged.weight !== 'number' || Number.isNaN(merged.weight) || merged.weight < 0 || merged.weight > 1000)
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid weight "${String(merged.weight)}"`);
+    }
+    for (const dateField of ['startDate', 'dueDate', 'completedDate'] as const) {
+      if (
+        dateField in merged &&
+        merged[dateField] !== null &&
+        (typeof merged[dateField] !== 'string' || (merged[dateField] as string).length > 20)
+      ) {
+        failedChecks.push(`isValidWorkItem(): invalid ${dateField} "${String(merged[dateField])}"`);
+      }
+    }
+    if (
+      !Array.isArray(merged.checklist) ||
+      merged.checklist.length > 50 ||
+      (merged.checklist.length > 0 &&
+        (typeof merged.checklist[0] !== 'object' || merged.checklist[0] === null || Array.isArray(merged.checklist[0])))
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid checklist array`);
+    }
+    if (
+      'breakdownEnabled' in merged &&
+      merged.breakdownEnabled !== null &&
+      typeof merged.breakdownEnabled !== 'boolean'
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid breakdownEnabled "${String(merged.breakdownEnabled)}"`);
+    }
+    if (
+      'breakdownItems' in merged &&
+      merged.breakdownItems !== null &&
+      (!Array.isArray(merged.breakdownItems) ||
+        merged.breakdownItems.length > 50 ||
+        (merged.breakdownItems.length > 0 &&
+          (typeof merged.breakdownItems[0] !== 'object' ||
+            merged.breakdownItems[0] === null ||
+            Array.isArray(merged.breakdownItems[0]))))
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid breakdownItems array`);
+    }
+    if (
+      !Array.isArray(merged.attachments) ||
+      merged.attachments.length > 30 ||
+      (merged.attachments.length > 0 &&
+        (typeof merged.attachments[0] !== 'object' ||
+          merged.attachments[0] === null ||
+          Array.isArray(merged.attachments[0])))
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid attachments array`);
+    }
+    if (
+      'timeLogs' in merged &&
+      merged.timeLogs !== null &&
+      (!Array.isArray(merged.timeLogs) ||
+        merged.timeLogs.length > 80 ||
+        (merged.timeLogs.length > 0 &&
+          (typeof merged.timeLogs[0] !== 'object' ||
+            merged.timeLogs[0] === null ||
+            Array.isArray(merged.timeLogs[0]))))
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid timeLogs array`);
+    }
+    if (
+      'blockedByIds' in merged &&
+      merged.blockedByIds !== null &&
+      (!Array.isArray(merged.blockedByIds) ||
+        merged.blockedByIds.length > 30 ||
+        (merged.blockedByIds.length > 0 && typeof merged.blockedByIds[0] !== 'string'))
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid blockedByIds array`);
+    }
+    if (
+      'dependencies' in merged &&
+      merged.dependencies !== null &&
+      (!Array.isArray(merged.dependencies) ||
+        merged.dependencies.length > 30 ||
+        (merged.dependencies.length > 0 &&
+          (typeof merged.dependencies[0] !== 'object' ||
+            merged.dependencies[0] === null ||
+            Array.isArray(merged.dependencies[0]))))
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid dependencies array`);
     }
     if (
       !Array.isArray(merged.history) ||

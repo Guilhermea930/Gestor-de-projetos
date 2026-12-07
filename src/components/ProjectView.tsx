@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, CalendarRange, CheckCircle2, Columns3, FileDown, GanttChart, Info, ListTodo, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Bell, CalendarRange, CheckCircle2, FileDown, Info, ListTodo, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import type {
   ActivityEntry,
   ComputedProgress,
@@ -42,6 +42,7 @@ import { ScheduleGovernanceBar } from './ScheduleGovernanceBar';
 import { TaskGanttView } from './TaskGanttView';
 import { TaskKanbanView } from './TaskKanbanView';
 import { TaskListTree } from './TaskListTree';
+import { ViewModeMenuButton } from './ViewModeMenuButton';
 
 interface ProjectViewProps {
   project: Project;
@@ -322,12 +323,12 @@ export function ProjectView({
     }`;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
+    <div className="flex-1 w-full flex flex-col min-h-0">
       {/* Abas do Projeto */}
       <div
         role="tablist"
         aria-label="Abas do projeto"
-        className="px-3 sm:px-4 bg-white border-b border-[#E4E6EB] flex items-center justify-between gap-3 shrink-0 overflow-x-auto"
+        className="px-4 sm:px-5 bg-white border-b border-[#E4E6EB] flex items-center justify-between gap-3 shrink-0 overflow-x-auto"
       >
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {showOverview && (
@@ -388,13 +389,13 @@ export function ProjectView({
         </div>
 
         {(isGestor || canManageLists) && (
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 py-1.5">
             {isGestor && onOpenEditProject && (
               <button
                 type="button"
                 onClick={() => onOpenEditProject(project.id)}
                 aria-label={`Editar projeto ${project.name}`}
-                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
               >
                 <Pencil className="w-3 h-3" />
                 <span>Editar Projeto</span>
@@ -405,7 +406,7 @@ export function ProjectView({
                 type="button"
                 onClick={() => onOpenDeleteProject(project.id)}
                 aria-label={`Excluir projeto ${project.name}`}
-                className="px-2.5 py-1 text-[11px] font-medium border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] rounded-[2px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                className="h-7 px-2.5 text-[11px] font-medium border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" />
                 <span>Excluir Projeto</span>
@@ -415,7 +416,7 @@ export function ProjectView({
               <button
                 type="button"
                 onClick={() => onOpenCreateList(project.id)}
-                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
                 <span>Nova Lista</span>
@@ -426,12 +427,12 @@ export function ProjectView({
       </div>
 
       {/* Conteúdo da Aba */}
-      <div className="flex-1 overflow-y-auto min-h-0">
+      <div className="flex-1 w-full flex flex-col overflow-y-auto min-h-0">
         {effectiveTab !== 'planejamento' && showFullPlanning && reportReminder.shouldRemind && (
           <div
             role="status"
             data-testid="project-report-reminder-banner"
-            className={`mx-4 mt-3 px-4 py-3 border-2 rounded-[2px] flex flex-wrap items-center justify-between gap-3 ${
+            className={`mx-4 sm:mx-5 mt-3 px-4 py-3 border-2 rounded-[4px] flex flex-wrap items-center justify-between gap-3 ${
               reportReminder.isOverdue
                 ? 'bg-[#FEF2F2] border-[#DC2626] text-[#7F1D1D]'
                 : 'bg-[#FFFBEB] border-[#D97706] text-[#78350F]'
@@ -521,7 +522,7 @@ export function ProjectView({
         )}
 
         {effectiveTab === 'listas' && (
-          <div>
+          <div className="flex-1 w-full flex flex-col min-h-0">
             <FilterToolbar
               currentUser={currentUser}
               scope={scope}
@@ -554,107 +555,72 @@ export function ProjectView({
               />
             )}
 
-            {/* Barra compartilhada: Filtro de Lista + Seletor Lista / Kanban / Gantt */}
-            <div className="px-4 pt-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1">
-                {projectLists.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onSelectList(null)}
-                      className={`px-2.5 py-1 text-[11px] font-medium border rounded-[2px] whitespace-nowrap cursor-pointer ${
-                        selectedListId === null
-                          ? 'bg-[#18191C] text-white border-[#18191C]'
-                          : 'bg-white text-[#4B5563] border-[#D1D5DB] hover:text-[#111827]'
-                      }`}
-                    >
-                      Todas as listas ({projectLists.length})
-                    </button>
-                    {projectLists.map((l) => (
+            {/* Barra compartilhada: Filtro de Lista (+ ações compactas fora do modo Lista) */}
+            {(projectLists.length > 1 ||
+              listViewMode !== 'lista' ||
+              projectLists.length === 0) && (
+              <div className="px-4 sm:px-5 pt-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {projectLists.length > 1 && (
+                    <>
                       <button
-                        key={l.id}
                         type="button"
-                        onClick={() => onSelectList(l.id)}
+                        onClick={() => onSelectList(null)}
                         className={`px-2.5 py-1 text-[11px] font-medium border rounded-[2px] whitespace-nowrap cursor-pointer ${
-                          selectedListId === l.id
+                          selectedListId === null
                             ? 'bg-[#18191C] text-white border-[#18191C]'
                             : 'bg-white text-[#4B5563] border-[#D1D5DB] hover:text-[#111827]'
                         }`}
                       >
-                        {l.name}
+                        Todas as listas ({projectLists.length})
                       </button>
-                    ))}
-                  </>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                {currentUser.role !== 'visualizador' && (
-                  <button
-                    type="button"
-                    data-testid="export-project-tasks-pdf-btn"
-                    disabled={projectLists.length === 0}
-                    onClick={handleExportTasksPDF}
-                    title={
-                      projectLists.length === 0
-                        ? 'Crie ao menos uma lista para exportar tarefas em PDF'
-                        : 'Exportar hierarquia de tarefas e marcos visíveis em PDF'
-                    }
-                    aria-label="Exportar tarefas do projeto em PDF"
-                    className="px-2.5 py-1.5 text-[11px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50 disabled:cursor-not-allowed rounded-[2px] flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                  >
-                    <FileDown className="w-3.5 h-3.5" />
-                    <span>Exportar PDF</span>
-                  </button>
-                )}
-
-                <div
-                  role="group"
-                  aria-label="Modo de visualização"
-                  className="inline-flex border border-[#D1D5DB] bg-[#F3F4F6] p-0.5 rounded-[2px] shrink-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onChangeListViewMode('lista')}
-                    aria-pressed={listViewMode === 'lista'}
-                    className={`px-2.5 py-1 text-[11px] font-medium rounded-[1px] flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                      listViewMode === 'lista'
-                        ? 'bg-white text-[#111827] border border-[#D1D5DB]'
-                        : 'text-[#4B5563] hover:text-[#111827]'
-                    }`}
-                  >
-                    <ListTodo className="w-3.5 h-3.5" />
-                    <span>Lista</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangeListViewMode('kanban')}
-                    aria-pressed={listViewMode === 'kanban'}
-                    className={`px-2.5 py-1 text-[11px] font-medium rounded-[1px] flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                      listViewMode === 'kanban'
-                        ? 'bg-white text-[#111827] border border-[#D1D5DB]'
-                        : 'text-[#4B5563] hover:text-[#111827]'
-                    }`}
-                  >
-                    <Columns3 className="w-3.5 h-3.5" />
-                    <span>Kanban</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangeListViewMode('gantt')}
-                    aria-pressed={listViewMode === 'gantt'}
-                    className={`px-2.5 py-1 text-[11px] font-medium rounded-[1px] flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                      listViewMode === 'gantt'
-                        ? 'bg-white text-[#111827] border border-[#D1D5DB]'
-                        : 'text-[#4B5563] hover:text-[#111827]'
-                    }`}
-                  >
-                    <GanttChart className="w-3.5 h-3.5" />
-                    <span>Gantt</span>
-                  </button>
+                      {projectLists.map((l) => (
+                        <button
+                          key={l.id}
+                          type="button"
+                          onClick={() => onSelectList(l.id)}
+                          className={`px-2.5 py-1 text-[11px] font-medium border rounded-[2px] whitespace-nowrap cursor-pointer ${
+                            selectedListId === l.id
+                              ? 'bg-[#18191C] text-white border-[#18191C]'
+                              : 'bg-white text-[#4B5563] border-[#D1D5DB] hover:text-[#111827]'
+                          }`}
+                        >
+                          {l.name}
+                        </button>
+                      ))}
+                    </>
+                  )}
                 </div>
+
+                {(listViewMode !== 'lista' || projectLists.length === 0) && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {currentUser.role !== 'visualizador' && (
+                      <button
+                        type="button"
+                        data-testid="export-project-tasks-pdf-btn"
+                        disabled={projectLists.length === 0}
+                        onClick={handleExportTasksPDF}
+                        title={
+                          projectLists.length === 0
+                            ? 'Crie ao menos uma lista para exportar tarefas em PDF'
+                            : 'Exportar hierarquia de tarefas e marcos visíveis em PDF'
+                        }
+                        aria-label="Exportar tarefas do projeto em PDF"
+                        className="h-7 w-7 inline-flex items-center justify-center bg-white text-[#374151] hover:text-[#111827] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed border border-[#D1D5DB] rounded-[4px] transition-colors cursor-pointer shrink-0"
+                      >
+                        <FileDown className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+
+                    <ViewModeMenuButton
+                      mode={listViewMode}
+                      onChange={onChangeListViewMode}
+                      testId="project-view-mode-trigger"
+                    />
+                  </div>
+                )}
               </div>
-            </div>
+            )}
 
             {listViewMode === 'lista' && (
               <>
@@ -705,6 +671,11 @@ export function ProjectView({
                   selectedItemIds={visibleSelectedIds}
                   onToggleSelectItem={handleToggleSelectItem}
                   onToggleSelectListItems={handleToggleSelectListItems}
+                  listViewMode={listViewMode}
+                  onChangeListViewMode={onChangeListViewMode}
+                  onExportTasksPDF={
+                    currentUser.role !== 'visualizador' ? handleExportTasksPDF : undefined
+                  }
                 />
               </>
             )}

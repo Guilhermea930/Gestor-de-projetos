@@ -12,6 +12,7 @@ import { ITEM_TYPE_LABEL, PRIORITY_LABEL } from '../utils/format';
 interface TemplatesLibraryProps {
   templates: ListTemplate[];
   projects: Project[];
+  canDelete?: boolean;
   onCreateTemplate: (template: Omit<ListTemplate, 'id' | 'updatedAt' | 'createdBy'>) => void;
   onDeleteTemplate: (templateId: string) => void;
   onInstantiateTemplate: (templateId: string, projectId: string, listName: string) => void;
@@ -20,6 +21,7 @@ interface TemplatesLibraryProps {
 export function TemplatesLibrary({
   templates,
   projects,
+  canDelete = false,
   onCreateTemplate,
   onDeleteTemplate,
   onInstantiateTemplate,
@@ -31,6 +33,9 @@ export function TemplatesLibrary({
   const [targetProjectId, setTargetProjectId] = useState<string>(projects[0]?.id ?? '');
   const [customListName, setCustomListName] = useState<string>('');
   const [instantiatedNotice, setInstantiatedNotice] = useState<string | null>(null);
+  const resolvedTargetProjectId = projects.some((p) => p.id === targetProjectId)
+    ? targetProjectId
+    : (projects[0]?.id ?? '');
 
   // Builder state
   const [tplName, setTplName] = useState('');
@@ -108,24 +113,23 @@ export function TemplatesLibrary({
 
   const handleApplyTemplate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeTemplate || !targetProjectId) return;
+    if (!activeTemplate || !resolvedTargetProjectId) return;
     const listName = customListName.trim() || activeTemplate.name;
-    onInstantiateTemplate(activeTemplate.id, targetProjectId, listName);
+    onInstantiateTemplate(activeTemplate.id, resolvedTargetProjectId, listName);
     setCustomListName('');
-    const projName = projects.find((p) => p.id === targetProjectId)?.name ?? 'projeto';
+    const projName = projects.find((p) => p.id === resolvedTargetProjectId)?.name ?? 'projeto';
     setInstantiatedNotice(`Lista "${listName}" criada em ${projName}.`);
   };
 
   return (
-    <div className="p-6 max-w-[1180px] space-y-5">
+    <div className="w-full p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[18px] font-semibold text-[#111827]">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
             Biblioteca de Modelos
           </h1>
-          <p className="text-[13px] text-[#4B5563]">
-            Espaço exclusivo do Gestor para criar e instanciar estruturas padronizadas de
-            Etapas, Tarefas e Marcos.
+          <p className="text-[13px] text-[#4B5563] mt-0.5">
+            Crie e instancie estruturas padronizadas de Etapas, Tarefas e Marcos.
           </p>
         </div>
         <button
@@ -134,7 +138,7 @@ export function TemplatesLibrary({
             setIsCreating((v) => !v);
             setInstantiatedNotice(null);
           }}
-          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+          className="h-8 px-3 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>{isCreating ? 'Voltar aos modelos' : 'Novo Modelo'}</span>
@@ -371,14 +375,16 @@ export function TemplatesLibrary({
                       {tpl.description}
                     </p>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteTemplate(tpl.id)}
-                    aria-label={`Excluir modelo ${tpl.name}`}
-                    className="p-1 text-[#9CA3AF] hover:text-[#DC2626] cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTemplate(tpl.id)}
+                      aria-label={`Excluir modelo ${tpl.name}`}
+                      className="p-1 text-[#9CA3AF] hover:text-[#DC2626] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -458,15 +464,20 @@ export function TemplatesLibrary({
                       </label>
                       <select
                         id="apply-project"
-                        value={targetProjectId}
+                        value={resolvedTargetProjectId}
+                        disabled={projects.length === 0}
                         onChange={(e) => setTargetProjectId(e.target.value)}
-                        className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px]"
+                        className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] bg-white rounded-[2px] disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
                       >
-                        {projects.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
+                        {projects.length === 0 ? (
+                          <option value="">Nenhum projeto disponível</option>
+                        ) : (
+                          projects.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))
+                        )}
                       </select>
                     </div>
                     <div>
@@ -486,10 +497,16 @@ export function TemplatesLibrary({
                       />
                     </div>
                   </div>
+                  {projects.length === 0 && (
+                    <p className="text-[11px] text-[#6B7280]">
+                      Para aplicar um modelo em um projeto, você precisa ser Gestor ou Operador responsável do projeto.
+                    </p>
+                  )}
                   <div className="flex justify-end">
                     <button
                       type="submit"
-                      className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+                      disabled={!resolvedTargetProjectId}
+                      className="px-3.5 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>Aplicar Modelo no Projeto</span>

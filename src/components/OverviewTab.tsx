@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clock, FileText, Pencil, Star } from 'lucide-react';
+import { Clock, FileText, Star } from 'lucide-react';
 import type {
   ActivityEntry,
   ComputedProgress,
@@ -10,7 +10,6 @@ import type {
   WorkItem,
 } from '../types/pm';
 import { computeCollectionProgress } from '../domain/hierarchy';
-import { canManageStructure } from '../domain/permissions';
 import {
   countOverviewDeadlines,
   filterOverviewDemands,
@@ -58,11 +57,9 @@ export function OverviewTab({
   referenceDateISO,
   onOpenList,
   onOpenItem,
-  onOpenEditProject,
 }: OverviewTabProps) {
   const [demandFilter, setDemandFilter] = useState<OverviewDemandFilter>('all');
   const [isReportOpen, setIsReportOpen] = useState(false);
-  const isGestor = canManageStructure(currentUser.role);
   const projectProgress = computeCollectionProgress(items, allItems);
   const etapas = items.filter((i) => i.itemType === 'etapa');
   const tarefas = items.filter((i) => i.itemType === 'tarefa');
@@ -89,25 +86,27 @@ export function OverviewTab({
   );
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1180px] space-y-5 sm:space-y-6">
+    <div className="w-full p-4 sm:p-6 space-y-5">
       {/* Cabeçalho descritivo do Projeto */}
-      <div className="bg-white border border-[#E4E6EB] p-4 sm:p-5 rounded-[2px]">
+      <div className="bg-white border border-[#E4E6EB] p-4 sm:p-5 rounded-[4px]">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1 max-w-2xl min-w-0">
+          <div className="space-y-1 flex-1 min-w-0 max-w-4xl">
             <div className="text-[11px] font-medium text-[#6B7280]">
               {team ? team.name : 'Equipe'} · Criado em {formatShortDate(project.createdAt)}
             </div>
-            <h1 className="text-[18px] font-semibold text-[#111827]">{project.name}</h1>
+            <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
+              {project.name}
+            </h1>
             <p className="text-[13px] text-[#4B5563] leading-relaxed">
               {project.description || 'Sem descrição cadastrada para este projeto.'}
             </p>
           </div>
-          <div className="flex flex-wrap items-center sm:items-start justify-between sm:justify-end gap-4 sm:gap-6 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center sm:items-start justify-between sm:justify-end gap-4 sm:gap-6 w-full sm:w-auto shrink-0">
             {currentUser.role !== 'visualizador' && (
               <button
                 type="button"
                 onClick={() => setIsReportOpen(true)}
-                className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="h-8 px-3 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[4px] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>Gerar Relatório</span>
@@ -118,7 +117,7 @@ export function OverviewTab({
               <div className="text-[28px] font-semibold font-mono text-[#111827] tabular-nums leading-tight">
                 {projectProgress.percent}%
               </div>
-              <div className="w-36 sm:w-40 h-2 bg-[#E5E7EB] mt-1.5 rounded-[1px] overflow-hidden">
+              <div className="w-36 sm:w-40 h-2 bg-[#E5E7EB] mt-1.5 rounded-[2px] overflow-hidden">
                 <div
                   className="h-full bg-[#16A34A] transition-all"
                   style={{ width: `${projectProgress.percent}%` }}
@@ -249,21 +248,11 @@ export function OverviewTab({
           </div>
 
           {/* Operador responsável e equipe vinculada */}
-          <div className="bg-white border border-[#E4E6EB] rounded-[2px] px-4 py-3 space-y-3">
+          <div className="bg-white border border-[#E4E6EB] rounded-[4px] px-4 py-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-[12px] font-semibold text-[#111827]">
+              <h2 className="text-[13px] font-semibold text-[#111827]">
                 Responsabilidade e Equipe Vinculada
-              </div>
-              {isGestor && onOpenEditProject && (
-                <button
-                  type="button"
-                  onClick={() => onOpenEditProject(project.id)}
-                  className="text-[11px] font-medium text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <Pencil className="w-3 h-3" />
-                  <span>Editar equipe e responsáveis</span>
-                </button>
-              )}
+              </h2>
             </div>
             <div className="space-y-1">
               <div className="text-[11px] font-medium text-[#6B7280] flex items-center gap-1">

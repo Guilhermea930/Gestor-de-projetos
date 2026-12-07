@@ -39,6 +39,7 @@ export const ROLE_METADATA: Record<Role, RoleMetadata> = {
     capabilities: [
       'Executar e atualizar suas tarefas atribuídas nos projetos vinculados',
       'Quando responsável pelo projeto: editar planejamento, cronograma e direcionar tarefas',
+      'Inserir novos modelos na Biblioteca de Modelos (sem permissão para excluir)',
       'Concluir ou reabrir suas atividades e subir anexos',
       'Sem permissão para criar/excluir equipes ou projetos ou convidar usuários',
     ],
@@ -172,6 +173,10 @@ export function canEditScheduleStructure(
 }
 
 export function canManageTemplates(role: Role): boolean {
+  return role === 'gestor' || role === 'operador';
+}
+
+export function canDeleteTemplates(role: Role): boolean {
   return role === 'gestor';
 }
 

@@ -1,7 +1,6 @@
-import { BarChart3, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
+import { BarChart3, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import type { Project, Team, User } from '../types/pm';
 import {
-  canInviteUsers,
   canManageStructure,
   isProjectVisibleToUser,
   isUserResponsibleForProject,
@@ -35,12 +34,10 @@ export function TeamsView({
   onOpenCreateProject,
   onOpenEditProject,
   onOpenDeleteProject,
-  onOpenInviteUsers,
   onSelectProject,
   onSelectTeam,
 }: TeamsViewProps) {
   const isGestor = canManageStructure(currentUser.role);
-  const showInvite = canInviteUsers(currentUser.role) && Boolean(onOpenInviteUsers);
   const usersById = Object.fromEntries(users.map((u) => [u.id, u]));
 
   const visibleTeams = teams.filter(
@@ -51,38 +48,28 @@ export function TeamsView({
   );
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1120px] space-y-5">
+    <div className="w-full p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[18px] font-semibold text-[#111827]">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
             Equipes e Estrutura Organizacional
           </h1>
-          <p className="text-[13px] text-[#4B5563]">
+          <p className="text-[13px] text-[#4B5563] mt-0.5">
             Gerencie equipes, membros participantes e projetos vinculados.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {showInvite && (
-            <button
-              type="button"
-              onClick={onOpenInviteUsers}
-              className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F3F4F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Convidar Usuário</span>
-            </button>
-          )}
-          {isGestor && (
+        {isGestor && (
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onOpenCreateTeam}
-              className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-3 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Nova Equipe</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       <div className="space-y-4">
@@ -165,11 +152,11 @@ export function TeamsView({
                     Nenhum projeto visível nesta equipe.
                   </p>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
                     {teamProjects.map((proj) => (
                       <div
                         key={proj.id}
-                        className="border border-[#E4E6EB] hover:border-[#2563EB] bg-white rounded-[2px] transition-colors flex flex-col justify-between"
+                        className="border border-[#E4E6EB] hover:border-[#2563EB] bg-white rounded-[4px] transition-colors flex flex-col justify-between"
                       >
                         <button
                           type="button"

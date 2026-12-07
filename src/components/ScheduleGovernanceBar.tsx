@@ -68,7 +68,7 @@ export function ScheduleGovernanceBar({
     <>
       <div
         data-testid="schedule-governance-bar"
-        className={`mx-4 mt-3 px-3.5 py-2.5 border rounded-[2px] flex flex-wrap items-center justify-between gap-3 ${
+        className={`mx-4 sm:mx-5 mt-3 px-4 py-2.5 border rounded-[4px] flex flex-wrap items-center justify-between gap-3 ${
           status === 'em_planejamento'
             ? 'bg-[#EFF6FF] border-[#BFDBFE]'
             : status === 'em_vigor'

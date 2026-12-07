@@ -7,6 +7,7 @@ import {
   toggleWorkItemCompletion,
 } from './hierarchy';
 import {
+  canDeleteTemplates,
   canEditBreakdown,
   canManageStructure,
   canManageTemplates,
@@ -137,8 +138,12 @@ test('RBAC permissions enforce 4-role boundaries', () => {
 
   assert.equal(canManageStructure('gestor'), true);
   assert.equal(canManageTemplates('gestor'), true);
+  assert.equal(canDeleteTemplates('gestor'), true);
   assert.equal(canManageStructure('operador'), false);
-  assert.equal(canManageTemplates('operador'), false);
+  assert.equal(canManageTemplates('operador'), true);
+  assert.equal(canDeleteTemplates('operador'), false);
+  assert.equal(canManageTemplates('assistente'), false);
+  assert.equal(canManageTemplates('visualizador'), false);
 
   assert.equal(canUseScopeToggle('gestor'), true);
   assert.equal(canUseScopeToggle('operador'), true);

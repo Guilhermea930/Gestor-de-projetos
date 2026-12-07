@@ -100,10 +100,10 @@ export function TaskKanbanView({
       )?.id ?? '';
 
   return (
-    <div className="p-4">
+    <div className="flex-1 w-full p-4 sm:p-5 flex flex-col min-h-0">
       <div
         data-testid="kanban-board"
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 items-start"
+        className="flex-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5 items-stretch"
       >
         {KANBAN_COLUMNS.map((col) => {
           const colItems = grouped[col.status];
@@ -163,7 +163,7 @@ export function TaskKanbanView({
                   }
                 }
               }}
-              className={`bg-[#F7F8FA] border rounded-[2px] flex flex-col min-h-[340px] transition-colors ${
+              className={`bg-[#F7F8FA] border rounded-[4px] flex flex-col min-h-[420px] transition-colors ${
                 isDropActive
                   ? 'border-[#2563EB] bg-[#EFF6FF]'
                   : 'border-[#D1D5DB]'

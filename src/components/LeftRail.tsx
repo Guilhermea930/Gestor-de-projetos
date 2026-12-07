@@ -91,10 +91,10 @@ export function LeftRail({
     >
       <div className="flex flex-col items-center">
         <div
-          className="h-[46px] w-full flex items-center justify-center border-b border-[#272A30]"
+          className="h-[48px] w-full flex items-center justify-center border-b border-[#272A30]"
           title="MainProject"
         >
-          <span className="w-7 h-7 bg-[#2563EB] text-white text-xs font-bold flex items-center justify-center rounded-[2px] tracking-tight">
+          <span className="w-7 h-7 bg-[#2563EB] text-white text-[12px] font-bold flex items-center justify-center rounded-[4px] tracking-tight">
             MP
           </span>
         </div>

@@ -68,33 +68,33 @@ export function PersonalDemandsView({
 
   return (
     <div
-      className="flex-1 overflow-y-auto p-4 sm:p-6"
+      className="flex-1 w-full overflow-y-auto p-4 sm:p-6"
       data-testid="personal-demands-view"
     >
-      <div className="max-w-[820px] mx-auto space-y-5">
+      <div className="w-full space-y-5">
         {/* Cabeçalho */}
-        <div className="bg-white border border-[#E4E6EB] p-4 sm:p-5 rounded-[2px] flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
+        <div className="bg-white border border-[#E4E6EB] p-4 sm:p-5 rounded-[4px] flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1 flex-1 min-w-0 max-w-4xl">
             <div className="flex items-center gap-2 text-[11px] font-medium text-[#6B7280]">
               <ListChecks className="w-3.5 h-3.5 text-[#111827]" />
               <span>Lista Individual · {currentUser.name}</span>
             </div>
-            <h1 className="text-[18px] font-semibold text-[#111827]">
+            <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] leading-snug">
               Demandas Próprias
             </h1>
-            <p className="text-[12px] text-[#4B5563]">
+            <p className="text-[13px] text-[#4B5563] leading-relaxed">
               Lista rápida de tarefas pessoais sem prazo nem vínculo obrigatório a projeto. Suas conclusões são contabilizadas no painel da equipe.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 text-[12px] font-mono tabular-nums">
-            <div className="px-3 py-1.5 bg-[#F9FAFB] border border-[#E4E6EB] rounded-[2px]">
+          <div className="flex items-center gap-2.5 text-[12px] font-mono tabular-nums shrink-0">
+            <div className="px-3 py-1.5 bg-[#F9FAFB] border border-[#E4E6EB] rounded-[4px]">
               <span className="text-[#6B7280]">Pendentes: </span>
               <span className="font-semibold text-[#111827]" data-testid="personal-pending-count">
                 {pendingCount}
               </span>
             </div>
-            <div className="px-3 py-1.5 bg-[#F0FDF4] border border-[#BBF7D0] rounded-[2px]">
+            <div className="px-3 py-1.5 bg-[#F0FDF4] border border-[#BBF7D0] rounded-[4px]">
               <span className="text-[#15803D]">Concluídas: </span>
               <span className="font-semibold text-[#15803D]" data-testid="personal-completed-count">
                 {completedCount}
@@ -106,7 +106,7 @@ export function PersonalDemandsView({
         {/* Formulário de criação rápida */}
         <form
           onSubmit={handleSubmitNew}
-          className="bg-white border border-[#D1D5DB] p-3 rounded-[2px] flex items-center gap-2"
+          className="bg-white border border-[#D1D5DB] p-3 rounded-[4px] flex items-center gap-2"
         >
           <input
             type="text"
@@ -115,13 +115,13 @@ export function PersonalDemandsView({
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="Escreva uma demanda própria e pressione Enter para adicionar..."
-            className="flex-1 min-w-0 px-3 py-2 text-[13px] bg-white border border-[#D1D5DB] rounded-[2px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2563EB]"
+            className="flex-1 min-w-0 h-9 px-3 text-[13px] bg-white border border-[#D1D5DB] rounded-[4px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2563EB]"
           />
           <button
             type="submit"
             data-testid="personal-demand-submit"
             disabled={!newTitle.trim()}
-            className="px-3.5 py-2 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-45 rounded-[2px] flex items-center gap-1.5 shrink-0 cursor-pointer"
+            className="h-9 px-3.5 text-[12px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] disabled:opacity-45 rounded-[4px] flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Adicionar</span>

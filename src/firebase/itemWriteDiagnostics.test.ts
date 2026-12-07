@@ -5,6 +5,8 @@ import {
   evaluateCreateWorkItemRulePreconditions,
   evaluateMemberUidsConsistency,
   evaluateUpdateWorkItemRulePreconditions,
+  formatRuleEvaluationDiagnosticHint,
+  isMemberResponsibleForProjectDoc,
   WORK_ITEM_REQUIRED_FIELDS,
 } from './itemWriteDiagnostics';
 
@@ -277,5 +279,164 @@ test('evaluateUpdateWorkItemRulePreconditions enforces Tier 2b for linked-only o
   });
   assert.equal(responsibleStructural.ruleVerdict, 'likely_allowed');
 });
+
+test('isMemberResponsibleForProjectDoc and evaluators accept verified member profileId even when responsibleUids is empty', () => {
+  const projectWithEmptyUids = {
+    memberIds: ['prof-op-1', 'prof-op-2'],
+    responsibleOperatorIds: ['prof-op-1'],
+    responsibleUids: [],
+  };
+
+  assert.equal(
+    isMemberResponsibleForProjectDoc({
+      authUid: 'uid-op-1',
+      memberData: { status: 'ativo', role: 'operador', profileId: 'prof-op-1' },
+      projectData: projectWithEmptyUids,
+    }),
+    true
+  );
+
+  assert.equal(
+    isMemberResponsibleForProjectDoc({
+      authUid: 'uid-op-2',
+      memberData: { status: 'ativo', role: 'operador', profileId: 'prof-op-2' },
+      projectData: projectWithEmptyUids,
+    }),
+    false
+  );
+
+  const allowedCreate = evaluateCreateWorkItemRulePreconditions({
+    authUid: 'uid-op-1',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: {
+      readable: true,
+      exists: true,
+      data: { status: 'ativo', role: 'operador', profileId: 'prof-op-1' },
+    },
+    projectDoc: { readable: true, exists: true, data: projectWithEmptyUids },
+    listDoc: { readable: true, exists: true },
+    existingItemDoc: { readable: true, exists: false },
+    payload: {
+      id: 'item-prof-1',
+      tenantId: 'tenant-1',
+      projectId: 'proj-1',
+      listId: 'list-1',
+      ownerUid: 'uid-owner',
+      memberUids: ['uid-owner', 'uid-op-1'],
+    },
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-prof-1',
+  });
+  assert.equal(allowedCreate.ruleVerdict, 'likely_allowed');
+
+  const deniedCreate = evaluateCreateWorkItemRulePreconditions({
+    authUid: 'uid-op-2',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: {
+      readable: true,
+      exists: true,
+      data: { status: 'ativo', role: 'operador', profileId: 'prof-op-2' },
+    },
+    projectDoc: { readable: true, exists: true, data: projectWithEmptyUids },
+    listDoc: { readable: true, exists: true },
+    existingItemDoc: { readable: true, exists: false },
+    payload: {
+      id: 'item-prof-2',
+      tenantId: 'tenant-1',
+      projectId: 'proj-1',
+      listId: 'list-1',
+      ownerUid: 'uid-owner',
+      memberUids: ['uid-owner', 'uid-op-2'],
+    },
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-prof-2',
+  });
+  assert.equal(deniedCreate.ruleVerdict, 'likely_denied');
+  assert.ok(
+    formatRuleEvaluationDiagnosticHint(deniedCreate)?.includes('Operador responsável'),
+    'Expected Portuguese diagnostic hint for non-responsible operator'
+  );
+});
+
+test('evaluateUpdateWorkItemRulePreconditions enforces full 29-field parity while allowing legacy weight 0 and null optional fields', () => {
+  const validLegacyDoc = {
+    id: 'item-legacy-1',
+    tenantId: 'tenant-1',
+    listId: 'list-1',
+    projectId: 'proj-1',
+    parentId: null,
+    itemType: 'tarefa',
+    name: 'Atividade legada',
+    weight: 0,
+    startDate: null,
+    dueDate: '2026-12-31',
+    completedDate: null,
+    assigneeId: null,
+    description: '',
+    checklist: [],
+    breakdownEnabled: null,
+    breakdownItems: null,
+    priority: 'normal',
+    status: 'pendente',
+    completed: false,
+    attachments: [],
+    timeLogs: null,
+    history: [],
+    order: 0,
+    blockedByIds: null,
+    dependencies: null,
+    ownerUid: 'uid-owner',
+    memberUids: ['uid-owner', 'uid-gestor'],
+    createdAt: { seconds: 1700000000, nanoseconds: 0 },
+    updatedAt: { seconds: 1700000000, nanoseconds: 0 },
+  };
+
+  const legacyAllowed = evaluateUpdateWorkItemRulePreconditions({
+    authUid: 'uid-gestor',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'gestor' } },
+    existingItemDoc: { readable: true, exists: true, data: validLegacyDoc },
+    patchKeys: ['assigneeId', 'updatedAt'],
+    patchPayload: { assigneeId: 'u-1' },
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-legacy-1',
+  });
+  assert.equal(legacyAllowed.ruleVerdict, 'likely_allowed');
+  assert.deepEqual(legacyAllowed.failedChecks, []);
+
+  const invalidFields = evaluateUpdateWorkItemRulePreconditions({
+    authUid: 'uid-gestor',
+    emailVerified: true,
+    isAdmin: false,
+    memberDoc: { readable: true, exists: true, data: { status: 'ativo', role: 'gestor' } },
+    existingItemDoc: {
+      readable: true,
+      exists: true,
+      data: {
+        ...validLegacyDoc,
+        unexpectedLegacyKey: true,
+        weight: -5,
+        dueDate: '2026-12-31T23:59:59.999Z',
+        checklist: ['not-a-map'],
+        dependencies: ['not-a-map'],
+      },
+    },
+    patchKeys: ['assigneeId', 'updatedAt'],
+    patchPayload: { assigneeId: 'u-1' },
+    cleanTenantId: 'tenant-1',
+    cleanItemId: 'item-legacy-1',
+  });
+  assert.equal(invalidFields.ruleVerdict, 'likely_denied');
+  assert.ok(invalidFields.failedChecks.some((c) => c.includes('unexpected fields')));
+  assert.ok(invalidFields.failedChecks.some((c) => c.includes('invalid weight')));
+  assert.ok(invalidFields.failedChecks.some((c) => c.includes('invalid dueDate')));
+  assert.ok(invalidFields.failedChecks.some((c) => c.includes('invalid checklist')));
+  assert.ok(invalidFields.failedChecks.some((c) => c.includes('invalid dependencies')));
+});
+
+
 
 

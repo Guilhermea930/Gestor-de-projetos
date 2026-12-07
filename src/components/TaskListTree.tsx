@@ -1,11 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Diamond,
+  FileDown,
   GripVertical,
+  Layers,
   Lock,
   Paperclip,
   Pencil,
@@ -14,7 +17,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import type { ComputedProgress, ItemType, Project, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
+import type { ComputedProgress, ItemType, ListViewMode, Project, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
 import { getDependencySummary } from '../domain/dependencies';
 import { getEffectiveItemStatus } from '../domain/views';
 import {
@@ -41,6 +44,7 @@ import {
 } from '../domain/permissions';
 import { computeAssistantRecommendation } from '../domain/workload';
 import { AssigneePicker } from './AssigneePicker';
+import { ViewModeMenuButton } from './ViewModeMenuButton';
 import {
   ITEM_TYPE_LABEL,
   PRIORITY_COLOR,
@@ -93,6 +97,9 @@ interface TaskListTreeProps {
   selectedItemIds?: string[];
   onToggleSelectItem?: (itemId: string) => void;
   onToggleSelectListItems?: (itemIds: string[], selectAll: boolean) => void;
+  listViewMode?: ListViewMode;
+  onChangeListViewMode?: (mode: ListViewMode) => void;
+  onExportTasksPDF?: () => void;
 }
 
 export function TaskListTree({
@@ -121,6 +128,9 @@ export function TaskListTree({
   selectedItemIds = [],
   onToggleSelectItem,
   onToggleSelectListItems,
+  listViewMode,
+  onChangeListViewMode,
+  onExportTasksPDF,
 }: TaskListTreeProps) {
   const [collapsedNodes, setCollapsedNodes] = useState<Record<string, boolean>>({});
   const [quickDraftTitles, setQuickDraftTitles] = useState<Record<string, string>>({});
@@ -129,6 +139,28 @@ export function TaskListTree({
   const [referenceNowMs] = useState<number>(() => Date.now());
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ itemId: string; position: MovePosition } | null>(null);
+  const [openCreateMenuListId, setOpenCreateMenuListId] = useState<string | null>(null);
+  const createMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openCreateMenuListId) return;
+    const handlePointerDown = (ev: MouseEvent) => {
+      if (createMenuRef.current && !createMenuRef.current.contains(ev.target as Node)) {
+        setOpenCreateMenuListId(null);
+      }
+    };
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setOpenCreateMenuListId(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openCreateMenuListId]);
 
   const canCreate = canCreateItems(currentUser.role, project, currentUser);
   const canEditProjectLists = canManageProjectLists(currentUser.role, project, currentUser);
@@ -176,7 +208,7 @@ export function TaskListTree({
   }
 
   return (
-    <div className="p-3 sm:p-4 space-y-5">
+    <div className="w-full p-4 sm:p-5 space-y-5">
       {displayedLists.map((list) => {
         const listType = getListType(list);
         const listVersioned = isListVersioned(list);
@@ -767,10 +799,10 @@ export function TaskListTree({
           <section
             key={list.id}
             aria-label={`Lista ${list.name}`}
-            className="bg-white border border-[#D1D5DB] rounded-[2px] overflow-hidden"
+            className="bg-white border border-[#D1D5DB] rounded-[4px]"
           >
             {/* Cabeçalho da Lista */}
-            <div className="px-3 py-2.5 bg-[#F3F4F6] border-b border-[#D1D5DB] flex flex-wrap items-center justify-between gap-2">
+            <div className="px-3 py-2.5 bg-[#F3F4F6] border-b border-[#D1D5DB] rounded-t-[4px] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                 <h3 className="text-[13px] font-semibold text-[#111827] truncate">
                   {list.name}
@@ -831,43 +863,122 @@ export function TaskListTree({
                 </div>
               </div>
 
-              {canCreateForList && (
-                <div className="flex items-center gap-1.5">
-                  {allowedTypesForList.includes('etapa') && (
+              {(canCreateForList ||
+                (listViewMode && onChangeListViewMode) ||
+                onExportTasksPDF) && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onExportTasksPDF && (
                     <button
                       type="button"
-                      onClick={() =>
-                        onOpenCreateItem({
-                          listId: list.id,
-                          parentId: null,
-                          defaultType: 'etapa',
-                        })
-                      }
-                      className="px-2 py-1 text-[11px] font-medium bg-white border border-[#D1D5DB] text-[#111827] hover:bg-[#F9FAFB] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                      data-testid={`export-project-tasks-pdf-btn-${list.id}`}
+                      onClick={onExportTasksPDF}
+                      title="Exportar hierarquia de tarefas e marcos visíveis em PDF"
+                      aria-label="Exportar tarefas do projeto em PDF"
+                      className="h-7 w-7 inline-flex items-center justify-center bg-white text-[#374151] hover:text-[#111827] hover:bg-[#F9FAFB] border border-[#D1D5DB] rounded-[4px] transition-colors cursor-pointer shrink-0"
                     >
-                      <Plus className="w-3 h-3" />
-                      <span>Nova Etapa</span>
+                      <FileDown className="w-3.5 h-3.5" />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenCreateItem({
-                        listId: list.id,
-                        parentId: null,
-                        defaultType: 'tarefa',
-                      })
-                    }
-                    className="px-2 py-1 text-[11px] font-medium bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[2px] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>Nova Tarefa</span>
-                  </button>
+                  {listViewMode && onChangeListViewMode && (
+                    <ViewModeMenuButton
+                      mode={listViewMode}
+                      onChange={onChangeListViewMode}
+                      testId={`list-view-mode-trigger-${list.id}`}
+                    />
+                  )}
+                  {canCreateForList && (
+                    <div
+                      ref={openCreateMenuListId === list.id ? createMenuRef : null}
+                      className="relative shrink-0"
+                    >
+                      <button
+                        type="button"
+                        data-testid={`list-add-menu-trigger-${list.id}`}
+                        onClick={() =>
+                          setOpenCreateMenuListId((prev) => (prev === list.id ? null : list.id))
+                        }
+                        aria-label={`Adicionar item em ${list.name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={openCreateMenuListId === list.id}
+                        title="Adicionar etapa, marco ou tarefa"
+                        className="h-7 w-7 inline-flex items-center justify-center bg-[#18191C] text-white hover:bg-[#2C2E33] rounded-[4px] transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+
+                      {openCreateMenuListId === list.id && (
+                        <div
+                          role="menu"
+                          aria-label={`Escolher tipo de item para ${list.name}`}
+                          data-testid={`list-add-menu-${list.id}`}
+                          className="absolute right-0 top-full mt-1.5 w-48 z-30 bg-white border border-[#D1D5DB] rounded-[4px] shadow-md py-1"
+                        >
+                          <div className="px-2.5 py-1 text-[11px] font-medium text-[#6B7280] border-b border-[#F1F3F5]">
+                            O que deseja adicionar?
+                          </div>
+                          {allowedTypesForList.includes('etapa') && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenCreateMenuListId(null);
+                                onOpenCreateItem({
+                                  listId: list.id,
+                                  parentId: null,
+                                  defaultType: 'etapa',
+                                });
+                              }}
+                              className="w-full px-2.5 py-1.5 text-left text-[12px] font-medium text-[#111827] hover:bg-[#F3F4F6] flex items-center gap-2 transition-colors cursor-pointer"
+                            >
+                              <Layers className="w-3.5 h-3.5 text-[#4B5563] shrink-0" />
+                              <span>Etapa</span>
+                            </button>
+                          )}
+                          {allowedTypesForList.includes('marco') && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenCreateMenuListId(null);
+                                onOpenCreateItem({
+                                  listId: list.id,
+                                  parentId: null,
+                                  defaultType: 'marco',
+                                });
+                              }}
+                              className="w-full px-2.5 py-1.5 text-left text-[12px] font-medium text-[#111827] hover:bg-[#F3F4F6] flex items-center gap-2 transition-colors cursor-pointer"
+                            >
+                              <Diamond className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
+                              <span>Marco</span>
+                            </button>
+                          )}
+                          {allowedTypesForList.includes('tarefa') && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenCreateMenuListId(null);
+                                onOpenCreateItem({
+                                  listId: list.id,
+                                  parentId: null,
+                                  defaultType: 'tarefa',
+                                });
+                              }}
+                              className="w-full px-2.5 py-1.5 text-left text-[12px] font-medium text-[#111827] hover:bg-[#F3F4F6] flex items-center gap-2 transition-colors cursor-pointer"
+                            >
+                              <CheckSquare className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                              <span>Tarefa</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-b-[4px]">
               <div className="min-w-[980px]">
                 {/* Cabeçalho das Colunas */}
                 <div className="grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-1.5 bg-[#FAFAFA] border-b border-[#E5E7EB] text-[11px] font-medium text-[#6B7280]">
