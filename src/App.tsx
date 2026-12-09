@@ -116,6 +116,15 @@ import {
   updateProjectRecord,
   updateTeamRecord,
 } from './domain/structure';
+import { buildUpdatedTemplateRecord } from './domain/templates';
+import {
+  RECURRENCE_SHORT_LABEL,
+  buildNextRecurringWorkItem,
+  canItemTypeUseRecurrence,
+  canListUseRecurrence,
+  shouldSpawnNextRecurringItem,
+} from './domain/recurrence';
+import { buildWorkItemsFromSpreadsheetImport } from './domain/spreadsheetImport';
 import { addDaysISO, nowTimestamp } from './utils/format';
 import { LeftRail, type MainSection } from './components/LeftRail';
 import { Sidebar } from './components/Sidebar';
@@ -132,6 +141,7 @@ import { SuperAdminTenantsView } from './components/SuperAdminTenantsView';
 import { TenantUsersView, type InviteActionOutcome } from './components/TenantUsersView';
 import { DailyDigestModal } from './components/DailyDigestModal';
 import { PersonalDemandsView } from './components/PersonalDemandsView';
+import { UserManualView } from './components/UserManualView';
 import {
   InviteAccountMismatchScreen,
   PendingInviteScreen,
@@ -176,6 +186,7 @@ import {
   updateProjectInFirestore,
   updateTaskListInFirestore,
   updateTeamInFirestore,
+  updateTemplateInFirestore,
   updateTenantRulesInFirestore,
   updateTenantUserRoleInFirestore,
   updateTenantUserStatusInFirestore,
@@ -385,6 +396,7 @@ export default function App() {
 
   // Navigation & UI state
   const [activeSection, setActiveSection] = useState<MainSection>('tenants');
+  const lastNonManualSectionRef = useRef<MainSection>('project');
   const [selectedTeamId, setSelectedTeamId] = useState<string>('');
   const [teamTab, setTeamTab] = useState<TeamTab>('overview');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
@@ -1599,6 +1611,88 @@ export default function App() {
     setActiveSection('tenants');
   };
 
+  const applyRecurrenceSpawns = (
+    prevSnapshot: WorkItem[],
+    completedItems: WorkItem[],
+    completedIds: string[]
+  ): { nextItems: WorkItem[]; spawnedItems: WorkItem[] } => {
+    if (completedIds.length === 0) {
+      return { nextItems: completedItems, spawnedItems: [] };
+    }
+    const prevById = new Map(prevSnapshot.map((i) => [i.id, i]));
+    const existingIds = new Set(completedItems.map((i) => i.id));
+    let workingItems = completedItems;
+    const spawnedItems: WorkItem[] = [];
+    const stamp = nowTimestamp();
+
+    for (const id of completedIds) {
+      const prevItem = prevById.get(id);
+      if (!prevItem) continue;
+      const list = listsById[prevItem.listId];
+      if (!shouldSpawnNextRecurringItem({ prevItem, nextCompleted: true, list })) {
+        continue;
+      }
+
+      let newId = `item-rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      while (existingIds.has(newId)) {
+        newId = `item-rec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      }
+      existingIds.add(newId);
+
+      const siblingsCount = workingItems.filter(
+        (it) => it.listId === prevItem.listId && it.parentId === prevItem.parentId
+      ).length;
+
+      const { updatedSourceRecurrence, nextItem } = buildNextRecurringWorkItem({
+        sourceItem: prevItem,
+        newId,
+        order: siblingsCount + 1,
+        referenceDateISO: todayISO,
+        actorId: workspaceActor.id,
+        actorName: workspaceActor.name,
+        timestamp: stamp,
+      });
+
+      workingItems = workingItems.map((it) =>
+        it.id === prevItem.id ? { ...it, recurrence: updatedSourceRecurrence } : it
+      );
+      workingItems = [...workingItems, nextItem];
+      spawnedItems.push(nextItem);
+    }
+
+    return { nextItems: workingItems, spawnedItems };
+  };
+
+  const persistSpawnedRecurringItems = (spawnedItems: WorkItem[], sourceLabel?: string) => {
+    if (spawnedItems.length === 0 || !activeWorkspaceTenantId) return;
+    const { ownerUid, memberUids } = getTenantOwnerAndMembers(activeWorkspaceTenantId);
+    const tId = activeWorkspaceTenantId;
+    if (spawnedItems.length === 1) {
+      const single = spawnedItems[0];
+      void createWorkItemInFirestore(single, tId, ownerUid, memberUids).catch((err) => {
+        setItems((prev) => prev.filter((it) => it.id !== single.id), 'recurrence:rollback');
+        setSyncError(formatActionError(err, 'Falha ao salvar a próxima ocorrência recorrente.'));
+      });
+    } else {
+      void createWorkItemsBatchInFirestore(spawnedItems, tId, ownerUid, memberUids).catch((err) => {
+        const spawnedIdSet = new Set(spawnedItems.map((s) => s.id));
+        setItems((prev) => prev.filter((it) => !spawnedIdSet.has(it.id)), 'recurrence:rollback');
+        setSyncError(formatActionError(err, 'Falha ao salvar as próximas ocorrências recorrentes.'));
+      });
+    }
+    const first = spawnedItems[0];
+    const freqLabel = first.recurrence?.frequency
+      ? RECURRENCE_SHORT_LABEL[first.recurrence.frequency]
+      : 'recorrente';
+    logActivity(
+      'Ocorrência recorrente gerada',
+      spawnedItems.length === 1
+        ? `Gerou automaticamente a próxima ocorrência (${freqLabel}) de "${sourceLabel ?? first.name}" para ${first.dueDate ?? 'sem prazo'}.`
+        : `Gerou automaticamente ${spawnedItems.length} próximas ocorrências recorrentes.`,
+      first.projectId
+    );
+  };
+
   const handleToggleComplete = (itemId: string) => {
     if (isTenantBlocked) return;
     const prevSnapshot = itemsRef.current;
@@ -1622,7 +1716,10 @@ export default function App() {
     ) {
       return;
     }
-    const nextItems = toggleWorkItemCompletion(prevSnapshot, itemId, nextCompleted, todayISO);
+    const toggledItems = toggleWorkItemCompletion(prevSnapshot, itemId, nextCompleted, todayISO);
+    const { nextItems, spawnedItems } = nextCompleted
+      ? applyRecurrenceSpawns(prevSnapshot, toggledItems, [itemId])
+      : { nextItems: toggledItems, spawnedItems: [] };
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleToggleComplete');
     logActivity(
@@ -1633,6 +1730,9 @@ export default function App() {
       nextItems,
       prevSnapshot
     );
+    if (spawnedItems.length > 0) {
+      persistSpawnedRecurringItems(spawnedItems, target.name);
+    }
   };
 
   const handleChangeItemStatus = (itemId: string, nextStatus: ItemStatus) => {
@@ -1668,7 +1768,7 @@ export default function App() {
       if (depSummary.isFinishBlocked) {
         return;
       }
-      const nextItems = !target.completed
+      const toggledItems = !target.completed
         ? toggleWorkItemCompletion(prevSnapshot, itemId, true, todayISO)
         : prevSnapshot.map((it) =>
             it.id === itemId
@@ -1679,6 +1779,9 @@ export default function App() {
                 }
               : it
           );
+      const { nextItems, spawnedItems } = !target.completed
+        ? applyRecurrenceSpawns(prevSnapshot, toggledItems, [itemId])
+        : { nextItems: toggledItems, spawnedItems: [] };
       itemsRef.current = nextItems;
       setItems(nextItems, 'handleChangeItemStatus');
       logActivity(
@@ -1689,6 +1792,9 @@ export default function App() {
         nextItems,
         prevSnapshot
       );
+      if (spawnedItems.length > 0) {
+        persistSpawnedRecurringItems(spawnedItems, target.name);
+      }
       return;
     }
 
@@ -1875,7 +1981,8 @@ export default function App() {
       patch.description !== undefined ||
       patch.completed !== undefined ||
       patch.completedDate !== undefined ||
-      patch.timeLogs !== undefined;
+      patch.timeLogs !== undefined ||
+      patch.recurrence !== undefined;
     if (
       touchesOperational &&
       !canEditOperationalFields(
@@ -1885,6 +1992,11 @@ export default function App() {
         projectsById[target.projectId]
       )
     ) {
+      return;
+    }
+
+    const resultingItemType = patch.itemType ?? target.itemType;
+    if (patch.recurrence && !canItemTypeUseRecurrence(resultingItemType, targetList)) {
       return;
     }
 
@@ -1916,6 +2028,9 @@ export default function App() {
     }
 
     const normalizedPatch: Partial<WorkItem> = { ...patch };
+    if (resultingItemType !== 'tarefa' && (target.recurrence || normalizedPatch.recurrence)) {
+      normalizedPatch.recurrence = null;
+    }
     if (patch.completedDate === undefined) {
       if (patch.status === 'encerrado') {
         normalizedPatch.completedDate = target.completedDate ?? todayISO;
@@ -1928,17 +2043,23 @@ export default function App() {
       }
     }
 
-    let nextItems: WorkItem[];
+    let baseNextItems: WorkItem[];
     if (normalizedPatch.completed !== undefined && normalizedPatch.completed !== target.completed) {
       const merged = prevSnapshot.map((it) =>
         it.id === itemId ? { ...it, ...normalizedPatch } : it
       );
-      nextItems = toggleWorkItemCompletion(merged, itemId, normalizedPatch.completed, todayISO);
+      baseNextItems = toggleWorkItemCompletion(merged, itemId, normalizedPatch.completed, todayISO);
     } else {
-      nextItems = prevSnapshot.map((it) =>
+      baseNextItems = prevSnapshot.map((it) =>
         it.id === itemId ? { ...it, ...normalizedPatch } : it
       );
     }
+
+    const completedNow = normalizedPatch.completed === true && !target.completed;
+    const { nextItems, spawnedItems } = completedNow
+      ? applyRecurrenceSpawns(prevSnapshot, baseNextItems, [itemId])
+      : { nextItems: baseNextItems, spawnedItems: [] };
+
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleUpdateItem');
 
@@ -1946,6 +2067,9 @@ export default function App() {
       logActivity(logAction, logDetail, target.projectId, target.id, nextItems, prevSnapshot);
     } else if (activeWorkspaceTenantId) {
       persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
+    }
+    if (spawnedItems.length > 0) {
+      persistSpawnedRecurringItems(spawnedItems, target.name);
     }
   };
 
@@ -2800,7 +2924,7 @@ export default function App() {
       return;
     }
     const liveProgressMap = computeAllProgress(prevSnapshot);
-    const { nextItems, updatedIds } = applyBulkStatusChange({
+    const { nextItems: bulkItems, updatedIds } = applyBulkStatusChange({
       items: prevSnapshot,
       selectedIds: itemIds,
       nextStatus,
@@ -2811,6 +2935,11 @@ export default function App() {
       completedDateISO: todayISO,
     });
     if (updatedIds.length === 0) return;
+
+    const { nextItems, spawnedItems } =
+      nextStatus === 'concluido'
+        ? applyRecurrenceSpawns(prevSnapshot, bulkItems, updatedIds)
+        : { nextItems: bulkItems, spawnedItems: [] };
 
     const firstTarget = prevSnapshot.find((i) => i.id === updatedIds[0]);
     itemsRef.current = nextItems;
@@ -2825,6 +2954,9 @@ export default function App() {
         `Atualizou ${updatedIds.length} item(ns) para ${nextStatus.replace('_', ' ')}.`,
         firstTarget.projectId
       );
+    }
+    if (spawnedItems.length > 0) {
+      persistSpawnedRecurringItems(spawnedItems);
     }
   };
 
@@ -2844,7 +2976,7 @@ export default function App() {
     }
     const projectLists = tenantLists.filter((l) => l.projectId === projectId);
     const gov = getProjectGovernance(projectId);
-    const { nextItems, movedIds } = applyBulkMoveToList({
+    const { nextItems: movedItems, movedIds } = applyBulkMoveToList({
       items: prevSnapshot,
       selectedIds: itemIds,
       targetListId,
@@ -2858,6 +2990,13 @@ export default function App() {
     if (movedIds.length === 0) return;
 
     const targetList = listsById[targetListId];
+    const movedIdSet = new Set(movedIds);
+    const nextItems =
+      targetList && !canListUseRecurrence(targetList)
+        ? movedItems.map((it) =>
+            movedIdSet.has(it.id) && it.recurrence ? { ...it, recurrence: null } : it
+          )
+        : movedItems;
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleBulkMoveToList');
     if (activeWorkspaceTenantId) {
@@ -3155,6 +3294,22 @@ export default function App() {
       setLists(prevLists);
       setSyncError(formatActionError(err, 'Falha ao atualizar lista no servidor.'));
     });
+
+    // Garantir que listas alteradas para Cronograma não mantenham tarefas recorrentes
+    if (nextListType === 'cronograma' && prevType !== 'cronograma') {
+      const prevItemsSnap = itemsRef.current;
+      const hasRecurring = prevItemsSnap.some(
+        (it) => it.listId === updatedList.id && Boolean(it.recurrence)
+      );
+      if (hasRecurring) {
+        const cleanedItems = prevItemsSnap.map((it) =>
+          it.listId === updatedList.id && it.recurrence ? { ...it, recurrence: null } : it
+        );
+        itemsRef.current = cleanedItems;
+        setItems(cleanedItems, 'handleUpdateList:stripRecurrence');
+        persistItemsDiff(prevItemsSnap, cleanedItems, activeWorkspaceTenantId);
+      }
+    }
 
     const LIST_TYPE_LABEL: Record<ListType, string> = {
       cronograma: 'Lista Cronograma',
@@ -4386,10 +4541,28 @@ export default function App() {
         prev.globalSearch ? { ...prev, globalSearch: false } : prev
       );
     }
+    if (sec !== 'manual') {
+      lastNonManualSectionRef.current = sec;
+    }
     setActiveSection(sec);
     setDrawerItemId(null);
     setDrawerCloseBlockedToken(0);
     setMobileNavOpen(false);
+  };
+
+  const handleToggleManual = () => {
+    if (activeSection === 'manual') {
+      const fallbackSec: MainSection =
+        lastNonManualSectionRef.current && lastNonManualSectionRef.current !== 'manual'
+          ? lastNonManualSectionRef.current
+          : canManageTenants(currentUser.role) && !activeWorkspaceTenantId
+            ? 'tenants'
+            : 'project';
+      handleSelectMainSection(fallbackSec);
+      return;
+    }
+    lastNonManualSectionRef.current = activeSection;
+    handleSelectMainSection('manual');
   };
 
   const handleSelectTeamFromSidebar = (teamId: string) => {
@@ -4519,6 +4692,7 @@ export default function App() {
           }
           onBackToTenants={currentUser.role === 'superadmin' ? handleExitTenant : undefined}
           onOpenMobileMenu={() => setMobileNavOpen(true)}
+          onOpenManual={handleToggleManual}
           onOpenQuickAction={() => {
             if (isTenantBlocked || activeSection === 'templates') return;
             if (activeProject) {
@@ -4605,7 +4779,9 @@ export default function App() {
               </button>
             </div>
           )}
-          {isTenantBlocked ? (
+          {activeSection === 'manual' ? (
+            <UserManualView onBack={handleToggleManual} />
+          ) : isTenantBlocked ? (
             <div
               data-testid="tenant-deactivated-banner"
               className="m-6 p-6 bg-white dark:bg-[#161B22] border border-[#FECACA] dark:border-[#B91C1C]/50 rounded-[2px] max-w-xl space-y-2"
@@ -4756,6 +4932,45 @@ export default function App() {
                   }
                   onMarkReportSent={handleMarkMonthlyReportSent}
                   onMoveWorkItem={handleMoveWorkItem}
+                  onSaveListAsTemplate={
+                    canManageTemplates(workspaceActor.role)
+                      ? (tplData) => {
+                          if (isTenantBlocked || !activeWorkspaceTenantId) return;
+                          const newTpl: ListTemplate = {
+                            ...tplData,
+                            id: `tpl-${Date.now()}`,
+                            tenantId: activeWorkspaceTenantId,
+                            updatedAt: todayISO,
+                            createdBy: currentUser.name,
+                          };
+                          setTemplates((prev) => [newTpl, ...prev]);
+                          const { ownerUid, memberUids } = getTenantOwnerAndMembers(
+                            activeWorkspaceTenantId
+                          );
+                          void createTemplateInFirestore(
+                            newTpl,
+                            activeWorkspaceTenantId,
+                            ownerUid,
+                            memberUids
+                          ).catch(() => {
+                            setTemplates((prev) => prev.filter((t) => t.id !== newTpl.id));
+                            setSyncError(
+                              'Não foi possível salvar o modelo na Biblioteca de Modelos. Tente novamente.'
+                            );
+                          });
+                          logActivity(
+                            'Modelo criado a partir de lista',
+                            `Modelo "${newTpl.name}" salvo com ${newTpl.items.length} itens.`,
+                            activeProject.id
+                          );
+                        }
+                      : undefined
+                  }
+                  onOpenTemplatesLibrary={
+                    canManageTemplates(workspaceActor.role)
+                      ? () => setActiveSection('templates')
+                      : undefined
+                  }
                 />
               )}
 
@@ -4972,7 +5187,58 @@ export default function App() {
                         };
                         setTemplates((prev) => [newTpl, ...prev]);
                         const { ownerUid, memberUids } = getTenantOwnerAndMembers(activeWorkspaceTenantId);
-                        void createTemplateInFirestore(newTpl, activeWorkspaceTenantId, ownerUid, memberUids);
+                        void createTemplateInFirestore(newTpl, activeWorkspaceTenantId, ownerUid, memberUids).catch(
+                          () => {
+                            setTemplates((prev) => prev.filter((t) => t.id !== newTpl.id));
+                            setSyncError(
+                              'Não foi possível salvar o novo modelo. Tente novamente.'
+                            );
+                          }
+                        );
+                        logActivity(
+                          'Modelo criado',
+                          `Modelo "${newTpl.name}" salvo na Biblioteca de Modelos (${newTpl.items.length} itens).`
+                        );
+                        return newTpl.id;
+                      }}
+                      onUpdateTemplate={(templateId, tplData) => {
+                        if (
+                          isTenantBlocked ||
+                          !activeWorkspaceTenantId ||
+                          !canManageTemplates(workspaceActor.role)
+                        ) {
+                          return;
+                        }
+                        const existing = templates.find((t) => t.id === templateId);
+                        if (!existing) return;
+                        const updatedTpl = buildUpdatedTemplateRecord(
+                          existing,
+                          tplData,
+                          todayISO
+                        );
+                        setTemplates((prev) =>
+                          prev.map((t) => (t.id === templateId ? updatedTpl : t))
+                        );
+                        const { ownerUid, memberUids } = getTenantOwnerAndMembers(
+                          activeWorkspaceTenantId
+                        );
+                        void updateTemplateInFirestore(
+                          updatedTpl,
+                          activeWorkspaceTenantId,
+                          ownerUid,
+                          memberUids
+                        ).catch(() => {
+                          setTemplates((prev) =>
+                            prev.map((t) => (t.id === templateId ? existing : t))
+                          );
+                          setSyncError(
+                            'Não foi possível salvar as alterações do modelo. Tente novamente.'
+                          );
+                        });
+                        logActivity(
+                          'Modelo atualizado',
+                          `Modelo "${updatedTpl.name}" atualizado (${updatedTpl.items.length} itens).`
+                        );
                       }}
                       onDeleteTemplate={(templateId) => {
                         if (
@@ -5340,7 +5606,15 @@ export default function App() {
           setActiveSection('project');
           setModal({ kind: 'none' });
         }}
-        onCreateList={({ projectId, name, description, templateId, listType, versioned }) => {
+        onCreateList={({
+          projectId,
+          name,
+          description,
+          templateId,
+          listType,
+          versioned,
+          importedData,
+        }) => {
           if (
             isTenantBlocked ||
             !canManageProjectLists(workspaceActor.role, projectsById[projectId], workspaceActor) ||
@@ -5362,8 +5636,9 @@ export default function App() {
             );
           } else {
             const projLists = tenantLists.filter((l) => l.projectId === projectId);
+            const newListId = `list-${Date.now()}`;
             const newList: TaskList = {
-              id: `list-${Date.now()}`,
+              id: newListId,
               tenantId: activeWorkspaceTenantId,
               projectId,
               name,
@@ -5375,9 +5650,54 @@ export default function App() {
             setLists((prev) => [...prev, newList]);
             setSelectedListId(newList.id);
             const { ownerUid, memberUids } = getTenantOwnerAndMembers(activeWorkspaceTenantId);
-            void createTaskListInFirestore(newList, ownerUid, memberUids).catch((err) => {
-              setSyncError(formatActionError(err, 'Falha ao criar lista no servidor.'));
-            });
+
+            const hasImportedItems = Boolean(importedData && importedData.items.length > 0);
+            const importedWorkItems: WorkItem[] = hasImportedItems
+              ? buildWorkItemsFromSpreadsheetImport({
+                  items: importedData!.items,
+                  explicitDueDatesByTempId: importedData!.explicitDueDatesByTempId,
+                  tenantId: activeWorkspaceTenantId,
+                  projectId,
+                  listId: newListId,
+                  referenceDateISO: todayISO,
+                  actorId: currentUser.id,
+                  actorName: currentUser.name,
+                  timestamp: nowTimestamp(),
+                  idPrefix: `imp-${Date.now()}`,
+                })
+              : [];
+
+            if (importedWorkItems.length > 0) {
+              const prevSnap = itemsRef.current;
+              const nextWithImported = [...prevSnap, ...importedWorkItems];
+              itemsRef.current = nextWithImported;
+              setItems(nextWithImported, 'onCreateList:spreadsheetImport');
+            }
+
+            const tId = activeWorkspaceTenantId;
+            void createTaskListInFirestore(newList, ownerUid, memberUids)
+              .then(() => {
+                if (importedWorkItems.length > 0) {
+                  return createWorkItemsBatchInFirestore(
+                    importedWorkItems,
+                    tId,
+                    ownerUid,
+                    memberUids
+                  );
+                }
+                return undefined;
+              })
+              .catch((err) => {
+                if (importedWorkItems.length > 0) {
+                  const importedIds = new Set(importedWorkItems.map((i) => i.id));
+                  setItems(
+                    (prev) => prev.filter((it) => !importedIds.has(it.id)),
+                    'onCreateList:spreadsheetImport:rollback'
+                  );
+                }
+                setSyncError(formatActionError(err, 'Falha ao criar lista no servidor.'));
+              });
+
             const listTypeLabel =
               resolvedListType === 'cronograma'
                 ? 'Lista Cronograma'
@@ -5385,8 +5705,10 @@ export default function App() {
                   ? 'Tarefas adicionais'
                   : 'Ações extras';
             logActivity(
-              'Lista criada',
-              `Criou a lista "${name}" (${listTypeLabel}).`,
+              importedWorkItems.length > 0 ? 'Lista importada via planilha' : 'Lista criada',
+              importedWorkItems.length > 0
+                ? `Criou a lista "${name}" (${listTypeLabel}) com ${importedWorkItems.length} item(ns) importados.`
+                : `Criou a lista "${name}" (${listTypeLabel}).`,
               projectId
             );
           }
@@ -5408,6 +5730,7 @@ export default function App() {
           description,
           blockedByIds,
           dependencies,
+          recurrenceFrequency,
         }) => {
           const prevSnapshot = itemsRef.current;
           const targetList = listsById[listId];
@@ -5467,6 +5790,15 @@ export default function App() {
               : itemType === 'etapa'
                 ? 1
                 : undefined;
+          const safeRecurrence =
+            recurrenceFrequency && canItemTypeUseRecurrence(itemType, targetList)
+              ? {
+                  frequency: recurrenceFrequency,
+                  lastSpawnedItemId: null,
+                  originItemId: null,
+                  occurrenceNumber: 1,
+                }
+              : null;
           const newItem: WorkItem = {
             id: newId,
             tenantId: tId || undefined,
@@ -5491,6 +5823,7 @@ export default function App() {
             timeLogs: [],
             blockedByIds: safeBlockedByIds,
             dependencies: normalizedDeps,
+            recurrence: safeRecurrence,
             history: [
               {
                 id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,

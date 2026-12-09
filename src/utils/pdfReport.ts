@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import type { ExecutiveStatusReportData } from '../domain/executiveStatusReport';
 import { formatBRDate, type OverviewReportData } from '../domain/reports';
 import type { ProjectTasksExportData } from '../domain/projectTasksExport';
 import type { Project, ProjectPlanning } from '../types/pm';
@@ -1584,4 +1585,401 @@ export function exportPlanningReportPDF(params: {
     .replace(/^_|_$/g, '');
   doc.save(`planejamento_${slug || 'projeto'}.pdf`);
 }
+
+export function buildExecutiveStatusReportPDFDoc(
+  report: ExecutiveStatusReportData
+): jsPDF {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  let y = MARGIN_TOP;
+
+  const ensureSpace = (neededMm: number) => {
+    if (y + neededMm > PAGE_HEIGHT - MARGIN_BOTTOM) {
+      doc.addPage();
+      y = MARGIN_TOP;
+    }
+  };
+
+  const drawSectionHeading = (title: string) => {
+    ensureSpace(12);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(17, 24, 39);
+    doc.text(sanitizeWinAnsi(title), MARGIN_X, y);
+    y += 2;
+    doc.setDrawColor(209, 213, 219);
+    doc.setLineWidth(0.35);
+    doc.line(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y);
+    y += 4.8;
+  };
+
+  const drawTable = (
+    headers: { label: string; width: number; align?: 'left' | 'right' }[],
+    rows: string[][],
+    emptyText: string
+  ) => {
+    if (rows.length === 0) {
+      ensureSpace(10);
+      doc.setDrawColor(228, 230, 235);
+      doc.setFillColor(249, 250, 251);
+      doc.rect(MARGIN_X, y, CONTENT_WIDTH, 8, 'FD');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.2);
+      doc.setTextColor(107, 114, 128);
+      doc.text(sanitizeWinAnsi(emptyText), MARGIN_X + 3, y + 5.2);
+      y += 10.5;
+      return;
+    }
+
+    const drawHeaderRow = () => {
+      ensureSpace(9);
+      doc.setFillColor(243, 244, 246);
+      doc.setDrawColor(209, 213, 219);
+      doc.rect(MARGIN_X, y, CONTENT_WIDTH, 6.5, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(75, 85, 99);
+      let x = MARGIN_X;
+      for (const col of headers) {
+        const text = sanitizeWinAnsi(col.label);
+        if (col.align === 'right') {
+          doc.text(text, x + col.width - 2.2, y + 4.4, { align: 'right' });
+        } else {
+          doc.text(text, x + 2.2, y + 4.4);
+        }
+        x += col.width;
+      }
+      y += 6.5;
+    };
+
+    drawHeaderRow();
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+
+    for (const row of rows) {
+      const wrappedCells = headers.map((col, idx) =>
+        doc.splitTextToSize(sanitizeWinAnsi(row[idx] ?? '-'), col.width - 4.4)
+      );
+      const maxLines = Math.max(1, ...wrappedCells.map((l) => l.length));
+      const rowH = Math.max(6.4, maxLines * 3.8 + 2.6);
+      if (y + rowH > PAGE_HEIGHT - MARGIN_BOTTOM) {
+        doc.addPage();
+        y = MARGIN_TOP;
+        drawHeaderRow();
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.2);
+      }
+
+      doc.setDrawColor(235, 238, 242);
+      doc.setFillColor(255, 255, 255);
+      doc.rect(MARGIN_X, y, CONTENT_WIDTH, rowH, 'FD');
+
+      let x = MARGIN_X;
+      headers.forEach((col, idx) => {
+        doc.setTextColor(17, 24, 39);
+        wrappedCells[idx].forEach((line: string, lineIdx: number) => {
+          if (col.align === 'right') {
+            doc.text(line, x + col.width - 2.2, y + 4.1 + lineIdx * 3.8, { align: 'right' });
+          } else {
+            doc.text(line, x + 2.2, y + 4.1 + lineIdx * 3.8);
+          }
+        });
+        x += col.width;
+      });
+      y += rowH;
+    }
+
+    y += 4.5;
+  };
+
+  // --- CABEÇALHO EXECUTIVO ---
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(107, 114, 128);
+  doc.text(
+    sanitizeWinAnsi(`${report.teamName} · Status Report Executivo`),
+    MARGIN_X,
+    y
+  );
+  doc.text(
+    sanitizeWinAnsi(`Emitido por: ${report.authorName}`),
+    PAGE_WIDTH - MARGIN_X,
+    y,
+    { align: 'right' }
+  );
+  y += 5.5;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.setTextColor(17, 24, 39);
+  doc.text(sanitizeWinAnsi(report.project.name), MARGIN_X, y);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(107, 114, 128);
+  doc.text(
+    sanitizeWinAnsi(`Referência: ${report.referenceDateLabel} · ${report.generatedAt}`),
+    PAGE_WIDTH - MARGIN_X,
+    y - 1,
+    { align: 'right' }
+  );
+  y += 4.8;
+
+  const healthColor: [number, number, number] =
+    report.health.status === 'critico'
+      ? [220, 38, 38]
+      : report.health.status === 'atencao'
+        ? [217, 119, 6]
+        : [22, 163, 74];
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.8);
+  doc.setTextColor(healthColor[0], healthColor[1], healthColor[2]);
+  doc.text(
+    sanitizeWinAnsi(`Situação: ${report.health.label} · ${report.governanceLabel}`),
+    MARGIN_X,
+    y
+  );
+  y += 4;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.3);
+  doc.setTextColor(75, 85, 99);
+  doc.text(sanitizeWinAnsi(report.health.summary), MARGIN_X, y);
+  y += 3.5;
+
+  doc.setDrawColor(209, 213, 219);
+  doc.setLineWidth(0.4);
+  doc.line(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y);
+  y += 6;
+
+  // --- ESCOPO & RESUMO EXECUTIVO ---
+  if (report.scopeDeclaration || report.executiveNotes) {
+    drawSectionHeading('Resumo Executivo e Escopo');
+    if (report.scopeDeclaration) {
+      const scopeLines = doc.splitTextToSize(
+        sanitizeWinAnsi(`Escopo: ${report.scopeDeclaration}`),
+        CONTENT_WIDTH
+      );
+      ensureSpace(scopeLines.length * 4.2 + 4);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(31, 41, 55);
+      scopeLines.forEach((line: string, idx: number) => {
+        doc.text(line, MARGIN_X, y + idx * 4.2);
+      });
+      y += scopeLines.length * 4.2 + 3;
+    }
+
+    if (report.executiveNotes) {
+      const noteLines = doc.splitTextToSize(
+        sanitizeWinAnsi(`Considerações e Próximos Passos: ${report.executiveNotes}`),
+        CONTENT_WIDTH - 6
+      );
+      const boxH = Math.max(11, noteLines.length * 4.1 + 5.5);
+      ensureSpace(boxH + 4);
+      doc.setDrawColor(209, 213, 219);
+      doc.setFillColor(249, 250, 251);
+      doc.rect(MARGIN_X, y, CONTENT_WIDTH, boxH, 'FD');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.4);
+      doc.setTextColor(17, 24, 39);
+      noteLines.forEach((line: string, idx: number) => {
+        doc.text(line, MARGIN_X + 3, y + 4.8 + idx * 4.1);
+      });
+      y += boxH + 4.5;
+    }
+  }
+
+  // --- INDICADORES CHAVE (4 CARDS) ---
+  drawSectionHeading('Indicadores Consolidados');
+  ensureSpace(22);
+  const gap = 3;
+  const cardW = (CONTENT_WIDTH - gap * 3) / 4;
+  const kpis = [
+    {
+      title: 'Progresso Geral',
+      value: `${report.kpis.overallProgressPercent}%`,
+      sub: `${report.kpis.totalCompletedItems}/${report.kpis.totalItems} concluídos`,
+      color: [22, 163, 74] as [number, number, number],
+    },
+    {
+      title: 'Marcos Atingidos',
+      value: `${report.kpis.marcosCompleted}/${report.kpis.marcosTotal}`,
+      sub: `${report.kpis.etapasCompleted}/${report.kpis.etapasTotal} etapas`,
+      color: [37, 99, 235] as [number, number, number],
+    },
+    {
+      title: 'Prazos Críticos',
+      value: `${report.kpis.overdueCount}`,
+      sub: `atraso · ${report.kpis.due15dCount} em 15d`,
+      color:
+        report.kpis.overdueCount > 0
+          ? ([220, 38, 38] as [number, number, number])
+          : ([17, 24, 39] as [number, number, number]),
+    },
+    {
+      title: 'Horas Apontadas',
+      value: report.kpis.totalLoggedLabel,
+      sub: `${report.kpis.activeRisksCount} risco(s) mapeado(s)`,
+      color: [17, 24, 39] as [number, number, number],
+    },
+  ];
+
+  kpis.forEach((kpi, idx) => {
+    const cx = MARGIN_X + idx * (cardW + gap);
+    doc.setDrawColor(228, 230, 235);
+    doc.setFillColor(255, 255, 255);
+    doc.rect(cx, y, cardW, 18, 'FD');
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(107, 114, 128);
+    doc.text(sanitizeWinAnsi(kpi.title), cx + 2.5, y + 4.4);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13.5);
+    doc.setTextColor(kpi.color[0], kpi.color[1], kpi.color[2]);
+    doc.text(sanitizeWinAnsi(kpi.value), cx + 2.5, y + 11.2);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.4);
+    doc.setTextColor(107, 114, 128);
+    doc.text(sanitizeWinAnsi(kpi.sub), cx + 2.5, y + 15.8);
+  });
+  y += 23;
+
+  // --- ANDAMENTO POR LISTA ---
+  drawSectionHeading('Andamento por Lista / Cronograma');
+  drawTable(
+    [
+      { label: 'Lista', width: CONTENT_WIDTH * 0.42 },
+      { label: 'Tipo', width: CONTENT_WIDTH * 0.18 },
+      { label: 'Concluídos', width: CONTENT_WIDTH * 0.14, align: 'right' },
+      { label: 'Em Atraso', width: CONTENT_WIDTH * 0.12, align: 'right' },
+      { label: 'Avanço', width: CONTENT_WIDTH * 0.14, align: 'right' },
+    ],
+    report.listsSummary.map((l) => [
+      l.name,
+      l.listTypeLabel,
+      `${l.completedItems}/${l.totalItems}`,
+      `${l.delayedItems}`,
+      `${l.progressPercent}%`,
+    ]),
+    'Nenhuma lista incluída em relatórios neste projeto.'
+  );
+
+  // --- MARCOS DO PROJETO ---
+  drawSectionHeading('Marcos do Projeto');
+  drawTable(
+    [
+      { label: 'Marco', width: CONTENT_WIDTH * 0.42 },
+      { label: 'Lista', width: CONTENT_WIDTH * 0.22 },
+      { label: 'Responsável', width: CONTENT_WIDTH * 0.18 },
+      { label: 'Prazo', width: CONTENT_WIDTH * 0.1, align: 'right' },
+      { label: 'Situação', width: CONTENT_WIDTH * 0.08, align: 'right' },
+    ],
+    report.milestones.map((m) => [
+      m.name,
+      m.listName,
+      m.assigneeName,
+      m.dueDateLabel,
+      m.statusLabel,
+    ]),
+    'Nenhum marco cadastrado neste projeto.'
+  );
+
+  // --- ITENS CRÍTICOS E PRÓXIMOS VENCIMENTOS ---
+  drawSectionHeading('Pendências em Atraso e Próximos Vencimentos (15 dias)');
+  drawTable(
+    [
+      { label: 'Item', width: CONTENT_WIDTH * 0.42 },
+      { label: 'Responsável', width: CONTENT_WIDTH * 0.22 },
+      { label: 'Prioridade', width: CONTENT_WIDTH * 0.12 },
+      { label: 'Prazo', width: CONTENT_WIDTH * 0.12, align: 'right' },
+      { label: 'Situação', width: CONTENT_WIDTH * 0.12, align: 'right' },
+    ],
+    report.attentionItems.map((it) => [
+      `[${it.itemTypeLabel}] ${it.name}`,
+      it.assigneeName,
+      it.priorityLabel,
+      it.dueDateLabel,
+      it.isOverdue ? `+${it.daysDelta}d atraso` : `Em ${it.daysDelta}d`,
+    ]),
+    'Nenhuma pendência vencida ou a vencer nos próximos 15 dias.'
+  );
+
+  // --- RISCOS DO PLANEJAMENTO ---
+  drawSectionHeading('Riscos Ativos e Planos de Mitigação');
+  drawTable(
+    [
+      { label: 'Risco', width: CONTENT_WIDTH * 0.34 },
+      { label: 'Nível', width: CONTENT_WIDTH * 0.1 },
+      { label: 'Plano de Remediação', width: CONTENT_WIDTH * 0.38 },
+      { label: 'Responsável', width: CONTENT_WIDTH * 0.18 },
+    ],
+    report.risks.map((r) => [
+      r.risco,
+      r.nivel === 'alto' ? 'Alto' : r.nivel === 'medio' ? 'Médio' : 'Baixo',
+      r.remediacao || '-',
+      r.responsavel || '-',
+    ]),
+    'Nenhum risco registrado no planejamento do projeto.'
+  );
+
+  // --- HORAS REGISTRADAS ---
+  drawSectionHeading('Horas Registradas por Colaborador');
+  drawTable(
+    [
+      { label: 'Colaborador', width: CONTENT_WIDTH * 0.56 },
+      { label: 'Sessões', width: CONTENT_WIDTH * 0.2, align: 'right' },
+      { label: 'Tempo Total', width: CONTENT_WIDTH * 0.24, align: 'right' },
+    ],
+    report.timeByCollaborator.map((entry) => [
+      entry.userName,
+      `${entry.sessionCount}`,
+      entry.formattedDuration,
+    ]),
+    'Nenhum apontamento de horas registrado neste projeto.'
+  );
+
+  // Rodapé com numeração em todas as páginas
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(107, 114, 128);
+    doc.text(
+      sanitizeWinAnsi(`${report.project.name} · Status Report Executivo`),
+      MARGIN_X,
+      PAGE_HEIGHT - 8
+    );
+    doc.text(
+      `Página ${p} de ${totalPages}`,
+      PAGE_WIDTH - MARGIN_X,
+      PAGE_HEIGHT - 8,
+      { align: 'right' }
+    );
+  }
+
+  return doc;
+}
+
+export function buildExecutiveStatusReportPDFBytes(
+  report: ExecutiveStatusReportData
+): Uint8Array {
+  const doc = buildExecutiveStatusReportPDFDoc(report);
+  return new Uint8Array(doc.output('arraybuffer'));
+}
+
+export function exportExecutiveStatusReportPDF(
+  report: ExecutiveStatusReportData
+): void {
+  const doc = buildExecutiveStatusReportPDFDoc(report);
+  const slug = report.project.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+  doc.save(`status_report_${slug || 'projeto'}_${report.referenceDateISO}.pdf`);
+}
+
 

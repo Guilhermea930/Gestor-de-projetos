@@ -136,6 +136,15 @@ export interface TaskTimeLog {
   endedAt: string | null;
 }
 
+export type RecurrenceFrequency = 'semanal' | 'quinzenal' | 'mensal';
+
+export interface WorkItemRecurrence {
+  frequency: RecurrenceFrequency;
+  lastSpawnedItemId?: string | null;
+  originItemId?: string | null;
+  occurrenceNumber?: number;
+}
+
 export interface WorkItem {
   id: string;
   tenantId?: string;
@@ -162,6 +171,7 @@ export interface WorkItem {
   order: number;
   blockedByIds?: string[];
   dependencies?: WorkDependency[];
+  recurrence?: WorkItemRecurrence | null;
 }
 
 export interface TemplateItemBlueprint {

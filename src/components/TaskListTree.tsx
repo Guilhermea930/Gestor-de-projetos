@@ -9,10 +9,12 @@ import {
   FileDown,
   GripVertical,
   Layers,
+  LayoutTemplate,
   Lock,
   Paperclip,
   Pencil,
   Plus,
+  Repeat,
   Trash2,
   UserPlus,
   X,
@@ -42,6 +44,7 @@ import {
   getListType,
   isListVersioned,
 } from '../domain/permissions';
+import { RECURRENCE_SHORT_LABEL, canItemUseRecurrence } from '../domain/recurrence';
 import { computeAssistantRecommendation } from '../domain/workload';
 import { AssigneePicker } from './AssigneePicker';
 import { ViewModeMenuButton } from './ViewModeMenuButton';
@@ -100,6 +103,7 @@ interface TaskListTreeProps {
   listViewMode?: ListViewMode;
   onChangeListViewMode?: (mode: ListViewMode) => void;
   onExportTasksPDF?: () => void;
+  onSaveListAsTemplate?: (list: TaskList) => void;
 }
 
 export function TaskListTree({
@@ -131,6 +135,7 @@ export function TaskListTree({
   listViewMode,
   onChangeListViewMode,
   onExportTasksPDF,
+  onSaveListAsTemplate,
 }: TaskListTreeProps) {
   const [collapsedNodes, setCollapsedNodes] = useState<Record<string, boolean>>({});
   const [quickDraftTitles, setQuickDraftTitles] = useState<Record<string, string>>({});
@@ -507,6 +512,16 @@ export function TaskListTree({
                         <span>Bloqueia {depSummary.activeBlocking.length}</span>
                       </span>
                     )}
+                    {item.recurrence?.frequency && canItemUseRecurrence(item, list) && (
+                      <span
+                        data-testid={`recurrence-indicator-${item.id}`}
+                        title={`Tarefa recorrente (${RECURRENCE_SHORT_LABEL[item.recurrence.frequency]}) — gera próxima ocorrência ao concluir`}
+                        className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#2563EB] dark:text-[#60A5FA] shrink-0"
+                      >
+                        <Repeat className="w-2.5 h-2.5" />
+                        <span>{RECURRENCE_SHORT_LABEL[item.recurrence.frequency]}</span>
+                      </span>
+                    )}
                     {item.attachments.length > 0 && (
                       <span
                         className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] shrink-0"
@@ -865,8 +880,21 @@ export function TaskListTree({
 
               {(canCreateForList ||
                 (listViewMode && onChangeListViewMode) ||
-                onExportTasksPDF) && (
+                onExportTasksPDF ||
+                onSaveListAsTemplate) && (
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {onSaveListAsTemplate && (
+                    <button
+                      type="button"
+                      data-testid={`save-list-as-template-btn-${list.id}`}
+                      onClick={() => onSaveListAsTemplate(list)}
+                      title="Salvar esta lista/cronograma como modelo reutilizável"
+                      aria-label={`Salvar lista ${list.name} como modelo`}
+                      className="h-7 w-7 inline-flex items-center justify-center bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:text-[#2563EB] dark:hover:text-[#60A5FA] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] transition-colors cursor-pointer shrink-0"
+                    >
+                      <LayoutTemplate className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   {onExportTasksPDF && (
                     <button
                       type="button"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, CalendarRange, CheckCircle2, FileDown, Info, ListTodo, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Bell, CalendarRange, CheckCircle2, FileDown, FileText, Info, ListTodo, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import type {
   ActivityEntry,
   ComputedProgress,
@@ -27,17 +27,21 @@ import {
   canEditScheduleStructure,
   canManageProjectLists,
   canManageStructure,
+  canManageTemplates,
   canViewFullPlanning,
   canViewOverview,
   getAllowedItemTypesForList,
   isListVersioned,
 } from '../domain/permissions';
+import type { TemplateDraftOutput } from '../domain/templates';
 import { exportProjectTasksHierarchyPDF } from '../utils/pdfReport';
 import { BulkActionToolbar } from './BulkActionToolbar';
+import { ExecutiveStatusReportModal } from './ExecutiveStatusReportModal';
 import { FilterToolbar } from './FilterToolbar';
 import { FocalPointsView } from './FocalPointsView';
 import { OverviewTab } from './OverviewTab';
 import { PlanningTab } from './PlanningTab';
+import { SaveListAsTemplateModal } from './SaveListAsTemplateModal';
 import { ScheduleGovernanceBar } from './ScheduleGovernanceBar';
 import { TaskGanttView } from './TaskGanttView';
 import { TaskKanbanView } from './TaskKanbanView';
@@ -107,6 +111,8 @@ interface ProjectViewProps {
   onOpenEditList?: (list: TaskList) => void;
   onMarkReportSent?: (projectId: string) => void;
   onMoveWorkItem?: (draggedId: string, targetId: string, position: MovePosition) => void;
+  onSaveListAsTemplate?: (draft: TemplateDraftOutput) => void;
+  onOpenTemplatesLibrary?: () => void;
 }
 
 export function ProjectView({
@@ -156,10 +162,16 @@ export function ProjectView({
   onOpenEditList,
   onMarkReportSent,
   onMoveWorkItem,
+  onSaveListAsTemplate,
+  onOpenTemplatesLibrary,
 }: ProjectViewProps) {
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  const [isStatusReportOpen, setIsStatusReportOpen] = useState(false);
+  const [templateSourceList, setTemplateSourceList] = useState<TaskList | null>(null);
+  const [templateSavedNotice, setTemplateSavedNotice] = useState<string | null>(null);
   const isGestor = canManageStructure(currentUser.role);
   const canManageLists = canManageProjectLists(currentUser.role, project, currentUser);
+  const canSaveTemplate = canManageTemplates(currentUser.role) && Boolean(onSaveListAsTemplate);
   const allowEditPlanning = canEditPlanning(currentUser.role, project, currentUser);
   const showOverview = canViewOverview(currentUser.role);
   const showFullPlanning = canViewFullPlanning(currentUser.role);
@@ -168,6 +180,9 @@ export function ProjectView({
 
   useEffect(() => {
     setSelectedItemIds([]);
+    setIsStatusReportOpen(false);
+    setTemplateSourceList(null);
+    setTemplateSavedNotice(null);
   }, [project.id, listViewMode]);
 
   const effectiveTab: ProjectTab = (() => {
@@ -388,8 +403,21 @@ export function ProjectView({
           )}
         </div>
 
-        {(isGestor || canManageLists) && (
+        {(showOverview || isGestor || canManageLists) && (
           <div className="flex items-center gap-2 shrink-0 py-1.5">
+            {showOverview && (
+              <button
+                type="button"
+                data-testid="open-status-report-btn"
+                onClick={() => setIsStatusReportOpen(true)}
+                aria-label={`Abrir Status Report Executivo de ${project.name}`}
+                title="Gerar Status Report Executivo em PDF ou impressão"
+                className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+              >
+                <FileText className="w-3 h-3" />
+                <span>Status Report</span>
+              </button>
+            )}
             {isGestor && onOpenEditProject && (
               <button
                 type="button"
@@ -425,6 +453,34 @@ export function ProjectView({
           </div>
         )}
       </div>
+
+      {templateSavedNotice && (
+        <div
+          role="status"
+          data-testid="list-saved-as-template-notice"
+          className="mx-4 sm:mx-5 mt-3 px-4 py-2.5 bg-[#F0FDF4] dark:bg-[#052E16]/55 border border-[#BBF7D0] dark:border-[#15803D]/50 text-[#15803D] dark:text-[#86EFAC] text-[12px] font-medium rounded-[2px] flex flex-wrap items-center justify-between gap-2 shrink-0"
+        >
+          <span>{templateSavedNotice}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            {onOpenTemplatesLibrary && (
+              <button
+                type="button"
+                onClick={onOpenTemplatesLibrary}
+                className="px-2.5 py-1 text-[11px] font-semibold bg-[#15803D] text-white hover:bg-[#166534] rounded-[2px] cursor-pointer"
+              >
+                Abrir Biblioteca de Modelos
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setTemplateSavedNotice(null)}
+              className="text-[11px] underline cursor-pointer"
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Conteúdo da Aba */}
       <div className="flex-1 w-full flex flex-col overflow-y-auto min-h-0">
@@ -676,6 +732,9 @@ export function ProjectView({
                   onExportTasksPDF={
                     currentUser.role !== 'visualizador' ? handleExportTasksPDF : undefined
                   }
+                  onSaveListAsTemplate={
+                    canSaveTemplate ? (list) => setTemplateSourceList(list) : undefined
+                  }
                 />
               </>
             )}
@@ -721,6 +780,41 @@ export function ProjectView({
           </div>
         )}
       </div>
+
+      {isStatusReportOpen && showOverview && (
+        <ExecutiveStatusReportModal
+          project={project}
+          teamName={team?.name ?? 'Equipe'}
+          lists={projectLists}
+          projectItems={roleVisibleProjectItems}
+          allItems={allItems}
+          progressMap={progressMap}
+          usersById={usersById}
+          planning={planning}
+          governance={scheduleGovernance}
+          authorName={currentUser.name}
+          referenceDateISO={referenceDateISO}
+          onClose={() => setIsStatusReportOpen(false)}
+        />
+      )}
+
+      {templateSourceList && canSaveTemplate && onSaveListAsTemplate && (
+        <SaveListAsTemplateModal
+          project={project}
+          teamName={team?.name ?? 'Operações'}
+          list={templateSourceList}
+          listItems={projectItems.filter((item) => item.listId === templateSourceList.id)}
+          referenceDateISO={referenceDateISO}
+          onClose={() => setTemplateSourceList(null)}
+          onSave={(draft) => {
+            onSaveListAsTemplate(draft);
+            setTemplateSourceList(null);
+            setTemplateSavedNotice(
+              `Modelo "${draft.name}" salvo na Biblioteca de Modelos (${draft.items.length} itens).`
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

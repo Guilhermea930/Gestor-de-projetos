@@ -673,6 +673,26 @@
         "dependencies": {
           "type": "array"
         },
+        "recurrence": {
+          "type": "object",
+          "properties": {
+            "frequency": {
+              "type": "string",
+              "enum": ["semanal", "quinzenal", "mensal"]
+            },
+            "lastSpawnedItemId": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "originItemId": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "occurrenceNumber": {
+              "type": "number"
+            }
+          }
+        },
         "ownerUid": {
           "type": "string",
           "minLength": 1,

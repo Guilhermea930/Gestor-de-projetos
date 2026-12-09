@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  Repeat,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import type {
   ComputedProgress,
   DependencyType,
@@ -8,8 +17,10 @@ import type {
   ListType,
   Priority,
   Project,
+  RecurrenceFrequency,
   TaskList,
   Team,
+  TemplateItemBlueprint,
   User,
   WorkDependency,
   WorkItem,
@@ -24,7 +35,21 @@ import {
   getListType,
   ROLE_METADATA,
 } from '../domain/permissions';
+import {
+  RECURRENCE_FREQUENCY_OPTIONS,
+  canItemTypeUseRecurrence,
+} from '../domain/recurrence';
+import {
+  parseSpreadsheetRowsToBlueprints,
+  type ParsedSpreadsheetResultOk,
+} from '../domain/spreadsheetImport';
+import { getTemplateItemDepth } from '../domain/templates';
 import { computeAssistantRecommendation } from '../domain/workload';
+import {
+  downloadSpreadsheetTemplateXLSX,
+  readSpreadsheetFile,
+} from '../utils/spreadsheetFile';
+import { ITEM_TYPE_LABEL, todayISOString } from '../utils/format';
 import { AssigneePicker, AssistantWorkloadHint } from './AssigneePicker';
 
 export type ModalState =
@@ -85,6 +110,10 @@ interface CreateModalsProps {
     templateId: string | null;
     listType: ListType;
     versioned: boolean;
+    importedData?: {
+      items: TemplateItemBlueprint[];
+      explicitDueDatesByTempId: Record<string, string | null>;
+    };
   }) => void;
   onUpdateList?: (data: {
     listId: string;
@@ -107,6 +136,7 @@ interface CreateModalsProps {
     description: string;
     blockedByIds: string[];
     dependencies?: WorkDependency[];
+    recurrenceFrequency?: RecurrenceFrequency | null;
   }) => void;
 }
 
@@ -150,7 +180,11 @@ export function CreateModals({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden max-h-[92vh] flex flex-col">
+      <div
+        className={`w-full ${
+          modal.kind === 'create-list' ? 'max-w-lg' : 'max-w-md'
+        } bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden max-h-[92vh] flex flex-col`}
+      >
         {modal.kind === 'create-team' && (
           <CreateTeamForm users={users} onClose={onClose} onSubmit={onCreateTeam} />
         )}
@@ -1038,23 +1072,88 @@ function CreateListForm({
     templateId: string | null;
     listType: ListType;
     versioned: boolean;
+    importedData?: {
+      items: TemplateItemBlueprint[];
+      explicitDueDatesByTempId: Record<string, string | null>;
+    };
   }) => void;
 }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [sourceMode, setSourceMode] = useState<'empty' | 'template' | 'import'>('empty');
   const [templateId, setTemplateId] = useState<string>('');
   const [listType, setListType] = useState<ListType>('cronograma');
+  const [rawRows, setRawRows] = useState<Record<string, unknown>[] | null>(null);
+  const [importFileName, setImportFileName] = useState('');
+  const [readError, setReadError] = useState<string | null>(null);
+  const [isReadingFile, setIsReadingFile] = useState(false);
+
+  const importValidation = useMemo(() => {
+    if (!rawRows) return null;
+    return parseSpreadsheetRowsToBlueprints(rawRows, {
+      mode: 'list',
+      listType,
+      referenceDateISO: todayISOString(),
+    });
+  }, [rawRows, listType]);
+
+  const parsedOk: ParsedSpreadsheetResultOk | null =
+    importValidation && importValidation.ok ? importValidation : null;
+  const importErrors: string[] = readError
+    ? [readError]
+    : importValidation && !importValidation.ok
+      ? importValidation.errors
+      : [];
+
+  const handleSpreadsheetUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsReadingFile(true);
+    setReadError(null);
+    setImportFileName(file.name);
+    try {
+      const rows = await readSpreadsheetFile(file);
+      setRawRows(rows);
+      if (!name.trim()) {
+        const cleanBase = file.name.replace(/\.(xlsx|xls|csv)$/i, '').replace(/[_\-]+/g, ' ').trim();
+        if (cleanBase) setName(cleanBase.slice(0, 120));
+      }
+    } catch (err) {
+      setRawRows(null);
+      setReadError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível ler a planilha. Utilize a Planilha Molde oficial.'
+      );
+    } finally {
+      setIsReadingFile(false);
+    }
+  };
+
+  const canSubmit =
+    Boolean(name.trim()) &&
+    (sourceMode !== 'import' || Boolean(parsedOk)) &&
+    (sourceMode !== 'template' || Boolean(templateId));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!canSubmit) return;
     onSubmit({
       projectId,
       name: name.trim(),
       description: description.trim(),
-      templateId: templateId || null,
+      templateId: sourceMode === 'template' ? templateId || null : null,
       listType,
       versioned: listType === 'cronograma',
+      importedData:
+        sourceMode === 'import' && parsedOk
+          ? {
+              items: parsedOk.items,
+              explicitDueDatesByTempId: parsedOk.explicitDueDatesByTempId,
+            }
+          : undefined,
     });
   };
 
@@ -1075,26 +1174,186 @@ function CreateListForm({
             className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
-        {templates.length > 0 && (
-          <div>
-            <label htmlFor="list-tpl" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
-              Iniciar a partir de um modelo (opcional)
-            </label>
-            <select
-              id="list-tpl"
-              value={templateId}
-              onChange={(e) => setTemplateId(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
+
+        {/* Modo de origem: Lista vazia / Modelo / Importar Excel-CSV */}
+        <div className="space-y-2">
+          <span className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]">
+            Origem dos itens
+          </span>
+          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Origem dos itens da lista">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sourceMode === 'empty'}
+              data-testid="create-list-source-empty"
+              onClick={() => setSourceMode('empty')}
+              className={`px-2 py-1.5 text-[11px] font-medium border rounded-[2px] cursor-pointer transition-colors ${
+                sourceMode === 'empty'
+                  ? 'border-[#18191C] dark:border-[#2563EB] bg-[#F3F4F6] dark:bg-[#1E2430] text-[#111827] dark:text-[#F1F5F9]'
+                  : 'border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
+              }`}
             >
-              <option value="">Lista em branco</option>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({t.items.length} itens)
-                </option>
-              ))}
-            </select>
+              Lista em branco
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sourceMode === 'template'}
+              disabled={templates.length === 0}
+              data-testid="create-list-source-template"
+              onClick={() => {
+                setSourceMode('template');
+                if (!templateId && templates[0]) setTemplateId(templates[0].id);
+              }}
+              className={`px-2 py-1.5 text-[11px] font-medium border rounded-[2px] cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                sourceMode === 'template'
+                  ? 'border-[#18191C] dark:border-[#2563EB] bg-[#F3F4F6] dark:bg-[#1E2430] text-[#111827] dark:text-[#F1F5F9]'
+                  : 'border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
+              }`}
+            >
+              Usar modelo
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sourceMode === 'import'}
+              data-testid="create-list-source-import"
+              onClick={() => setSourceMode('import')}
+              className={`px-2 py-1.5 text-[11px] font-medium border rounded-[2px] cursor-pointer transition-colors flex items-center justify-center gap-1 ${
+                sourceMode === 'import'
+                  ? 'border-[#18191C] dark:border-[#2563EB] bg-[#F3F4F6] dark:bg-[#1E2430] text-[#111827] dark:text-[#F1F5F9]'
+                  : 'border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
+              }`}
+            >
+              <FileSpreadsheet className="w-3 h-3 shrink-0" />
+              <span>Importar Excel/CSV</span>
+            </button>
           </div>
-        )}
+
+          {sourceMode === 'template' && templates.length > 0 && (
+            <div>
+              <label htmlFor="list-tpl" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
+                Selecionar modelo da biblioteca *
+              </label>
+              <select
+                id="list-tpl"
+                value={templateId}
+                onChange={(e) => setTemplateId(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
+              >
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.items.length} itens)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {sourceMode === 'import' && (
+            <div
+              data-testid="create-list-import-panel"
+              className="p-3 border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px] space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-[#374151] dark:text-[#CBD5E1] leading-snug">
+                  Preencha os itens na <strong>Planilha Molde oficial</strong> e envie abaixo.
+                </span>
+                <button
+                  type="button"
+                  data-testid="create-list-download-molde-btn"
+                  onClick={downloadSpreadsheetTemplateXLSX}
+                  className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <Download className="w-3 h-3 text-[#2563EB] dark:text-[#60A5FA]" />
+                  <span>Baixar Molde (.xlsx)</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2 border border-dashed border-[#CBD5E1] dark:border-[#3A4354] bg-white dark:bg-[#161B22] rounded-[2px]">
+                <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate max-w-[260px]">
+                  {importFileName || 'Nenhum arquivo (.xlsx, .xls, .csv)'}
+                </span>
+                <label className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] inline-flex items-center gap-1 cursor-pointer shrink-0">
+                  <Upload className="w-3 h-3" />
+                  <span>{isReadingFile ? 'Lendo...' : importFileName ? 'Trocar arquivo' : 'Enviar planilha'}</span>
+                  <input
+                    type="file"
+                    data-testid="create-list-import-file-input"
+                    accept=".xlsx,.xls,.csv"
+                    onChange={handleSpreadsheetUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {importErrors.length > 0 && (
+                <div
+                  role="alert"
+                  data-testid="create-list-import-errors"
+                  className="p-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/60 text-[#991B1B] dark:text-[#FCA5A5] rounded-[2px] text-[11px] space-y-1"
+                >
+                  <div className="flex items-center gap-1 font-semibold">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Erro de validação da planilha</span>
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {importErrors.map((err, idx) => (
+                      <li key={idx}>{err}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {parsedOk && (
+                <div
+                  data-testid="create-list-import-preview"
+                  className="space-y-1.5"
+                >
+                  <div className="px-2 py-1.5 bg-[#F0FDF4] dark:bg-[#052E16]/55 border border-[#BBF7D0] dark:border-[#15803D]/50 text-[#15803D] dark:text-[#86EFAC] rounded-[2px] flex items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Molde validado</span>
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {parsedOk.summary.etapas}E · {parsedOk.summary.tarefas}T · {parsedOk.summary.marcos}M
+                      {parsedOk.summary.checklists > 0 ? ` · ${parsedOk.summary.checklists} chk` : ''}
+                    </span>
+                  </div>
+                  <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] rounded-[2px] max-h-32 overflow-y-auto divide-y divide-[#F1F3F5] dark:divide-[#1E2430]">
+                    {parsedOk.items.map((it) => {
+                      const depth = getTemplateItemDepth(parsedOk.items, it);
+                      return (
+                        <div
+                          key={it.tempId}
+                          className="px-2.5 py-1 flex items-center justify-between gap-2 text-[11px]"
+                          style={{ paddingLeft: `${10 + depth * 14}px` }}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[9px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8] shrink-0">
+                              {ITEM_TYPE_LABEL[it.itemType]}
+                            </span>
+                            <span className="truncate text-[#111827] dark:text-[#F1F5F9]">
+                              {it.name}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] shrink-0 tabular-nums">
+                            {parsedOk.explicitDueDatesByTempId[it.tempId]
+                              ? parsedOk.explicitDueDatesByTempId[it.tempId]
+                              : it.offsetDays !== null
+                                ? `+${it.offsetDays}d`
+                                : '—'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         <div>
           <label htmlFor="list-desc" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Descrição
@@ -1118,9 +1377,13 @@ function CreateListForm({
         </button>
         <button
           type="submit"
-          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white rounded-[2px] cursor-pointer"
+          disabled={!canSubmit}
+          data-testid="create-list-submit-btn"
+          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white disabled:opacity-45 disabled:cursor-not-allowed rounded-[2px] cursor-pointer"
         >
-          Criar Lista
+          {sourceMode === 'import' && parsedOk
+            ? `Criar Lista (${parsedOk.summary.total} itens)`
+            : 'Criar Lista'}
         </button>
       </div>
     </form>
@@ -1237,6 +1500,7 @@ function CreateItemForm({
     description: string;
     blockedByIds: string[];
     dependencies?: WorkDependency[];
+    recurrenceFrequency?: RecurrenceFrequency | null;
   }) => void;
 }) {
   const allowedTypes = getAllowedItemTypesForList(targetList);
@@ -1251,9 +1515,11 @@ function CreateItemForm({
   const [assigneeId, setAssigneeId] = useState('');
   const [priority, setPriority] = useState<Priority>('normal');
   const [description, setDescription] = useState('');
+  const [recurrenceFrequency, setRecurrenceFrequency] = useState<RecurrenceFrequency | ''>('');
   const [selectedDeps, setSelectedDeps] = useState<WorkDependency[]>([]);
   const [depType, setDepType] = useState<DependencyType>('FS');
   const projectItemsById = Object.fromEntries(projectItems.map((p) => [p.id, p]));
+  const canUseRecurrence = canItemTypeUseRecurrence(itemType, targetList);
   const assignableUsers = useMemo(() => getAssignableUsers(users), [users]);
   const assistantRecommendation = useMemo(
     () =>
@@ -1296,6 +1562,7 @@ function CreateItemForm({
       description: description.trim(),
       blockedByIds: selectedDeps.map((d) => d.itemId),
       dependencies: selectedDeps,
+      recurrenceFrequency: canUseRecurrence && recurrenceFrequency ? recurrenceFrequency : null,
     });
   };
 
@@ -1450,6 +1717,40 @@ function CreateItemForm({
             className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
           />
         </div>
+
+        {canUseRecurrence && (
+          <div
+            data-testid="create-item-recurrence-field"
+            className="p-2.5 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] rounded-[2px] space-y-1.5"
+          >
+            <label
+              htmlFor="item-recurrence"
+              className="flex items-center gap-1.5 text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1]"
+            >
+              <Repeat className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA]" />
+              <span>Recorrência automática (opcional)</span>
+            </label>
+            <select
+              id="item-recurrence"
+              data-testid="create-item-recurrence-select"
+              value={recurrenceFrequency}
+              onChange={(e) =>
+                setRecurrenceFrequency(e.target.value as RecurrenceFrequency | '')
+              }
+              className="w-full px-2.5 py-1.5 text-[12px] bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
+            >
+              <option value="">Sem recorrência</option>
+              {RECURRENCE_FREQUENCY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8] leading-snug">
+              Ao concluir esta tarefa, a próxima ocorrência será criada automaticamente com o checklist zerado e o próximo prazo calculado.
+            </p>
+          </div>
+        )}
 
         {projectItems.length > 0 && (
           <div className="space-y-1.5">

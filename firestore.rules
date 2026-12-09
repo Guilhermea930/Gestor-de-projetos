@@ -85,6 +85,21 @@ service cloud.firestore {
       return v == null || (v is number && v >= 0 && v <= 1000);
     }
 
+    function isValidRecurrenceMap(v) {
+      let rKeys = v.keys();
+      return rKeys.hasAll(['frequency'])
+        && rKeys.hasOnly(['frequency', 'lastSpawnedItemId', 'originItemId', 'occurrenceNumber'])
+        && v.frequency in ['semanal', 'quinzenal', 'mensal']
+        && isOptId(v, 'lastSpawnedItemId')
+        && isOptId(v, 'originItemId')
+        && (!('occurrenceNumber' in v) || v.occurrenceNumber == null || (v.occurrenceNumber is number && v.occurrenceNumber >= 1 && v.occurrenceNumber <= 10000));
+    }
+
+    function isOptRecurrence(data) {
+      let v = data.get('recurrence', null);
+      return v == null || (v is map && isValidRecurrenceMap(v));
+    }
+
     function isOwner(uid) {
       return isAuthed() && request.auth.uid == uid;
     }
@@ -284,6 +299,20 @@ service cloud.firestore {
     function canUpdateWorkItem(tenantId, newData, oldData) {
       let memberPath = /databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid);
       return exists(memberPath) && isValidWorkItemUpdateForMember(get(memberPath).data, tenantId, newData, oldData);
+    }
+
+    function canCreateRecurringWorkItem(tenantId, newData) {
+      let listPath = /databases/$(database)/documents/tenants/$(tenantId)/lists/$(newData.listId);
+      return isTenantOperationalWriter(tenantId)
+        && newData.itemType == 'tarefa'
+        && 'recurrence' in newData
+        && newData.recurrence is map
+        && 'originItemId' in newData.recurrence
+        && isValidId(newData.recurrence.originItemId)
+        && exists(listPath)
+        && get(listPath).data.projectId == newData.projectId
+        && get(listPath).data.get('listType', 'cronograma') != 'cronograma'
+        && exists(/databases/$(database)/documents/tenants/$(tenantId)/items/$(newData.recurrence.originItemId));
     }
 
     // =========================================================================
@@ -490,7 +519,7 @@ service cloud.firestore {
           'weight', 'startDate', 'dueDate', 'completedDate', 'assigneeId', 'description',
           'checklist', 'breakdownEnabled', 'breakdownItems', 'priority',
           'status', 'completed', 'attachments', 'timeLogs', 'history', 'order',
-          'blockedByIds', 'dependencies', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+          'blockedByIds', 'dependencies', 'recurrence', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
         ])
         && data.id == itemId
         && data.tenantId == tenantId
@@ -517,6 +546,7 @@ service cloud.firestore {
         && data.order is number && data.order >= 0 && data.order <= 100000
         && isOptStrList(data, 'blockedByIds', 30)
         && isOptMapList(data, 'dependencies', 30)
+        && isOptRecurrence(data)
         && isValidId(data.ownerUid)
         && isStringList(data.memberUids, 25)
         && data.createdAt is timestamp
@@ -1065,7 +1095,10 @@ service cloud.firestore {
           && isValidWorkItem(incoming(), tenantId, itemId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && isGestorOrResponsibleOperator(tenantId, incoming().projectId)
+          && (
+            isGestorOrResponsibleOperator(tenantId, incoming().projectId) ||
+            canCreateRecurringWorkItem(tenantId, incoming())
+          )
           && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(incoming().projectId))
           && exists(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(incoming().listId));
         allow update: if isValidId(tenantId)
@@ -1093,24 +1126,25 @@ service cloud.firestore {
         allow create: if isValidId(tenantId)
           && isValidId(templateId)
           && isAuthed()
-          && isTenantTemplateCreator(tenantId)
           && isValidListTemplate(incoming(), tenantId, templateId)
-          && exists(/databases/$(database)/documents/tenants/$(tenantId))
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && isTenantTemplateCreator(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId));
         allow update: if isValidId(tenantId)
           && isValidId(templateId)
           && isAuthed()
-          && isTenantGestor(tenantId)
           && isValidListTemplate(incoming(), tenantId, templateId)
           && incoming().id == existing().id
           && incoming().tenantId == existing().tenantId
           && incoming().ownerUid == existing().ownerUid
+          && incoming().createdBy == existing().createdBy
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'category', 'description', 'updatedDate', 'items', 'memberUids', 'updatedAt'
-          ]);
+          ])
+          && isTenantTemplateCreator(tenantId);
         allow delete: if isValidId(tenantId) && isValidId(templateId) && isTenantGestor(tenantId);
       }
 

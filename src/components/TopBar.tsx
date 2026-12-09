@@ -1,9 +1,10 @@
-import { ArrowLeft, Building2, Menu } from 'lucide-react';
+import { ArrowLeft, BookOpen, Building2, Menu } from 'lucide-react';
 import type { Project, Team, User } from '../types/pm';
 import { isUserResponsibleForProject } from '../domain/permissions';
 import type { MainSection } from './LeftRail';
 import { ProjectFolderIcon } from './ProjectFolderIcon';
 import { ThemeToggleButton } from './ThemeToggleButton';
+import { HelpManualButton } from './HelpManualButton';
 
 interface TopBarProps {
   activeSection: MainSection;
@@ -15,6 +16,7 @@ interface TopBarProps {
   onBackToTenants?: () => void;
   onOpenQuickAction: () => void;
   onOpenMobileMenu?: () => void;
+  onOpenManual?: () => void;
 }
 
 export function TopBar({
@@ -25,6 +27,7 @@ export function TopBar({
   currentUser,
   onBackToTenants,
   onOpenMobileMenu,
+  onOpenManual,
 }: TopBarProps) {
 
   const renderBreadcrumb = () => {
@@ -115,6 +118,21 @@ export function TopBar({
       );
     }
 
+    if (activeSection === 'manual') {
+      return (
+        <div className="flex items-center gap-2 text-[13px] min-w-0">
+          <BookOpen className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
+          <span className="font-semibold text-[#111827] dark:text-[#F1F5F9] whitespace-nowrap">
+            Manual do Usuário
+          </span>
+          <span className="text-[#9CA3AF] dark:text-[#64748B] hidden sm:inline">/</span>
+          <span className="text-[#6B7280] dark:text-[#94A3B8] truncate hidden sm:inline">
+            Guia para esclarecer dúvidas
+          </span>
+        </div>
+      );
+    }
+
     return (
       <div className="flex items-center gap-1.5 sm:gap-2 text-[13px] min-w-0">
         {team && (
@@ -194,6 +212,13 @@ export function TopBar({
               </button>
             )}
           </>
+        )}
+        {onOpenManual && (
+          <HelpManualButton
+            testId="topbar-manual-btn"
+            isActive={activeSection === 'manual'}
+            onClick={onOpenManual}
+          />
         )}
         <ThemeToggleButton testId="topbar-theme-toggle" />
       </div>

@@ -1,5 +1,18 @@
 import { useState } from 'react';
-import { Copy, Diamond, LayoutTemplate, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  CopyPlus,
+  Diamond,
+  Download,
+  FileSpreadsheet,
+  LayoutTemplate,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type {
   ItemType,
   ListTemplate,
@@ -8,61 +21,74 @@ import type {
   TemplateItemBlueprint,
 } from '../types/pm';
 import { ITEM_TYPE_LABEL, PRIORITY_LABEL } from '../utils/format';
+import {
+  buildDuplicatedTemplateDraft,
+  cloneTemplateItems,
+  createDefaultTemplateBuilderItems,
+  getTemplateItemDepth,
+  getValidParentOptionsForTemplateItem,
+  moveTemplateItem,
+  parseTemplateOffsetDays,
+  removeTemplateItemCascade,
+  sanitizeTemplateDraft,
+  updateTemplateItemInList,
+} from '../domain/templates';
+import { downloadSpreadsheetTemplateXLSX } from '../utils/spreadsheetFile';
+import { SpreadsheetImportModal } from './SpreadsheetImportModal';
 
 interface TemplatesLibraryProps {
   templates: ListTemplate[];
   projects: Project[];
   canDelete?: boolean;
-  onCreateTemplate: (template: Omit<ListTemplate, 'id' | 'updatedAt' | 'createdBy'>) => void;
+  onCreateTemplate: (
+    template: Omit<ListTemplate, 'id' | 'updatedAt' | 'createdBy'>
+  ) => string | void;
+  onUpdateTemplate: (
+    templateId: string,
+    template: Omit<ListTemplate, 'id' | 'updatedAt' | 'createdBy'>
+  ) => void;
   onDeleteTemplate: (templateId: string) => void;
   onInstantiateTemplate: (templateId: string, projectId: string, listName: string) => void;
 }
+
+type EditorMode =
+  | { kind: 'browse' }
+  | { kind: 'create' }
+  | { kind: 'edit'; templateId: string };
+
+const INPUT_CLASS =
+  'px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] placeholder:text-[#9CA3AF] dark:placeholder:text-[#64748B] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]';
 
 export function TemplatesLibrary({
   templates,
   projects,
   canDelete = false,
   onCreateTemplate,
+  onUpdateTemplate,
   onDeleteTemplate,
   onInstantiateTemplate,
 }: TemplatesLibraryProps) {
   const [selectedId, setSelectedId] = useState<string>(templates[0]?.id ?? '');
-  const [isCreating, setIsCreating] = useState(false);
+  const [editorMode, setEditorMode] = useState<EditorMode>({ kind: 'browse' });
 
   // Instantiate state
   const [targetProjectId, setTargetProjectId] = useState<string>(projects[0]?.id ?? '');
   const [customListName, setCustomListName] = useState<string>('');
-  const [instantiatedNotice, setInstantiatedNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSpreadsheetModalOpen, setIsSpreadsheetModalOpen] = useState(false);
+
   const resolvedTargetProjectId = projects.some((p) => p.id === targetProjectId)
     ? targetProjectId
     : (projects[0]?.id ?? '');
 
-  // Builder state
+  // Builder state (shared between create and edit)
   const [tplName, setTplName] = useState('');
   const [tplCategory, setTplCategory] = useState('Operações');
   const [tplDesc, setTplDesc] = useState('');
-  const [tplItems, setTplItems] = useState<TemplateItemBlueprint[]>([
-    {
-      tempId: 'b-1',
-      parentTempId: null,
-      itemType: 'etapa',
-      name: 'Etapa 1: Planejamento Inicial',
-      priority: 'alta',
-      description: '',
-      offsetDays: 5,
-      checklistTitles: [],
-    },
-    {
-      tempId: 'b-2',
-      parentTempId: 'b-1',
-      itemType: 'tarefa',
-      name: 'Definir responsáveis e cronograma',
-      priority: 'normal',
-      description: '',
-      offsetDays: 3,
-      checklistTitles: [],
-    },
-  ]);
+  const [tplItems, setTplItems] = useState<TemplateItemBlueprint[]>(() =>
+    createDefaultTemplateBuilderItems()
+  );
 
   // Add item to builder
   const [newItemName, setNewItemName] = useState('');
@@ -72,11 +98,52 @@ export function TemplatesLibrary({
   const [newItemOffset, setNewItemOffset] = useState<string>('7');
 
   const activeTemplate = templates.find((t) => t.id === selectedId) ?? templates[0];
+  const isEditing = editorMode.kind === 'edit';
+  const isFormOpen = editorMode.kind !== 'browse';
+
+  const openCreateForm = () => {
+    const defaults = createDefaultTemplateBuilderItems();
+    setTplName('');
+    setTplCategory('Operações');
+    setTplDesc('');
+    setTplItems(defaults);
+    setNewItemName('');
+    setNewItemType('tarefa');
+    setNewItemParent(defaults[0]?.tempId ?? '');
+    setNewItemPriority('normal');
+    setNewItemOffset('7');
+    setFormError(null);
+    setNotice(null);
+    setEditorMode({ kind: 'create' });
+  };
+
+  const openEditForm = (tpl: ListTemplate) => {
+    const cloned = cloneTemplateItems(tpl.items);
+    const firstValidParent = cloned.find((it) => it.itemType !== 'marco')?.tempId ?? '';
+    setSelectedId(tpl.id);
+    setTplName(tpl.name);
+    setTplCategory(tpl.category || 'Geral');
+    setTplDesc(tpl.description || '');
+    setTplItems(cloned);
+    setNewItemName('');
+    setNewItemType('tarefa');
+    setNewItemParent(firstValidParent);
+    setNewItemPriority('normal');
+    setNewItemOffset('7');
+    setFormError(null);
+    setNotice(null);
+    setEditorMode({ kind: 'edit', templateId: tpl.id });
+  };
+
+  const closeForm = () => {
+    setFormError(null);
+    setEditorMode({ kind: 'browse' });
+  };
 
   const handleAddBuilderItem = () => {
     const trimmed = newItemName.trim();
     if (!trimmed) return;
-    const tempId = `b-${Date.now()}`;
+    const tempId = `b-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const parentTempId = newItemType === 'etapa' ? null : newItemParent || null;
     setTplItems((prev) => [
       ...prev,
@@ -87,11 +154,12 @@ export function TemplatesLibrary({
         name: trimmed,
         priority: newItemPriority,
         description: '',
-        offsetDays: newItemOffset ? Number(newItemOffset) : null,
+        offsetDays: parseTemplateOffsetDays(newItemOffset),
         checklistTitles: [],
       },
     ]);
     setNewItemName('');
+    setFormError(null);
     if (newItemType === 'etapa') {
       setNewItemParent(tempId);
     }
@@ -99,16 +167,47 @@ export function TemplatesLibrary({
 
   const handleSaveTemplate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tplName.trim() || tplItems.length === 0) return;
-    onCreateTemplate({
-      name: tplName.trim(),
-      category: tplCategory.trim() || 'Geral',
-      description: tplDesc.trim(),
+    const sanitized = sanitizeTemplateDraft({
+      name: tplName,
+      category: tplCategory,
+      description: tplDesc,
       items: tplItems,
     });
-    setIsCreating(false);
-    setTplName('');
-    setTplDesc('');
+    if (!sanitized.ok) {
+      setFormError(sanitized.error);
+      return;
+    }
+
+    if (editorMode.kind === 'edit') {
+      onUpdateTemplate(editorMode.templateId, sanitized.data);
+      setSelectedId(editorMode.templateId);
+      setNotice(`Modelo "${sanitized.data.name}" atualizado com sucesso.`);
+    } else {
+      const createdId = onCreateTemplate(sanitized.data);
+      if (typeof createdId === 'string' && createdId) {
+        setSelectedId(createdId);
+      }
+      setNotice(`Modelo "${sanitized.data.name}" criado com sucesso.`);
+    }
+
+    setFormError(null);
+    setEditorMode({ kind: 'browse' });
+  };
+
+  const handleDuplicateTemplate = (tpl: ListTemplate) => {
+    const duplicated = buildDuplicatedTemplateDraft(
+      tpl,
+      templates.map((t) => t.name)
+    );
+    const createdId = onCreateTemplate(duplicated);
+    if (typeof createdId === 'string' && createdId) {
+      setSelectedId(createdId);
+    }
+    setFormError(null);
+    setEditorMode({ kind: 'browse' });
+    setNotice(
+      `Modelo "${duplicated.name}" duplicado com sucesso. Clique em Editar Modelo para personalizar.`
+    );
   };
 
   const handleApplyTemplate = (e: React.FormEvent) => {
@@ -118,8 +217,13 @@ export function TemplatesLibrary({
     onInstantiateTemplate(activeTemplate.id, resolvedTargetProjectId, listName);
     setCustomListName('');
     const projName = projects.find((p) => p.id === resolvedTargetProjectId)?.name ?? 'projeto';
-    setInstantiatedNotice(`Lista "${listName}" criada em ${projName}.`);
+    setNotice(`Lista "${listName}" criada em ${projName}.`);
   };
+
+  const editingTarget =
+    editorMode.kind === 'edit'
+      ? templates.find((t) => t.id === editorMode.templateId)
+      : undefined;
 
   return (
     <div className="w-full p-4 sm:p-6 space-y-5">
@@ -129,66 +233,126 @@ export function TemplatesLibrary({
             Biblioteca de Modelos
           </h1>
           <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5">
-            Crie e instancie estruturas padronizadas de Etapas, Tarefas e Marcos.
+            Crie, edite e instancie estruturas padronizadas de Etapas, Tarefas e Marcos.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setIsCreating((v) => !v);
-            setInstantiatedNotice(null);
-          }}
-          className="h-8 px-3 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>{isCreating ? 'Voltar aos modelos' : 'Novo Modelo'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="download-spreadsheet-molde-btn"
+            onClick={downloadSpreadsheetTemplateXLSX}
+            title="Baixar Planilha Molde oficial (.xlsx) para preencher e importar listas ou modelos"
+            className="h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#1C212B] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA]" />
+            <span>Planilha Molde (.xlsx)</span>
+          </button>
+          <button
+            type="button"
+            data-testid="import-template-excel-btn"
+            onClick={() => setIsSpreadsheetModalOpen(true)}
+            className="h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#1C212B] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5 text-[#111827] dark:text-[#CBD5E1]" />
+            <span>Importar Excel/CSV</span>
+          </button>
+          <button
+            type="button"
+            data-testid="new-template-btn"
+            onClick={() => {
+              if (isFormOpen) {
+                closeForm();
+              } else {
+                openCreateForm();
+              }
+            }}
+            className="h-8 px-3 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[4px] flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{isFormOpen ? 'Voltar aos modelos' : 'Novo Modelo'}</span>
+          </button>
+        </div>
       </div>
 
-      {instantiatedNotice && (
-        <div className="px-4 py-2.5 bg-[#F0FDF4] dark:bg-[#052E16]/55 border border-[#BBF7D0] dark:border-[#15803D]/50 text-[#15803D] dark:text-[#86EFAC] text-[12px] font-medium rounded-[2px]">
-          {instantiatedNotice}
+      {notice && (
+        <div
+          role="status"
+          data-testid="template-notice"
+          className="px-4 py-2.5 bg-[#F0FDF4] dark:bg-[#052E16]/55 border border-[#BBF7D0] dark:border-[#15803D]/50 text-[#15803D] dark:text-[#86EFAC] text-[12px] font-medium rounded-[2px]"
+        >
+          {notice}
         </div>
       )}
 
-      {isCreating ? (
+      {isFormOpen ? (
         <form
           onSubmit={handleSaveTemplate}
+          data-testid="template-editor-form"
           className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-5 space-y-4"
         >
-          <h2 className="text-[15px] font-semibold text-[#111827] dark:text-[#F1F5F9] border-b border-[#E4E6EB] dark:border-[#252C38] pb-2">
-            Criar Novo Modelo de Lista
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E6EB] dark:border-[#252C38] pb-2">
+            <h2 className="text-[15px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
+              {isEditing
+                ? `Editar Modelo${editingTarget ? ` — ${editingTarget.name}` : ''}`
+                : 'Criar Novo Modelo de Cronograma'}
+            </h2>
+            {isEditing && editingTarget && (
+              <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                Criado por {editingTarget.createdBy} · Última atualização em {editingTarget.updatedAt}
+              </span>
+            )}
+          </div>
+
+          {formError && (
+            <div
+              role="alert"
+              className="px-3 py-2 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/60 text-[#B91C1C] dark:text-[#FCA5A5] text-[12px] font-medium rounded-[2px]"
+            >
+              {formError}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2">
-              <label htmlFor="tpl-name" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
+              <label
+                htmlFor="tpl-name"
+                className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1"
+              >
                 Nome do Modelo *
               </label>
               <input
                 id="tpl-name"
                 required
                 value={tplName}
-                onChange={(e) => setTplName(e.target.value)}
+                onChange={(e) => {
+                  setTplName(e.target.value);
+                  if (formError) setFormError(null);
+                }}
                 placeholder="Ex.: Auditoria Trimestral de Segurança"
-                className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
+                className={`w-full ${INPUT_CLASS}`}
               />
             </div>
             <div>
-              <label htmlFor="tpl-cat" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
+              <label
+                htmlFor="tpl-cat"
+                className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1"
+              >
                 Categoria
               </label>
               <input
                 id="tpl-cat"
                 value={tplCategory}
                 onChange={(e) => setTplCategory(e.target.value)}
-                className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
+                className={`w-full ${INPUT_CLASS}`}
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="tpl-desc" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
+            <label
+              htmlFor="tpl-desc"
+              className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1"
+            >
               Descrição
             </label>
             <input
@@ -196,147 +360,259 @@ export function TemplatesLibrary({
               value={tplDesc}
               onChange={(e) => setTplDesc(e.target.value)}
               placeholder="Objetivo e contexto de aplicação deste modelo..."
-              className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
+              className={`w-full ${INPUT_CLASS}`}
             />
           </div>
 
-          {/* Estrutura do modelo */}
+          {/* Estrutura do modelo (edição inline completa) */}
           <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] p-3.5 rounded-[2px] space-y-3">
-            <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-              Itens da Estrutura ({tplItems.length})
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
+                Itens da Estrutura ({tplItems.length})
+              </div>
+              <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                Edite tipo, nome, hierarquia, prioridade, prazo em dias ou reordene os itens.
+              </span>
             </div>
 
             <div className="divide-y divide-[#E4E6EB] dark:divide-[#252C38] bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]">
-              {tplItems.map((it) => {
-                const parent = it.parentTempId
-                  ? tplItems.find((p) => p.tempId === it.parentTempId)
-                  : null;
-                return (
-                  <div
-                    key={it.tempId}
-                    className="px-3 py-2 flex items-center justify-between gap-2 text-[12px]"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8] w-14 shrink-0">
-                        {ITEM_TYPE_LABEL[it.itemType]}
-                      </span>
-                      <span className="font-medium text-[#111827] dark:text-[#F1F5F9] truncate">{it.name}</span>
-                      {parent && (
-                        <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
-                          em {parent.name}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                        {PRIORITY_LABEL[it.priority]}
-                      </span>
-                      <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-                        {it.offsetDays !== null ? `+${it.offsetDays}d` : 'Sem prazo'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
+              {tplItems.length === 0 ? (
+                <div className="px-3 py-4 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
+                  Nenhum item na estrutura. Utilize os campos abaixo para incluir etapas, tarefas ou marcos.
+                </div>
+              ) : (
+                tplItems.map((it, idx) => {
+                  const validParents = getValidParentOptionsForTemplateItem(tplItems, it.tempId);
+                  return (
+                    <div
+                      key={it.tempId}
+                      data-testid={`template-editor-item-${idx}`}
+                      className="p-2.5 grid grid-cols-1 md:grid-cols-12 gap-2 items-center text-[12px]"
+                    >
+                      <select
+                        aria-label={`Tipo do item ${idx + 1}`}
+                        value={it.itemType}
+                        onChange={(e) =>
                           setTplItems((prev) =>
-                            prev.filter(
-                              (x) => x.tempId !== it.tempId && x.parentTempId !== it.tempId
-                            )
+                            updateTemplateItemInList(prev, it.tempId, {
+                              itemType: e.target.value as ItemType,
+                            })
                           )
                         }
-                        aria-label={`Remover ${it.name}`}
-                        className="text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] cursor-pointer"
+                        className={`md:col-span-2 ${INPUT_CLASS}`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        <option value="etapa">Etapa</option>
+                        <option value="tarefa">Tarefa</option>
+                        <option value="marco">Marco</option>
+                      </select>
+
+                      <input
+                        type="text"
+                        aria-label={`Nome do item ${idx + 1}`}
+                        value={it.name}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setTplItems((prev) =>
+                            updateTemplateItemInList(prev, it.tempId, { name: val })
+                          );
+                          if (formError) setFormError(null);
+                        }}
+                        placeholder="Nome do item..."
+                        className={`md:col-span-3 ${INPUT_CLASS}`}
+                      />
+
+                      <select
+                        aria-label={`Item pai do item ${idx + 1}`}
+                        disabled={it.itemType === 'etapa'}
+                        value={it.itemType === 'etapa' ? '' : (it.parentTempId ?? '')}
+                        onChange={(e) =>
+                          setTplItems((prev) =>
+                            updateTemplateItemInList(prev, it.tempId, {
+                              parentTempId: e.target.value || null,
+                            })
+                          )
+                        }
+                        className={`md:col-span-3 ${INPUT_CLASS} disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280] dark:disabled:text-[#64748B]`}
+                      >
+                        <option value="">Sem item pai</option>
+                        {validParents.map((parentOption) => (
+                          <option key={parentOption.tempId} value={parentOption.tempId}>
+                            {ITEM_TYPE_LABEL[parentOption.itemType]}: {parentOption.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        aria-label={`Prioridade do item ${idx + 1}`}
+                        value={it.priority}
+                        onChange={(e) =>
+                          setTplItems((prev) =>
+                            updateTemplateItemInList(prev, it.tempId, {
+                              priority: e.target.value as Priority,
+                            })
+                          )
+                        }
+                        className={`md:col-span-1 px-1.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] rounded-[2px]`}
+                      >
+                        <option value="baixa">Baixa</option>
+                        <option value="normal">Normal</option>
+                        <option value="alta">Alta</option>
+                        <option value="urgente">Urgente</option>
+                      </select>
+
+                      <input
+                        type="number"
+                        aria-label={`Prazo em dias do item ${idx + 1}`}
+                        placeholder="Dias"
+                        value={it.offsetDays === null ? '' : String(it.offsetDays)}
+                        onChange={(e) =>
+                          setTplItems((prev) =>
+                            updateTemplateItemInList(prev, it.tempId, {
+                              offsetDays: parseTemplateOffsetDays(e.target.value),
+                            })
+                          )
+                        }
+                        className={`md:col-span-1 font-mono ${INPUT_CLASS}`}
+                      />
+
+                      <div className="md:col-span-2 flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() =>
+                            setTplItems((prev) => moveTemplateItem(prev, it.tempId, 'up'))
+                          }
+                          aria-label={`Mover ${it.name} para cima`}
+                          title="Mover para cima"
+                          className="p-1.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === tplItems.length - 1}
+                          onClick={() =>
+                            setTplItems((prev) => moveTemplateItem(prev, it.tempId, 'down'))
+                          }
+                          aria-label={`Mover ${it.name} para baixo`}
+                          title="Mover para baixo"
+                          className="p-1.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTplItems((prev) => removeTemplateItemCascade(prev, it.tempId))
+                          }
+                          aria-label={`Remover ${it.name}`}
+                          title="Remover item e subitens"
+                          className="p-1.5 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#450A0A]/40 rounded-[2px] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
 
-            {/* Adicionar item ao builder */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-2 pt-1">
-              <select
-                aria-label="Tipo do item do modelo"
-                value={newItemType}
-                onChange={(e) => setNewItemType(e.target.value as ItemType)}
-                className="md:col-span-2 px-2 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px]"
-              >
-                <option value="etapa">Etapa</option>
-                <option value="tarefa">Tarefa</option>
-                <option value="marco">Marco</option>
-              </select>
+            {/* Adicionar novo item ao builder */}
+            <div className="pt-1 space-y-1.5">
+              <div className="text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]">
+                Adicionar novo item à estrutura
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                <select
+                  aria-label="Tipo do item do modelo"
+                  value={newItemType}
+                  onChange={(e) => setNewItemType(e.target.value as ItemType)}
+                  className={`md:col-span-2 ${INPUT_CLASS}`}
+                >
+                  <option value="etapa">Etapa</option>
+                  <option value="tarefa">Tarefa</option>
+                  <option value="marco">Marco</option>
+                </select>
 
-              <input
-                type="text"
-                aria-label="Nome do item do modelo"
-                placeholder="Nome da etapa, tarefa ou marco..."
-                value={newItemName}
-                onChange={(e) => setNewItemName(e.target.value)}
-                className="md:col-span-4 px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px]"
-              />
+                <input
+                  type="text"
+                  aria-label="Nome do item do modelo"
+                  placeholder="Nome da etapa, tarefa ou marco..."
+                  value={newItemName}
+                  onChange={(e) => setNewItemName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddBuilderItem();
+                    }
+                  }}
+                  className={`md:col-span-4 ${INPUT_CLASS}`}
+                />
 
-              <select
-                aria-label="Item pai no modelo"
-                disabled={newItemType === 'etapa'}
-                value={newItemType === 'etapa' ? '' : newItemParent}
-                onChange={(e) => setNewItemParent(e.target.value)}
-                className="md:col-span-3 px-2 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430]"
-              >
-                <option value="">Sem item pai</option>
-                {tplItems
-                  .filter((x) => x.itemType !== 'marco')
-                  .map((x) => (
-                    <option key={x.tempId} value={x.tempId}>
-                      {ITEM_TYPE_LABEL[x.itemType]}: {x.name}
-                    </option>
-                  ))}
-              </select>
+                <select
+                  aria-label="Item pai no modelo"
+                  disabled={newItemType === 'etapa'}
+                  value={newItemType === 'etapa' ? '' : newItemParent}
+                  onChange={(e) => setNewItemParent(e.target.value)}
+                  className={`md:col-span-3 ${INPUT_CLASS} disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280] dark:disabled:text-[#64748B]`}
+                >
+                  <option value="">Sem item pai</option>
+                  {tplItems
+                    .filter((x) => x.itemType !== 'marco')
+                    .map((x) => (
+                      <option key={x.tempId} value={x.tempId}>
+                        {ITEM_TYPE_LABEL[x.itemType]}: {x.name}
+                      </option>
+                    ))}
+                </select>
 
-              <select
-                aria-label="Prioridade no modelo"
-                value={newItemPriority}
-                onChange={(e) => setNewItemPriority(e.target.value as Priority)}
-                className="md:col-span-1 px-1.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px]"
-              >
-                <option value="baixa">Baixa</option>
-                <option value="normal">Normal</option>
-                <option value="alta">Alta</option>
-                <option value="urgente">Urgente</option>
-              </select>
+                <select
+                  aria-label="Prioridade no modelo"
+                  value={newItemPriority}
+                  onChange={(e) => setNewItemPriority(e.target.value as Priority)}
+                  className="md:col-span-1 px-1.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] rounded-[2px]"
+                >
+                  <option value="baixa">Baixa</option>
+                  <option value="normal">Normal</option>
+                  <option value="alta">Alta</option>
+                  <option value="urgente">Urgente</option>
+                </select>
 
-              <input
-                type="number"
-                aria-label="Dias de prazo"
-                placeholder="Dias"
-                value={newItemOffset}
-                onChange={(e) => setNewItemOffset(e.target.value)}
-                className="md:col-span-1 px-2 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px]"
-              />
+                <input
+                  type="number"
+                  aria-label="Dias de prazo"
+                  placeholder="Dias"
+                  value={newItemOffset}
+                  onChange={(e) => setNewItemOffset(e.target.value)}
+                  className={`md:col-span-1 font-mono ${INPUT_CLASS}`}
+                />
 
-              <button
-                type="button"
-                onClick={handleAddBuilderItem}
-                className="md:col-span-1 px-2 py-1.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
-              >
-                Incluir
-              </button>
+                <button
+                  type="button"
+                  onClick={handleAddBuilderItem}
+                  className="md:col-span-1 px-2 py-1.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
+                >
+                  Incluir
+                </button>
+              </div>
             </div>
           </div>
 
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setIsCreating(false)}
-              className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] rounded-[2px] cursor-pointer"
+              onClick={closeForm}
+              className="px-3 py-1.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] rounded-[2px] cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
+              data-testid="save-template-btn"
               className="px-4 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] cursor-pointer"
             >
-              Salvar Modelo
+              {isEditing ? 'Salvar Alterações' : 'Salvar Modelo'}
             </button>
           </div>
         </form>
@@ -353,14 +629,16 @@ export function TemplatesLibrary({
                 <div
                   key={tpl.id}
                   className={`p-3.5 flex items-start justify-between gap-2 ${
-                    isSelected ? 'bg-[#EFF6FF] dark:bg-[#172554]/55' : 'hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
+                    isSelected
+                      ? 'bg-[#EFF6FF] dark:bg-[#172554]/55'
+                      : 'hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedId(tpl.id);
-                      setInstantiatedNotice(null);
+                      setNotice(null);
                     }}
                     className="flex-1 text-left min-w-0 cursor-pointer"
                   >
@@ -375,16 +653,39 @@ export function TemplatesLibrary({
                       {tpl.description}
                     </p>
                   </button>
-                  {canDelete && (
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
-                      onClick={() => onDeleteTemplate(tpl.id)}
-                      aria-label={`Excluir modelo ${tpl.name}`}
-                      className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] cursor-pointer"
+                      data-testid={`duplicate-template-row-${tpl.id}`}
+                      onClick={() => handleDuplicateTemplate(tpl)}
+                      aria-label={`Duplicar modelo ${tpl.name}`}
+                      title="Duplicar modelo"
+                      className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#2563EB] dark:hover:text-[#60A5FA] cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <CopyPlus className="w-3.5 h-3.5" />
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      data-testid={`edit-template-row-${tpl.id}`}
+                      onClick={() => openEditForm(tpl)}
+                      aria-label={`Editar modelo ${tpl.name}`}
+                      title="Editar modelo"
+                      className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#2563EB] dark:hover:text-[#60A5FA] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteTemplate(tpl.id)}
+                        aria-label={`Excluir modelo ${tpl.name}`}
+                        title="Excluir modelo"
+                        className="p-1 text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -394,16 +695,38 @@ export function TemplatesLibrary({
           <div className="lg:col-span-7 bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-5 space-y-4">
             {activeTemplate ? (
               <>
-                <div className="border-b border-[#E4E6EB] dark:border-[#252C38] pb-3">
-                  <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
-                    {activeTemplate.category} · Criado por {activeTemplate.createdBy}
+                <div className="border-b border-[#E4E6EB] dark:border-[#252C38] pb-3 flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
+                      {activeTemplate.category} · Criado por {activeTemplate.createdBy}
+                    </div>
+                    <h2 className="text-[16px] font-semibold text-[#111827] dark:text-[#F1F5F9] mt-0.5">
+                      {activeTemplate.name}
+                    </h2>
+                    <p className="text-[12px] text-[#4B5563] dark:text-[#94A3B8] mt-1">
+                      {activeTemplate.description}
+                    </p>
                   </div>
-                  <h2 className="text-[16px] font-semibold text-[#111827] dark:text-[#F1F5F9] mt-0.5">
-                    {activeTemplate.name}
-                  </h2>
-                  <p className="text-[12px] text-[#4B5563] dark:text-[#94A3B8] mt-1">
-                    {activeTemplate.description}
-                  </p>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      data-testid="duplicate-template-btn"
+                      onClick={() => handleDuplicateTemplate(activeTemplate)}
+                      className="h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#1C212B] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <CopyPlus className="w-3.5 h-3.5" />
+                      <span>Duplicar</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="edit-template-btn"
+                      onClick={() => openEditForm(activeTemplate)}
+                      className="h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#1C212B] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Editar Modelo</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Preview da hierarquia */}
@@ -413,13 +736,7 @@ export function TemplatesLibrary({
                   </div>
                   <div className="border border-[#E4E6EB] dark:border-[#252C38] divide-y divide-[#F1F3F5] dark:divide-[#1E2430] rounded-[2px]">
                     {activeTemplate.items.map((it) => {
-                      const depth =
-                        it.parentTempId === null
-                          ? 0
-                          : activeTemplate.items.find((p) => p.tempId === it.parentTempId)
-                              ?.parentTempId
-                            ? 2
-                            : 1;
+                      const depth = getTemplateItemDepth(activeTemplate.items, it);
                       return (
                         <div
                           key={it.tempId}
@@ -437,9 +754,14 @@ export function TemplatesLibrary({
                               {it.name}
                             </span>
                           </div>
-                          <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] shrink-0">
-                            {it.offsetDays !== null ? `+${it.offsetDays}d` : '—'}
-                          </span>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                              {PRIORITY_LABEL[it.priority]}
+                            </span>
+                            <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
+                              {it.offsetDays !== null ? `+${it.offsetDays}d` : '—'}
+                            </span>
+                          </div>
                         </div>
                       );
                     })}
@@ -467,7 +789,7 @@ export function TemplatesLibrary({
                         value={resolvedTargetProjectId}
                         disabled={projects.length === 0}
                         onChange={(e) => setTargetProjectId(e.target.value)}
-                        className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
+                        className={`w-full ${INPUT_CLASS} disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]`}
                       >
                         {projects.length === 0 ? (
                           <option value="">Nenhum projeto disponível</option>
@@ -493,7 +815,7 @@ export function TemplatesLibrary({
                         placeholder={activeTemplate.name}
                         value={customListName}
                         onChange={(e) => setCustomListName(e.target.value)}
-                        className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px]"
+                        className={`w-full ${INPUT_CLASS}`}
                       />
                     </div>
                   </div>
@@ -522,6 +844,21 @@ export function TemplatesLibrary({
           </div>
         </div>
       )}
+
+      <SpreadsheetImportModal
+        isOpen={isSpreadsheetModalOpen}
+        onClose={() => setIsSpreadsheetModalOpen(false)}
+        onImportTemplate={(draft) => {
+          const createdId = onCreateTemplate(draft);
+          if (typeof createdId === 'string' && createdId) {
+            setSelectedId(createdId);
+          }
+          setEditorMode({ kind: 'browse' });
+          setNotice(
+            `Modelo "${draft.name}" importado da planilha com ${draft.items.length} item(ns).`
+          );
+        }}
+      />
     </div>
   );
 }

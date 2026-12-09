@@ -126,7 +126,8 @@ html.dark ::-webkit-scrollbar-thumb:hover {
     overflow: visible !important;
   }
 
-  #overview-report-printable {
+  #overview-report-printable,
+  #executive-status-report-printable {
     max-height: none !important;
     height: auto !important;
     border: none !important;
@@ -135,5 +136,10 @@ html.dark ::-webkit-scrollbar-thumb:hover {
     overflow: visible !important;
     background: #ffffff !important;
     color: #111827 !important;
+    padding: 0 !important;
+  }
+
+  #executive-status-report-printable * {
+    border-color: #d1d5db !important;
   }
 }

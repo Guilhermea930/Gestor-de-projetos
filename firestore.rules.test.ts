@@ -277,7 +277,7 @@ test('WorkItem update rules avoid Map.diff() evaluations and excessive member/pr
   assert.ok(gestorRespFn.includes('let memberPath ='), 'hasGestorOrResponsibleMember must cache memberPath via let for single get()');
 });
 
-test('templates rules allow active operadores to create templates while restricting update and delete to gestor', () => {
+test('templates rules allow active operadores and gestores to create and update templates while restricting delete to gestor', () => {
   const creatorFn = rulesText.match(/function isTenantTemplateCreator[\s\S]*?function isTenantOperationalWriter/)?.[0] ?? '';
   assert.ok(
     creatorFn.includes("hasTenantRoleIn(tenantId, ['gestor', 'operador'])"),
@@ -285,13 +285,45 @@ test('templates rules allow active operadores to create templates while restrict
   );
 
   const templatesBlock = rulesText.match(/match \/templates\/\{templateId\}[\s\S]*?match \/plannings\/\{projectId\}/)?.[0] ?? '';
-  assert.ok(templatesBlock.includes('allow create:') && templatesBlock.includes('isTenantTemplateCreator(tenantId)'));
-  assert.ok(templatesBlock.includes('allow update:') && templatesBlock.includes('isTenantGestor(tenantId)'));
+  const createRule = templatesBlock.match(/allow create:[\s\S]*?allow update:/)?.[0] ?? '';
+  const updateRule = templatesBlock.match(/allow update:[\s\S]*?allow delete:/)?.[0] ?? '';
+
+  assert.ok(
+    createRule.includes('isTenantTemplateCreator(tenantId)'),
+    'templates create must allow active gestor and operador via isTenantTemplateCreator'
+  );
+  assert.ok(
+    updateRule.includes('isTenantTemplateCreator(tenantId)'),
+    'templates update must allow active gestor and operador via isTenantTemplateCreator'
+  );
+  assert.ok(
+    updateRule.includes('incoming().createdBy == existing().createdBy'),
+    'templates update must keep createdBy immutable'
+  );
   assert.ok(
     templatesBlock.includes('allow delete: if isValidId(tenantId) && isValidId(templateId) && isTenantGestor(tenantId);'),
     'templates delete must remain strictly restricted to gestor/admin'
   );
 });
+
+test('WorkItem recurrence schema is strictly validated and non-gestor recurrence spawning is forbidden on cronograma lists', () => {
+  assert.ok(blueprint.entities.WorkItem.properties.recurrence, 'WorkItem blueprint must define optional recurrence');
+
+  const validWorkItemFn = rulesText.match(/function isValidWorkItem[\s\S]*?function isValidListTemplate/)?.[0] ?? '';
+  assert.ok(validWorkItemFn.includes("'recurrence'"), 'isValidWorkItem must allowlist recurrence');
+  assert.ok(validWorkItemFn.includes('isOptRecurrence(data)'), 'isValidWorkItem must validate recurrence via isOptRecurrence');
+
+  const recurCreateFn = rulesText.match(/function canCreateRecurringWorkItem[\s\S]*?\/\/ =+/)?.[0] ?? '';
+  assert.ok(
+    recurCreateFn.includes("get(listPath).data.get('listType', 'cronograma') != 'cronograma'"),
+    'canCreateRecurringWorkItem must strictly exclude cronograma lists'
+  );
+  assert.ok(
+    recurCreateFn.includes("newData.itemType == 'tarefa'"),
+    'canCreateRecurringWorkItem must restrict recurring creation to tarefa items'
+  );
+});
+
 
 
 

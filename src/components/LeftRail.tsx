@@ -28,7 +28,8 @@ export type MainSection =
   | 'templates'
   | 'teams'
   | 'tenants'
-  | 'users';
+  | 'users'
+  | 'manual';
 
 interface LeftRailProps {
   activeSection: MainSection;

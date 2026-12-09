@@ -37,6 +37,7 @@ import {
   sanitizeId,
   sanitizeMemberUids,
   sanitizeOptionalIsoDate,
+  sanitizeRecurrenceForFirestore,
   serializeActivityEntry,
   serializeDailyDigestConfig,
   serializeDailyDigestLog,
@@ -76,6 +77,7 @@ import type {
   User,
   WorkDependency,
   WorkItem,
+  WorkItemRecurrence,
 } from '../types/pm';
 import { buildInviteAccessUrl } from '../domain/inviteLink';
 
@@ -1207,6 +1209,10 @@ export function subscribeTenantWorkspace(
           order: Number(data.order ?? 0),
           blockedByIds: syncedDeps.blockedByIds,
           dependencies: syncedDeps.dependencies,
+          recurrence:
+            data.recurrence && typeof data.recurrence === 'object'
+              ? sanitizeRecurrenceForFirestore(data.recurrence as WorkItemRecurrence)
+              : null,
         };
       })
     );
@@ -2799,6 +2805,50 @@ export async function createTemplateInFirestore(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateTemplateInFirestore(
+  tpl: ListTemplate,
+  tenantId: string,
+  ownerUid: string,
+  memberUids: string[]
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const cleanTplId = sanitizeId(tpl.id);
+  const path = `tenants/${cleanTenantId}/templates/${cleanTplId}`;
+  const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  const serialized = serializeListTemplate(tpl, cleanTenantId, access.ownerUid, access.memberUids);
+  const patchPayload = {
+    name: serialized.name,
+    category: serialized.category,
+    description: serialized.description,
+    updatedDate: serialized.updatedDate,
+    items: serialized.items,
+    updatedAt: serverTimestamp(),
+  };
+  const docRef = doc(db, 'tenants', cleanTenantId, 'templates', cleanTplId);
+
+  try {
+    await updateDoc(docRef, patchPayload);
+  } catch (firstError) {
+    let finalError: unknown = firstError;
+    const authUid = auth.currentUser?.uid ?? null;
+    if (isPermissionDeniedError(firstError) && authUid) {
+      const isAdminPre = await isCurrentUserAdminMarker(authUid);
+      if (!isAdminPre) {
+        const repaired = await tryRepairOwnMembershipForTenant(cleanTenantId);
+        if (repaired) {
+          try {
+            await updateDoc(docRef, patchPayload);
+            return;
+          } catch (retryError) {
+            finalError = retryError;
+          }
+        }
+      }
+    }
+    handleFirestoreError(finalError, OperationType.UPDATE, path);
   }
 }
 

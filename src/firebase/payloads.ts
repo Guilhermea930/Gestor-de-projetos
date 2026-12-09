@@ -19,6 +19,7 @@ import type {
   User,
   WorkDependency,
   WorkItem,
+  WorkItemRecurrence,
 } from '../types/pm';
 import {
   isSafePersistedAttachmentUrl,
@@ -123,6 +124,30 @@ export function sanitizeBreakdownItemsForFirestore(items?: BreakdownItem[]): Bre
       completed: Boolean(sub.completed),
     };
   });
+}
+
+export function sanitizeRecurrenceForFirestore(
+  rec: WorkItemRecurrence | null | undefined
+): WorkItemRecurrence | null {
+  if (!rec) return null;
+  if (
+    rec.frequency !== 'semanal' &&
+    rec.frequency !== 'quinzenal' &&
+    rec.frequency !== 'mensal'
+  ) {
+    return null;
+  }
+  const rawOcc = Number(rec.occurrenceNumber);
+  const occurrenceNumber =
+    Number.isFinite(rawOcc) && rawOcc >= 1
+      ? Math.min(10000, Math.floor(rawOcc))
+      : 1;
+  return {
+    frequency: rec.frequency,
+    lastSpawnedItemId: rec.lastSpawnedItemId ? sanitizeId(rec.lastSpawnedItemId) : null,
+    originItemId: rec.originItemId ? sanitizeId(rec.originItemId) : null,
+    occurrenceNumber,
+  };
 }
 
 export function resolveListTypeForPayload(list: Pick<TaskList, 'listType' | 'versioned'>): ListType {
@@ -434,6 +459,7 @@ export function serializeWorkItem(
     order: Math.max(0, Math.min(100000, Number(item.order) || 0)),
     blockedByIds: syncedDeps.blockedByIds,
     dependencies: syncedDeps.dependencies,
+    recurrence: sanitizeRecurrenceForFirestore(item.recurrence),
     ownerUid: sanitizeId(ownerUid),
     memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
   };

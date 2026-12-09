@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import type { InviteLinkContext } from '../domain/inviteLink';
 import { ThemeToggleButton } from './ThemeToggleButton';
+import { HelpManualButton } from './HelpManualButton';
+import { UserManualView } from './UserManualView';
 
 interface SignInScreenProps {
   isSigningIn: boolean;
@@ -55,6 +57,7 @@ export function SignInScreen({
   const [email, setEmail] = useState(inviteContext?.email ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [isManualOpen, setIsManualOpen] = useState(false);
 
   useEffect(() => {
     if (inviteContext?.email) {
@@ -81,13 +84,27 @@ export function SignInScreen({
     }
   };
 
+  if (isManualOpen) {
+    return (
+      <UserManualView
+        standalone
+        backLabel="Voltar para o login"
+        onBack={() => setIsManualOpen(false)}
+      />
+    );
+  }
+
   if (pendingEmailLink) {
     return (
       <div
         data-testid="invite-email-link-screen"
         className="relative min-h-screen bg-[#F8F9FB] dark:bg-[#0E1117] flex items-center justify-center p-6"
       >
-        <div className="fixed top-4 right-4 z-40">
+        <div className="fixed top-4 right-4 z-40 flex items-center gap-2">
+          <HelpManualButton
+            testId="auth-manual-btn"
+            onClick={() => setIsManualOpen(true)}
+          />
           <ThemeToggleButton testId="auth-theme-toggle" />
         </div>
         <div className="w-full max-w-[440px] bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] p-7 space-y-5">
@@ -174,7 +191,11 @@ export function SignInScreen({
       data-testid={isInviteFlow ? 'tenant-invite-acceptance-screen' : 'signin-screen'}
       className="relative min-h-screen bg-[#F8F9FB] dark:bg-[#0E1117] flex items-center justify-center p-6"
     >
-      <div className="fixed top-4 right-4 z-40">
+      <div className="fixed top-4 right-4 z-40 flex items-center gap-2">
+        <HelpManualButton
+          testId="auth-manual-btn"
+          onClick={() => setIsManualOpen(true)}
+        />
         <ThemeToggleButton testId="auth-theme-toggle" />
       </div>
       <div className="w-full max-w-[440px] bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] p-7 space-y-5">

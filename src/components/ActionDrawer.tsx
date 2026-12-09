@@ -12,6 +12,7 @@ import {
   Pause,
   Play,
   Plus,
+  Repeat,
   Square,
   Trash2,
   UserPlus,
@@ -25,6 +26,7 @@ import type {
   ItemType,
   Priority,
   Project,
+  RecurrenceFrequency,
   ScheduleStatus,
   TaskList,
   User,
@@ -62,6 +64,11 @@ import {
   getAssignableUsers,
   isListVersioned,
 } from '../domain/permissions';
+import {
+  RECURRENCE_FREQUENCY_OPTIONS,
+  RECURRENCE_SHORT_LABEL,
+  canItemUseRecurrence,
+} from '../domain/recurrence';
 import {
   MAX_PERSISTED_ATTACHMENT_BYTES,
   downloadResourceUrl,
@@ -250,6 +257,7 @@ export function ActionDrawer({
     canAssumeItem(currentUser.role, project, currentUser) && item.assigneeId !== currentUser.id;
   const allowAttach = canUploadAttachment(currentUser.role, item, currentUser.id, project);
   const allowManualHistory = canAddManualHistory(currentUser.role, item, currentUser.id, project);
+  const canUseRecurrence = canItemUseRecurrence(item, list);
   const showExecutorNotice =
     (currentUser.role === 'gestor' || currentUser.role === 'operador') && !allowComplete;
   const mustBalanceBeforeClose = allowBreakdown && !breakdownWeightSummary.isValid100;
@@ -782,9 +790,13 @@ export function ActionDrawer({
               value={item.itemType}
               onChange={(e) => {
                 const nextType = e.target.value as ItemType;
+                const patch: Partial<WorkItem> = { itemType: nextType };
+                if (nextType !== 'tarefa' && item.recurrence) {
+                  patch.recurrence = null;
+                }
                 onUpdateItem(
                   item.id,
-                  { itemType: nextType },
+                  patch,
                   'Nível hierárquico alterado',
                   `Alterou "${item.name}" para ${ITEM_TYPE_LABEL[nextType]}.`
                 );
@@ -991,6 +1003,71 @@ export function ActionDrawer({
               <p className="mt-0.5 text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                 Registro operacional da data efetiva de conclusão.
               </p>
+            </div>
+          )}
+
+          {/* Recorrência (exclusiva para Tarefas em listas que NÃO são Cronograma) */}
+          {canUseRecurrence && (
+            <div className="sm:col-span-2" data-testid="drawer-recurrence-field">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label
+                  htmlFor="drawer-recurrence"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]"
+                >
+                  <Repeat className="w-3 h-3 text-[#2563EB] dark:text-[#60A5FA]" />
+                  <span>Recorrência automática</span>
+                </label>
+                {item.recurrence?.frequency && (
+                  <span className="text-[10px] font-mono text-[#2563EB] dark:text-[#60A5FA] tabular-nums">
+                    Ciclo #{item.recurrence.occurrenceNumber ?? 1}
+                    {item.recurrence.lastSpawnedItemId ? ' · próxima gerada' : ''}
+                  </span>
+                )}
+              </div>
+              <select
+                id="drawer-recurrence"
+                data-testid="drawer-recurrence-select"
+                disabled={!allowOperational}
+                value={item.recurrence?.frequency ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value as RecurrenceFrequency | '';
+                  if (!val) {
+                    onUpdateItem(
+                      item.id,
+                      { recurrence: null },
+                      'Recorrência removida',
+                      `Desativou a recorrência de "${item.name}".`
+                    );
+                    return;
+                  }
+                  onUpdateItem(
+                    item.id,
+                    {
+                      recurrence: {
+                        frequency: val,
+                        lastSpawnedItemId: item.recurrence?.lastSpawnedItemId ?? null,
+                        originItemId: item.recurrence?.originItemId ?? null,
+                        occurrenceNumber: item.recurrence?.occurrenceNumber ?? 1,
+                      },
+                    },
+                    'Recorrência configurada',
+                    `Definiu recorrência ${RECURRENCE_SHORT_LABEL[val]} para "${item.name}".`
+                  );
+                }}
+                className="w-full px-2 py-1.5 text-[12px] font-medium bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
+              >
+                <option value="">Sem recorrência</option>
+                {RECURRENCE_FREQUENCY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              {item.recurrence?.frequency && (
+                <p className="mt-0.5 text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
+                  Ao concluir, gera automaticamente a próxima ocorrência com checklist zerado e prazo atualizado.
+                </p>
+              )}
             </div>
           )}
 
