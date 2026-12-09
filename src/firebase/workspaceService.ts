@@ -9,6 +9,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -16,6 +17,11 @@ import {
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
+import {
+  buildAutomaticDigestLogId,
+  evaluateFirestoreClaimState,
+  type FirestoreClaimReason,
+} from '../domain/dailyDigest';
 import {
   sendSignInLinkToEmail,
   type User as FirebaseUser,
@@ -3487,6 +3493,95 @@ export async function saveDailyDigestConfigInFirestore(
   }
 }
 
+export interface AutomaticDigestClaimResult {
+  claimed: boolean;
+  reason: FirestoreClaimReason | 'missing_config' | 'error';
+  existingLastSentDate?: string | null;
+  existingLastSentAt?: string | null;
+  existingLastStatus?: DailyDigestConfig['lastStatus'] | null;
+  existingLastTaskCount?: number;
+}
+
+export async function claimAutomaticDigestDispatchInFirestore(params: {
+  tenantId: string;
+  profileId: string;
+  reportDateISO: string;
+}): Promise<AutomaticDigestClaimResult> {
+  const cleanTenantId = sanitizeId(params.tenantId);
+  const configId = sanitizeId(params.profileId);
+  const autoLogId = sanitizeId(buildAutomaticDigestLogId(params.profileId, params.reportDateISO));
+  const cfgRef = doc(db, 'tenants', cleanTenantId, 'digestConfigs', configId);
+  const logRef = doc(db, 'tenants', cleanTenantId, 'digestLogs', autoLogId);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const [cfgSnap, logSnap] = await Promise.all([tx.get(cfgRef), tx.get(logRef)]);
+      const cfgData = cfgSnap.exists() ? (cfgSnap.data() as Record<string, unknown>) : null;
+      const existingLastSentDate =
+        typeof cfgData?.lastSentDate === 'string' ? cfgData.lastSentDate : null;
+      const existingLastSentAt =
+        typeof cfgData?.lastSentAt === 'string' ? cfgData.lastSentAt : null;
+      const existingLastStatus =
+        typeof cfgData?.lastStatus === 'string'
+          ? (cfgData.lastStatus as DailyDigestConfig['lastStatus'])
+          : null;
+      const existingLastTaskCount =
+        typeof cfgData?.lastTaskCount === 'number' ? cfgData.lastTaskCount : 0;
+
+      const claimEval = evaluateFirestoreClaimState({
+        reportDateISO: params.reportDateISO,
+        nowMs: Date.now(),
+        existingLastSentDate,
+        existingLastStatus,
+        existingLastSentAt,
+        autoLogExists: logSnap.exists(),
+      });
+
+      if (!claimEval.canClaim) {
+        return {
+          claimed: false,
+          reason: claimEval.reason,
+          existingLastSentDate,
+          existingLastSentAt,
+          existingLastStatus,
+          existingLastTaskCount,
+        };
+      }
+
+      if (!cfgSnap.exists()) {
+        return {
+          claimed: false,
+          reason: 'missing_config',
+          existingLastSentDate: null,
+          existingLastSentAt: null,
+          existingLastStatus: null,
+          existingLastTaskCount: 0,
+        };
+      }
+
+      tx.update(cfgRef, {
+        lastSentDate: params.reportDateISO,
+        lastSentAt: new Date().toISOString(),
+        lastStatus: 'pendente',
+        lastError: null,
+        updatedAt: serverTimestamp(),
+      });
+
+      return {
+        claimed: true,
+        reason: 'claimable',
+        existingLastSentDate,
+        existingLastSentAt,
+        existingLastStatus,
+        existingLastTaskCount,
+      };
+    });
+  } catch (error) {
+    console.warn('[MainProject][Digest] Falha na reserva atômica do envio automático:', error);
+    return { claimed: false, reason: 'error' };
+  }
+}
+
 export async function createDailyDigestLogInFirestore(
   entry: DailyDigestDispatchLog,
   tenantId: string,
@@ -3497,12 +3592,25 @@ export async function createDailyDigestLogInFirestore(
   const logId = sanitizeId(entry.id);
   const path = `tenants/${cleanTenantId}/digestLogs/${logId}`;
   const access = resolveAccessForTenantWrite(cleanTenantId, ownerUid, memberUids);
+  const ref = doc(db, 'tenants', cleanTenantId, 'digestLogs', logId);
   try {
-    await setDoc(doc(db, 'tenants', cleanTenantId, 'digestLogs', logId), {
+    // Deterministic automatic logs are append-only (update: false in Firestore rules);
+    // skip cleanly if another tab/client already persisted today's automatic log.
+    if (entry.triggerMode === 'automatico') {
+      const existing = await getDoc(ref);
+      if (existing.exists()) return;
+    }
+    await setDoc(ref, {
       ...serializeDailyDigestLog(entry, cleanTenantId, access.ownerUid, access.memberUids),
       createdAt: serverTimestamp(),
     });
   } catch (error) {
+    if (entry.triggerMode === 'automatico') {
+      const code = (error as { code?: string })?.code ?? '';
+      if (code === 'permission-denied' || code === 'already-exists') {
+        return;
+      }
+    }
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }

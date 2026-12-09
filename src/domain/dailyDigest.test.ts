@@ -2,13 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Project, TaskList, Team, WorkItem } from '../types/pm';
 import {
+  buildAutomaticDigestLogId,
+  buildDigestDispatchLockKey,
   buildUserDigestTasks,
   compactItemsForDigest,
+  DIGEST_CLAIM_TTL_MS,
+  DIGEST_RETRY_COOLDOWN_MS,
   escapeHtml,
+  evaluateAutomaticDigestGuard,
+  evaluateFirestoreClaimState,
   formatDateBR,
   isDigestScheduleDue,
+  isValidDigestTriggerMode,
   isValidSendTime,
   renderDailyDigestEmail,
+  shouldReportServerDispatchToClient,
   summarizeDigestTasks,
 } from './dailyDigest';
 
@@ -292,3 +300,242 @@ test('compactItemsForDigest strips heavy attachments/history while preserving di
   });
   assert.deepEqual(rowsCompacted, rowsOriginal);
 });
+
+test('buildAutomaticDigestLogId produces deterministic Firestore-safe IDs within 128 chars', () => {
+  const id1 = buildAutomaticDigestLogId('u-ana', '2026-12-09');
+  const id2 = buildAutomaticDigestLogId('u-ana', '2026-12-09');
+  assert.equal(id1, 'dlog-auto-u-ana-20261209');
+  assert.equal(id1, id2);
+  assert.match(id1, /^[a-zA-Z0-9_\-]+$/);
+
+  const longId = buildAutomaticDigestLogId('user_' + 'x'.repeat(150), '2026-12-09');
+  assert.ok(longId.length <= 128);
+  assert.ok(longId.endsWith('-20261209'));
+  assert.match(longId, /^[a-zA-Z0-9_\-]+$/);
+
+  assert.equal(
+    buildDigestDispatchLockKey('t-1', 'u-ana', '2026-12-09'),
+    't-1::u-ana::2026-12-09'
+  );
+  assert.equal(isValidDigestTriggerMode('manual'), true);
+  assert.equal(isValidDigestTriggerMode('automatico'), true);
+  assert.equal(isValidDigestTriggerMode('auto'), false);
+  assert.equal(isValidDigestTriggerMode(null), false);
+});
+
+test('evaluateAutomaticDigestGuard blocks duplicate automatic dispatches across server, ledger, in-flight, and Firestore while allowing manual triggers', () => {
+  // Manual always overrides deduplication guards
+  assert.deepEqual(
+    evaluateAutomaticDigestGuard({
+      triggerMode: 'manual',
+      reportDateISO: '2026-12-09',
+      inFlight: true,
+      serverLastSentDate: '2026-12-09',
+      ledgerLastSentDate: '2026-12-09',
+      firestoreLastSentDate: '2026-12-09',
+      firestoreLastStatus: 'enviado',
+      firestoreAutoLogExists: true,
+    }),
+    { allow: true, reason: 'manual_override' }
+  );
+
+  // Blocked if in-flight
+  assert.deepEqual(
+    evaluateAutomaticDigestGuard({
+      triggerMode: 'automatico',
+      reportDateISO: '2026-12-09',
+      inFlight: true,
+    }),
+    { allow: false, reason: 'in_flight' }
+  );
+
+  // Blocked if server scheduleStore already sent today (Server vs Browser race)
+  assert.deepEqual(
+    evaluateAutomaticDigestGuard({
+      triggerMode: 'automatico',
+      reportDateISO: '2026-12-09',
+      inFlight: false,
+      serverLastSentDate: '2026-12-09',
+    }),
+    { allow: false, reason: 'already_sent_server' }
+  );
+
+  // Blocked if persistent ledger already recorded send today (even if scheduleStore wasn't populated yet)
+  assert.deepEqual(
+    evaluateAutomaticDigestGuard({
+      triggerMode: 'automatico',
+      reportDateISO: '2026-12-09',
+      inFlight: false,
+      ledgerLastSentDate: '2026-12-09',
+    }),
+    { allow: false, reason: 'already_sent_ledger' }
+  );
+
+  // Blocked if Firestore deterministic daily auto-log already exists
+  assert.deepEqual(
+    evaluateAutomaticDigestGuard({
+      triggerMode: 'automatico',
+      reportDateISO: '2026-12-09',
+      inFlight: false,
+      firestoreAutoLogExists: true,
+    }),
+    { allow: false, reason: 'already_logged_firestore' }
+  );
+
+  // Blocked if Firestore config already says enviado today
+  assert.deepEqual(
+    evaluateAutomaticDigestGuard({
+      triggerMode: 'automatico',
+      reportDateISO: '2026-12-09',
+      inFlight: false,
+      firestoreLastSentDate: '2026-12-09',
+      firestoreLastStatus: 'enviado',
+    }),
+    { allow: false, reason: 'already_sent_firestore' }
+  );
+
+  // Allowed when Firestore has client's own transient 'pendente' claim for today
+  assert.deepEqual(
+    evaluateAutomaticDigestGuard({
+      triggerMode: 'automatico',
+      reportDateISO: '2026-12-09',
+      inFlight: false,
+      serverLastSentDate: '2026-12-08',
+      ledgerLastSentDate: '2026-12-08',
+      firestoreLastSentDate: '2026-12-09',
+      firestoreLastStatus: 'pendente',
+      firestoreAutoLogExists: false,
+    }),
+    { allow: true, reason: 'allowed' }
+  );
+});
+
+test('evaluateFirestoreClaimState serializes concurrent browsers, respects retry cooldown, and recovers stale claims', () => {
+  const baseMs = Date.parse('2026-12-09T11:00:00.000Z');
+
+  // Fresh day -> claimable
+  assert.deepEqual(
+    evaluateFirestoreClaimState({
+      reportDateISO: '2026-12-09',
+      nowMs: baseMs,
+      existingLastSentDate: '2026-12-08',
+      existingLastStatus: 'enviado',
+      existingLastSentAt: '2026-12-08T11:00:00.000Z',
+      autoLogExists: false,
+    }),
+    { canClaim: true, reason: 'claimable' }
+  );
+
+  // Active in-flight claim by another tab (< 2 min) -> blocked
+  assert.deepEqual(
+    evaluateFirestoreClaimState({
+      reportDateISO: '2026-12-09',
+      nowMs: baseMs + 30_000,
+      existingLastSentDate: '2026-12-09',
+      existingLastStatus: 'pendente',
+      existingLastSentAt: new Date(baseMs).toISOString(),
+      autoLogExists: false,
+    }),
+    { canClaim: false, reason: 'claim_in_flight' }
+  );
+
+  // Stale claim from crashed tab (>= TTL) -> reclaimable
+  assert.deepEqual(
+    evaluateFirestoreClaimState({
+      reportDateISO: '2026-12-09',
+      nowMs: baseMs + DIGEST_CLAIM_TTL_MS + 1_000,
+      existingLastSentDate: '2026-12-09',
+      existingLastStatus: 'pendente',
+      existingLastSentAt: new Date(baseMs).toISOString(),
+      autoLogExists: false,
+    }),
+    { canClaim: true, reason: 'claimable' }
+  );
+
+  // Already sent today -> blocked
+  assert.deepEqual(
+    evaluateFirestoreClaimState({
+      reportDateISO: '2026-12-09',
+      nowMs: baseMs + 60_000,
+      existingLastSentDate: '2026-12-09',
+      existingLastStatus: 'enviado',
+      existingLastSentAt: new Date(baseMs).toISOString(),
+      autoLogExists: false,
+    }),
+    { canClaim: false, reason: 'already_sent' }
+  );
+
+  // Auto-log exists -> blocked even if config wasn't updated yet
+  assert.deepEqual(
+    evaluateFirestoreClaimState({
+      reportDateISO: '2026-12-09',
+      nowMs: baseMs + 60_000,
+      existingLastSentDate: '2026-12-08',
+      existingLastStatus: 'enviado',
+      autoLogExists: true,
+    }),
+    { canClaim: false, reason: 'already_logged' }
+  );
+
+  // Recent failure -> cooldown active
+  assert.deepEqual(
+    evaluateFirestoreClaimState({
+      reportDateISO: '2026-12-09',
+      nowMs: baseMs + 5 * 60 * 1000,
+      existingLastSentDate: '2026-12-08',
+      existingLastStatus: 'falha',
+      existingLastSentAt: new Date(baseMs).toISOString(),
+      autoLogExists: false,
+    }),
+    { canClaim: false, reason: 'retry_cooldown' }
+  );
+
+  // Failure after cooldown -> retry allowed
+  assert.deepEqual(
+    evaluateFirestoreClaimState({
+      reportDateISO: '2026-12-09',
+      nowMs: baseMs + DIGEST_RETRY_COOLDOWN_MS + 1_000,
+      existingLastSentDate: '2026-12-08',
+      existingLastStatus: 'falha',
+      existingLastSentAt: new Date(baseMs).toISOString(),
+      autoLogExists: false,
+    }),
+    { canClaim: true, reason: 'claimable' }
+  );
+});
+
+test('shouldReportServerDispatchToClient reports when dirty or when server has newer lastSentDate than client', () => {
+  assert.equal(
+    shouldReportServerDispatchToClient({
+      serverDirtyForClient: true,
+      serverLastSentDate: '2026-12-09',
+      clientLastSentDate: '2026-12-09',
+    }),
+    true
+  );
+  assert.equal(
+    shouldReportServerDispatchToClient({
+      serverDirtyForClient: false,
+      serverLastSentDate: '2026-12-09',
+      clientLastSentDate: '2026-12-08',
+    }),
+    true
+  );
+  assert.equal(
+    shouldReportServerDispatchToClient({
+      serverDirtyForClient: false,
+      serverLastSentDate: '2026-12-09',
+      clientLastSentDate: null,
+    }),
+    true
+  );
+  assert.equal(
+    shouldReportServerDispatchToClient({
+      serverDirtyForClient: false,
+      serverLastSentDate: '2026-12-09',
+      clientLastSentDate: '2026-12-09',
+    }),
+    false
+  );
+});
+

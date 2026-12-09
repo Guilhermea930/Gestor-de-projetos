@@ -1,5 +1,8 @@
 import { auth } from '../firebase/config';
-import { compactItemsForDigest } from '../domain/dailyDigest';
+import {
+  compactItemsForDigest,
+  type DailyDigestTriggerMode,
+} from '../domain/dailyDigest';
 import type { EmailProviderKind } from '../domain/smtpConfig';
 import type {
   DailyDigestConfig,
@@ -19,6 +22,8 @@ export interface DigestProviderStatus {
 
 export interface SendDigestApiResponse {
   ok: boolean;
+  skipped?: boolean;
+  alreadySent?: boolean;
   status: Exclude<DailyDigestDeliveryStatus, 'pendente'>;
   provider: EmailProviderKind;
   sentAt: string;
@@ -91,6 +96,7 @@ export async function sendDailyDigestViaApi(params: {
   profileId: string;
   recipientName: string;
   recipientEmail: string;
+  triggerMode?: DailyDigestTriggerMode;
   includeCompleted: boolean;
   includeNoDueDate: boolean;
   timezone: string;
@@ -127,6 +133,7 @@ export async function sendDailyDigestViaApi(params: {
       profileId: params.profileId,
       recipientName: params.recipientName,
       recipientEmail: params.recipientEmail,
+      triggerMode: params.triggerMode ?? 'manual',
       includeCompleted: params.includeCompleted,
       includeNoDueDate: params.includeNoDueDate,
       timezone: params.timezone,

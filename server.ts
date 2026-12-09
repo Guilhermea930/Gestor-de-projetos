@@ -7,15 +7,21 @@ import nodemailer from 'nodemailer';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import {
+  buildAutomaticDigestLogId,
+  buildDigestDispatchLockKey,
   buildUserDigestTasks,
   compactItemsForDigest,
   DEFAULT_DIGEST_SEND_TIME,
   DEFAULT_DIGEST_TIMEZONE,
+  evaluateAutomaticDigestGuard,
   getNowInTimezone,
   isDigestScheduleDue,
+  isValidDigestTriggerMode,
   isValidSendTime,
   renderDailyDigestEmail,
   sanitizeHeaderText,
+  shouldReportServerDispatchToClient,
+  type DailyDigestTriggerMode,
 } from './src/domain/dailyDigest.ts';
 import {
   formatGmailSmtpErrorMessage,
@@ -72,6 +78,7 @@ interface SendDigestRequestBody {
   profileId?: unknown;
   recipientName?: unknown;
   recipientEmail?: unknown;
+  triggerMode?: unknown;
   includeCompleted?: unknown;
   includeNoDueDate?: unknown;
   timezone?: unknown;
@@ -80,6 +87,14 @@ interface SendDigestRequestBody {
   projectsById?: unknown;
   listsById?: unknown;
   teamsById?: unknown;
+}
+
+interface DispatchedLedgerEntry {
+  key: string; // `${tenantId}::${profileId}`
+  lastSentDate: string;
+  lastSentAt: string;
+  lastTaskCount: number;
+  lastStatus: DailyDigestDeliveryStatus;
 }
 
 interface SyncScheduleItemInput {
@@ -122,6 +137,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(import.meta.dirname, '.data');
 const SCHEDULE_STORE_PATH = path.join(DATA_DIR, 'digest-schedules.json');
+const DISPATCH_LEDGER_PATH = path.join(DATA_DIR, 'digest-dispatch-ledger.json');
 
 function loadFirebaseConfig(): FirebaseAppletConfig {
   const raw = fs.readFileSync(
@@ -344,8 +360,173 @@ function persistStoredSchedules(map: Map<string, StoredScheduleEntry>): void {
   }
 }
 
+function loadDispatchLedger(): Map<string, DispatchedLedgerEntry> {
+  try {
+    if (!fs.existsSync(DISPATCH_LEDGER_PATH)) return new Map();
+    const raw = fs.readFileSync(DISPATCH_LEDGER_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as DispatchedLedgerEntry[];
+    if (!Array.isArray(parsed)) return new Map();
+    const map = new Map<string, DispatchedLedgerEntry>();
+    for (const entry of parsed) {
+      if (
+        entry &&
+        typeof entry.key === 'string' &&
+        typeof entry.lastSentDate === 'string' &&
+        entry.lastSentDate.length === 10
+      ) {
+        map.set(entry.key, entry);
+      }
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
+function persistDispatchLedger(map: Map<string, DispatchedLedgerEntry>): void {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+    }
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const pruned = Array.from(map.values()).filter((e) => e.lastSentDate >= cutoff);
+    const tmpPath = `${DISPATCH_LEDGER_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(pruned), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+    fs.renameSync(tmpPath, DISPATCH_LEDGER_PATH);
+  } catch (err) {
+    console.warn('[MainProject][DigestScheduler] Falha ao gravar registro de envios:', err);
+  }
+}
+
 const scheduleStore = loadStoredSchedules();
+const dispatchLedger = loadDispatchLedger();
+const inFlightAutoDispatches = new Set<string>();
 let schedulerRunning = false;
+
+function recordConfirmedDispatch(params: {
+  storeKey: string;
+  reportDateISO: string;
+  sentAt: string;
+  taskCount: number;
+  status: DailyDigestDeliveryStatus;
+  dirtyForClient: boolean;
+}): void {
+  const prevLedger = dispatchLedger.get(params.storeKey);
+  if (!prevLedger || params.reportDateISO >= prevLedger.lastSentDate) {
+    dispatchLedger.set(params.storeKey, {
+      key: params.storeKey,
+      lastSentDate: params.reportDateISO,
+      lastSentAt: params.sentAt,
+      lastTaskCount: params.taskCount,
+      lastStatus: params.status,
+    });
+    persistDispatchLedger(dispatchLedger);
+  }
+
+  const existing = scheduleStore.get(params.storeKey);
+  if (existing) {
+    scheduleStore.set(params.storeKey, {
+      ...existing,
+      lastSentDate: params.reportDateISO,
+      lastAttemptDate: params.reportDateISO,
+      lastAttemptAt: params.sentAt,
+      lastSentAt: params.sentAt,
+      lastStatus: params.status,
+      lastError: null,
+      lastTaskCount: params.taskCount,
+      updatedAt: params.sentAt,
+      dirtyForClient: params.dirtyForClient,
+    });
+    persistStoredSchedules(scheduleStore);
+  }
+}
+
+async function checkFirestoreDigestAlreadySent(params: {
+  tenantId: string;
+  profileId: string;
+  reportDateISO: string;
+  bearerToken: string;
+}): Promise<{
+  firestoreLastSentDate: string | null;
+  firestoreLastStatus: DailyDigestDeliveryStatus | null;
+  firestoreLastSentAt: string | null;
+  firestoreLastTaskCount: number;
+  firestoreAutoLogExists: boolean;
+}> {
+  const dbId = encodeURIComponent(firebaseConfig.firestoreDatabaseId || '(default)');
+  const baseDocsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/${dbId}/documents/tenants/${encodeURIComponent(params.tenantId)}`;
+  const cfgUrl = `${baseDocsUrl}/digestConfigs/${encodeURIComponent(params.profileId)}`;
+  const autoLogId = buildAutomaticDigestLogId(params.profileId, params.reportDateISO);
+  const logUrl = `${baseDocsUrl}/digestLogs/${encodeURIComponent(autoLogId)}`;
+  const headers = { Authorization: `Bearer ${params.bearerToken}` };
+
+  try {
+    const [cfgResp, logResp] = await Promise.all([
+      fetch(cfgUrl, { headers }),
+      fetch(logUrl, { headers }),
+    ]);
+
+    let firestoreLastSentDate: string | null = null;
+    let firestoreLastStatus: DailyDigestDeliveryStatus | null = null;
+    let firestoreLastSentAt: string | null = null;
+    let firestoreLastTaskCount = 0;
+
+    if (cfgResp.ok) {
+      const cfgJson = (await cfgResp.json()) as {
+        fields?: {
+          lastSentDate?: { stringValue?: string };
+          lastStatus?: { stringValue?: string };
+          lastSentAt?: { stringValue?: string };
+          lastTaskCount?: { integerValue?: string; doubleValue?: number };
+        };
+      };
+      firestoreLastSentDate = cfgJson.fields?.lastSentDate?.stringValue ?? null;
+      firestoreLastStatus =
+        (cfgJson.fields?.lastStatus?.stringValue as DailyDigestDeliveryStatus | undefined) ?? null;
+      firestoreLastSentAt = cfgJson.fields?.lastSentAt?.stringValue ?? null;
+      const rawCount =
+        cfgJson.fields?.lastTaskCount?.integerValue ?? cfgJson.fields?.lastTaskCount?.doubleValue;
+      firestoreLastTaskCount = rawCount !== undefined ? Number(rawCount) || 0 : 0;
+    }
+
+    const firestoreAutoLogExists = logResp.ok;
+    if (firestoreAutoLogExists && !firestoreLastSentAt) {
+      const logJson = (await logResp.json().catch(() => null)) as {
+        fields?: {
+          sentAt?: { stringValue?: string };
+          taskCount?: { integerValue?: string; doubleValue?: number };
+        };
+      } | null;
+      firestoreLastSentAt = logJson?.fields?.sentAt?.stringValue ?? null;
+      const rawLogCount =
+        logJson?.fields?.taskCount?.integerValue ?? logJson?.fields?.taskCount?.doubleValue;
+      if (rawLogCount !== undefined) {
+        firestoreLastTaskCount = Number(rawLogCount) || 0;
+      }
+    }
+
+    return {
+      firestoreLastSentDate,
+      firestoreLastStatus,
+      firestoreLastSentAt,
+      firestoreLastTaskCount,
+      firestoreAutoLogExists,
+    };
+  } catch {
+    return {
+      firestoreLastSentDate: null,
+      firestoreLastStatus: null,
+      firestoreLastSentAt: null,
+      firestoreLastTaskCount: 0,
+      firestoreAutoLogExists: false,
+    };
+  }
+}
 
 async function runScheduledDigestSweep(): Promise<void> {
   if (schedulerRunning) return;
@@ -356,7 +537,18 @@ async function runScheduledDigestSweep(): Promise<void> {
     for (const [key, entry] of scheduleStore.entries()) {
       const tzNow = getNowInTimezone(entry.timezone || DEFAULT_DIGEST_TIMEZONE, now);
       if (!entry.enabled || !EMAIL_REGEX.test(entry.recipientEmail)) continue;
-      if (entry.lastSentDate === tzNow.dateISO) continue;
+
+      const lockKey = buildDigestDispatchLockKey(entry.tenantId, entry.profileId, tzNow.dateISO);
+      const ledgerEntry = dispatchLedger.get(key);
+      const guard = evaluateAutomaticDigestGuard({
+        triggerMode: 'automatico',
+        reportDateISO: tzNow.dateISO,
+        inFlight: inFlightAutoDispatches.has(lockKey),
+        serverLastSentDate: entry.lastSentDate,
+        ledgerLastSentDate: ledgerEntry?.lastSentDate ?? null,
+      });
+      if (!guard.allow) continue;
+
       if (entry.lastAttemptDate === tzNow.dateISO && entry.lastAttemptAt) {
         const lastAttemptMs = Date.parse(entry.lastAttemptAt);
         if (Number.isFinite(lastAttemptMs) && now.getTime() - lastAttemptMs < RETRY_COOLDOWN_MS) {
@@ -375,49 +567,66 @@ async function runScheduledDigestSweep(): Promise<void> {
         continue;
       }
 
-      const tasks = buildUserDigestTasks({
-        items: entry.items,
-        userId: entry.profileId,
-        projectsById: entry.projectsById,
-        listsById: entry.listsById,
-        teamsById: entry.teamsById,
-        referenceDateISO: tzNow.dateISO,
-        includeCompleted: entry.includeCompleted,
-        includeNoDueDate: entry.includeNoDueDate,
-      });
+      inFlightAutoDispatches.add(lockKey);
+      try {
+        const tasks = buildUserDigestTasks({
+          items: entry.items,
+          userId: entry.profileId,
+          projectsById: entry.projectsById,
+          listsById: entry.listsById,
+          teamsById: entry.teamsById,
+          referenceDateISO: tzNow.dateISO,
+          includeCompleted: entry.includeCompleted,
+          includeNoDueDate: entry.includeNoDueDate,
+        });
 
-      const payload = renderDailyDigestEmail({
-        tenantId: entry.tenantId,
-        tenantName: entry.tenantName,
-        profileId: entry.profileId,
-        recipientName: entry.recipientName,
-        recipientEmail: entry.recipientEmail,
-        reportDateISO: tzNow.dateISO,
-        tasks,
-        appUrl: entry.appUrl,
-      });
+        const payload = renderDailyDigestEmail({
+          tenantId: entry.tenantId,
+          tenantName: entry.tenantName,
+          profileId: entry.profileId,
+          recipientName: entry.recipientName,
+          recipientEmail: entry.recipientEmail,
+          reportDateISO: tzNow.dateISO,
+          tasks,
+          appUrl: entry.appUrl,
+        });
 
-      const dispatch = await dispatchEmailViaProvider({
-        to: payload.recipientEmail,
-        subject: payload.subject,
-        html: payload.htmlBody,
-        text: payload.textBody,
-      });
+        const dispatch = await dispatchEmailViaProvider({
+          to: payload.recipientEmail,
+          subject: payload.subject,
+          html: payload.htmlBody,
+          text: payload.textBody,
+        });
 
-      const nextEntry: StoredScheduleEntry = {
-        ...entry,
-        lastAttemptDate: tzNow.dateISO,
-        lastAttemptAt: dispatch.sentAt,
-        lastSentDate: dispatch.sent ? tzNow.dateISO : entry.lastSentDate,
-        lastSentAt: dispatch.sentAt,
-        lastStatus: dispatch.status,
-        lastError: dispatch.error,
-        lastTaskCount: tasks.length,
-        updatedAt: dispatch.sentAt,
-        dirtyForClient: true,
-      };
-      scheduleStore.set(key, nextEntry);
-      changed = true;
+        const nextEntry: StoredScheduleEntry = {
+          ...entry,
+          lastAttemptDate: tzNow.dateISO,
+          lastAttemptAt: dispatch.sentAt,
+          lastSentDate: dispatch.sent ? tzNow.dateISO : entry.lastSentDate,
+          lastSentAt: dispatch.sentAt,
+          lastStatus: dispatch.status,
+          lastError: dispatch.error,
+          lastTaskCount: tasks.length,
+          updatedAt: dispatch.sentAt,
+          dirtyForClient: true,
+        };
+        scheduleStore.set(key, nextEntry);
+        changed = true;
+
+        if (dispatch.sent) {
+          dispatchLedger.set(key, {
+            key,
+            lastSentDate: tzNow.dateISO,
+            lastSentAt: dispatch.sentAt,
+            lastTaskCount: tasks.length,
+            lastStatus: dispatch.status,
+          });
+          persistDispatchLedger(dispatchLedger);
+          persistStoredSchedules(scheduleStore);
+        }
+      } finally {
+        inFlightAutoDispatches.delete(lockKey);
+      }
     }
 
     if (changed) {
@@ -465,6 +674,17 @@ async function startServer() {
     const recipientEmail =
       typeof body.recipientEmail === 'string' ? body.recipientEmail.trim().toLowerCase() : '';
 
+    if (body.triggerMode !== undefined && !isValidDigestTriggerMode(body.triggerMode)) {
+      res.status(400).json({
+        ok: false,
+        error: 'Modo de disparo inválido para o relatório diário.',
+      });
+      return;
+    }
+    const triggerMode: DailyDigestTriggerMode = isValidDigestTriggerMode(body.triggerMode)
+      ? body.triggerMode
+      : 'manual';
+
     if (
       !ID_REGEX.test(tenantId) ||
       tenantId.length > 128 ||
@@ -503,64 +723,139 @@ async function startServer() {
         ? body.timezone.trim().slice(0, 64)
         : DEFAULT_DIGEST_TIMEZONE;
     const tzNow = getNowInTimezone(timezone);
-
-    const tasks = buildUserDigestTasks({
-      items: compactItemsForDigest(sanitizeArray<WorkItem>(body.items)),
-      userId: profileId,
-      projectsById: sanitizeRecord<Project>(body.projectsById),
-      listsById: sanitizeRecord<TaskList>(body.listsById),
-      teamsById: sanitizeRecord<Team>(body.teamsById),
-      referenceDateISO: tzNow.dateISO,
-      includeCompleted: Boolean(body.includeCompleted),
-      includeNoDueDate: body.includeNoDueDate !== false,
-    });
-
-    const payload = renderDailyDigestEmail({
-      tenantId,
-      tenantName: tenantName || 'MainProject',
-      profileId,
-      recipientName: recipientName || 'Usuário',
-      recipientEmail,
-      reportDateISO: tzNow.dateISO,
-      tasks,
-      appUrl: typeof body.appUrl === 'string' ? body.appUrl : undefined,
-    });
-
-    const dispatch = await dispatchEmailViaProvider({
-      to: payload.recipientEmail,
-      subject: payload.subject,
-      html: payload.htmlBody,
-      text: payload.textBody,
-    });
-
-    // Update cached lastSentDate so automatic background scheduler won't re-send on the same day
     const storeKey = `${tenantId}::${profileId}`;
-    const existing = scheduleStore.get(storeKey);
-    if (existing && dispatch.sent) {
-      scheduleStore.set(storeKey, {
-        ...existing,
-        lastSentDate: tzNow.dateISO,
-        lastAttemptDate: tzNow.dateISO,
-        lastAttemptAt: dispatch.sentAt,
-        lastSentAt: dispatch.sentAt,
-        lastStatus: dispatch.status,
-        lastError: null,
-        lastTaskCount: tasks.length,
-        dirtyForClient: false,
+    const lockKey = buildDigestDispatchLockKey(tenantId, profileId, tzNow.dateISO);
+
+    const buildSkippedResponse = (fallbackSentAt?: string | null, fallbackTaskCount?: number) => {
+      const existingEntry = scheduleStore.get(storeKey);
+      const ledgerEntry = dispatchLedger.get(storeKey);
+      return {
+        ok: true,
+        skipped: true,
+        alreadySent: true,
+        status: 'enviado' as const,
+        provider: getProviderConfiguration().provider,
+        sentAt:
+          fallbackSentAt ||
+          ledgerEntry?.lastSentAt ||
+          existingEntry?.lastSentAt ||
+          new Date().toISOString(),
+        reportDateISO: tzNow.dateISO,
+        taskCount:
+          fallbackTaskCount ??
+          ledgerEntry?.lastTaskCount ??
+          existingEntry?.lastTaskCount ??
+          0,
+        subject: '',
+        error: null,
+      };
+    };
+
+    if (triggerMode === 'automatico') {
+      const preGuard = evaluateAutomaticDigestGuard({
+        triggerMode,
+        reportDateISO: tzNow.dateISO,
+        inFlight: inFlightAutoDispatches.has(lockKey),
+        serverLastSentDate: scheduleStore.get(storeKey)?.lastSentDate ?? null,
+        ledgerLastSentDate: dispatchLedger.get(storeKey)?.lastSentDate ?? null,
       });
-      persistStoredSchedules(scheduleStore);
+      if (!preGuard.allow) {
+        res.json(buildSkippedResponse());
+        return;
+      }
+      inFlightAutoDispatches.add(lockKey);
     }
 
-    res.json({
-      ok: dispatch.sent,
-      status: dispatch.status,
-      provider: dispatch.provider,
-      sentAt: dispatch.sentAt,
-      reportDateISO: tzNow.dateISO,
-      taskCount: tasks.length,
-      subject: payload.subject,
-      error: dispatch.error,
-    });
+    try {
+      if (triggerMode === 'automatico') {
+        const fsCheck = await checkFirestoreDigestAlreadySent({
+          tenantId,
+          profileId,
+          reportDateISO: tzNow.dateISO,
+          bearerToken: authResult.caller.token,
+        });
+        const fsGuard = evaluateAutomaticDigestGuard({
+          triggerMode,
+          reportDateISO: tzNow.dateISO,
+          inFlight: false,
+          serverLastSentDate: scheduleStore.get(storeKey)?.lastSentDate ?? null,
+          ledgerLastSentDate: dispatchLedger.get(storeKey)?.lastSentDate ?? null,
+          firestoreLastSentDate: fsCheck.firestoreLastSentDate,
+          firestoreLastStatus: fsCheck.firestoreLastStatus,
+          firestoreAutoLogExists: fsCheck.firestoreAutoLogExists,
+        });
+        if (!fsGuard.allow) {
+          recordConfirmedDispatch({
+            storeKey,
+            reportDateISO: tzNow.dateISO,
+            sentAt: fsCheck.firestoreLastSentAt || new Date().toISOString(),
+            taskCount: fsCheck.firestoreLastTaskCount,
+            status: 'enviado',
+            dirtyForClient: false,
+          });
+          res.json(buildSkippedResponse(fsCheck.firestoreLastSentAt, fsCheck.firestoreLastTaskCount));
+          return;
+        }
+      }
+
+      const tasks = buildUserDigestTasks({
+        items: compactItemsForDigest(sanitizeArray<WorkItem>(body.items)),
+        userId: profileId,
+        projectsById: sanitizeRecord<Project>(body.projectsById),
+        listsById: sanitizeRecord<TaskList>(body.listsById),
+        teamsById: sanitizeRecord<Team>(body.teamsById),
+        referenceDateISO: tzNow.dateISO,
+        includeCompleted: Boolean(body.includeCompleted),
+        includeNoDueDate: body.includeNoDueDate !== false,
+      });
+
+      const payload = renderDailyDigestEmail({
+        tenantId,
+        tenantName: tenantName || 'MainProject',
+        profileId,
+        recipientName: recipientName || 'Usuário',
+        recipientEmail,
+        reportDateISO: tzNow.dateISO,
+        tasks,
+        appUrl: typeof body.appUrl === 'string' ? body.appUrl : undefined,
+      });
+
+      const dispatch = await dispatchEmailViaProvider({
+        to: payload.recipientEmail,
+        subject: payload.subject,
+        html: payload.htmlBody,
+        text: payload.textBody,
+      });
+
+      // Always record successful dispatches in ledger + scheduleStore so automatic scheduler won't re-send today
+      if (dispatch.sent) {
+        recordConfirmedDispatch({
+          storeKey,
+          reportDateISO: tzNow.dateISO,
+          sentAt: dispatch.sentAt,
+          taskCount: tasks.length,
+          status: dispatch.status,
+          dirtyForClient: false,
+        });
+      }
+
+      res.json({
+        ok: dispatch.sent,
+        skipped: false,
+        alreadySent: false,
+        status: dispatch.status,
+        provider: dispatch.provider,
+        sentAt: dispatch.sentAt,
+        reportDateISO: tzNow.dateISO,
+        taskCount: tasks.length,
+        subject: payload.subject,
+        error: dispatch.error,
+      });
+    } finally {
+      if (triggerMode === 'automatico') {
+        inFlightAutoDispatches.delete(lockKey);
+      }
+    }
   });
 
   app.post('/api/digest/schedule/sync', async (req: Request, res: Response) => {
@@ -596,6 +891,7 @@ async function startServer() {
         'profileId' | 'lastSentDate' | 'lastSentAt' | 'lastStatus' | 'lastError' | 'lastTaskCount'
       >
     > = [];
+    let ledgerChanged = false;
 
     for (const s of rawSchedules) {
       const profileId = typeof s.profileId === 'string' ? s.profileId.trim() : '';
@@ -610,24 +906,61 @@ async function startServer() {
 
       const key = `${tenantId}::${profileId}`;
       const prev = scheduleStore.get(key);
-      const clientLastSentDate = typeof s.lastSentDate === 'string' ? s.lastSentDate : null;
+      const ledgerEntry = dispatchLedger.get(key);
+      const rawClientLastSentDate = typeof s.lastSentDate === 'string' ? s.lastSentDate : null;
+      const clientStatus = (s.lastStatus as DailyDigestDeliveryStatus) || 'pendente';
+      // Only treat clientLastSentDate as confirmed sent when status is not a transient in-flight claim
+      const confirmedClientLastSentDate =
+        rawClientLastSentDate && clientStatus !== 'pendente' ? rawClientLastSentDate : null;
 
-      // If background scheduler already dispatched today while client was away, preserve & report back
-      if (prev?.dirtyForClient) {
+      const effectiveServerLastSentDate =
+        prev?.lastSentDate && ledgerEntry?.lastSentDate
+          ? prev.lastSentDate >= ledgerEntry.lastSentDate
+            ? prev.lastSentDate
+            : ledgerEntry.lastSentDate
+          : prev?.lastSentDate || ledgerEntry?.lastSentDate || null;
+
+      // Report back whenever server has an unsynced dispatch OR a newer confirmed lastSentDate than client
+      if (
+        shouldReportServerDispatchToClient({
+          serverDirtyForClient: prev?.dirtyForClient,
+          serverLastSentDate: effectiveServerLastSentDate,
+          clientLastSentDate: confirmedClientLastSentDate,
+        })
+      ) {
+        const useLedger =
+          ledgerEntry &&
+          (!prev?.lastSentDate || ledgerEntry.lastSentDate > prev.lastSentDate);
         serverDispatchedUpdates.push({
           profileId,
-          lastSentDate: prev.lastSentDate,
-          lastSentAt: prev.lastSentAt,
-          lastStatus: prev.lastStatus,
-          lastError: prev.lastError,
-          lastTaskCount: prev.lastTaskCount,
+          lastSentDate: effectiveServerLastSentDate,
+          lastSentAt: useLedger ? ledgerEntry.lastSentAt : prev?.lastSentAt ?? ledgerEntry?.lastSentAt ?? null,
+          lastStatus: useLedger ? ledgerEntry.lastStatus : prev?.lastStatus ?? ledgerEntry?.lastStatus ?? 'enviado',
+          lastError: useLedger ? null : prev?.lastError ?? null,
+          lastTaskCount: useLedger ? ledgerEntry.lastTaskCount : prev?.lastTaskCount ?? ledgerEntry?.lastTaskCount ?? 0,
         });
       }
 
       const resolvedLastSentDate =
-        prev?.lastSentDate && (!clientLastSentDate || prev.lastSentDate >= clientLastSentDate)
-          ? prev.lastSentDate
-          : clientLastSentDate;
+        effectiveServerLastSentDate &&
+        (!confirmedClientLastSentDate || effectiveServerLastSentDate >= confirmedClientLastSentDate)
+          ? effectiveServerLastSentDate
+          : confirmedClientLastSentDate;
+
+      if (
+        confirmedClientLastSentDate &&
+        clientStatus === 'enviado' &&
+        (!ledgerEntry || confirmedClientLastSentDate > ledgerEntry.lastSentDate)
+      ) {
+        dispatchLedger.set(key, {
+          key,
+          lastSentDate: confirmedClientLastSentDate,
+          lastSentAt: typeof s.lastSentAt === 'string' ? s.lastSentAt : new Date().toISOString(),
+          lastTaskCount: prev?.lastTaskCount ?? 0,
+          lastStatus: 'enviado',
+        });
+        ledgerChanged = true;
+      }
 
       const sendTime =
         typeof s.sendTime === 'string' && isValidSendTime(s.sendTime)
@@ -653,7 +986,9 @@ async function startServer() {
       const shouldKeepAttempt =
         !scheduleChanged &&
         prev?.lastAttemptDate &&
-        (resolvedLastSentDate === prev.lastAttemptDate || prev.lastStatus === 'falha' || prev.lastStatus === 'sem_provedor');
+        (resolvedLastSentDate === prev.lastAttemptDate ||
+          prev.lastStatus === 'falha' ||
+          prev.lastStatus === 'sem_provedor');
 
       scheduleStore.set(key, {
         key,
@@ -674,10 +1009,13 @@ async function startServer() {
         lastSentDate: resolvedLastSentDate,
         lastAttemptDate: shouldKeepAttempt ? prev!.lastAttemptDate : null,
         lastAttemptAt: shouldKeepAttempt ? prev!.lastAttemptAt ?? null : null,
-        lastSentAt: prev?.lastSentAt ?? (typeof s.lastSentAt === 'string' ? s.lastSentAt : null),
-        lastStatus: prev?.lastStatus ?? ((s.lastStatus as DailyDigestDeliveryStatus) || 'pendente'),
+        lastSentAt:
+          prev?.lastSentAt ??
+          ledgerEntry?.lastSentAt ??
+          (typeof s.lastSentAt === 'string' ? s.lastSentAt : null),
+        lastStatus: prev?.lastStatus ?? ledgerEntry?.lastStatus ?? clientStatus,
         lastError: prev?.lastError ?? null,
-        lastTaskCount: prev?.lastTaskCount ?? 0,
+        lastTaskCount: prev?.lastTaskCount ?? ledgerEntry?.lastTaskCount ?? 0,
         appUrl,
         items,
         projectsById,
@@ -689,6 +1027,9 @@ async function startServer() {
     }
 
     persistStoredSchedules(scheduleStore);
+    if (ledgerChanged) {
+      persistDispatchLedger(dispatchLedger);
+    }
     res.json({
       ok: true,
       syncedCount: rawSchedules.length,

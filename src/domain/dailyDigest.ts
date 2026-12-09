@@ -546,3 +546,135 @@ export function compactItemsForDigest(items: WorkItem[]): WorkItem[] {
   }));
 }
 
+export type DailyDigestTriggerMode = 'manual' | 'automatico';
+
+export const DIGEST_CLAIM_TTL_MS = 2 * 60 * 1000;
+export const DIGEST_RETRY_COOLDOWN_MS = 15 * 60 * 1000;
+
+export function isValidDigestTriggerMode(value: unknown): value is DailyDigestTriggerMode {
+  return value === 'manual' || value === 'automatico';
+}
+
+export function buildDigestDispatchLockKey(
+  tenantId: string,
+  profileId: string,
+  reportDateISO: string
+): string {
+  return `${tenantId.trim()}::${profileId.trim()}::${reportDateISO.trim()}`;
+}
+
+export function buildAutomaticDigestLogId(profileId: string, reportDateISO: string): string {
+  const safeDate = reportDateISO.replace(/[^0-9]/g, '').slice(0, 8) || '00000000';
+  const safeProfile =
+    profileId
+      .trim()
+      .replace(/[^a-zA-Z0-9_\-]/g, '_')
+      .slice(0, 100) || 'user';
+  return `dlog-auto-${safeProfile}-${safeDate}`.slice(0, 128);
+}
+
+export type AutomaticDigestGuardReason =
+  | 'manual_override'
+  | 'allowed'
+  | 'in_flight'
+  | 'already_sent_server'
+  | 'already_sent_ledger'
+  | 'already_sent_firestore'
+  | 'already_logged_firestore';
+
+export function evaluateAutomaticDigestGuard(params: {
+  triggerMode: DailyDigestTriggerMode;
+  reportDateISO: string;
+  inFlight: boolean;
+  serverLastSentDate?: string | null;
+  ledgerLastSentDate?: string | null;
+  firestoreLastSentDate?: string | null;
+  firestoreLastStatus?: string | null;
+  firestoreAutoLogExists?: boolean;
+}): { allow: boolean; reason: AutomaticDigestGuardReason } {
+  if (params.triggerMode === 'manual') {
+    return { allow: true, reason: 'manual_override' };
+  }
+  if (params.inFlight) {
+    return { allow: false, reason: 'in_flight' };
+  }
+  if (params.serverLastSentDate && params.serverLastSentDate === params.reportDateISO) {
+    return { allow: false, reason: 'already_sent_server' };
+  }
+  if (params.ledgerLastSentDate && params.ledgerLastSentDate === params.reportDateISO) {
+    return { allow: false, reason: 'already_sent_ledger' };
+  }
+  if (params.firestoreAutoLogExists) {
+    return { allow: false, reason: 'already_logged_firestore' };
+  }
+  if (
+    params.firestoreLastSentDate &&
+    params.firestoreLastSentDate === params.reportDateISO &&
+    params.firestoreLastStatus === 'enviado'
+  ) {
+    return { allow: false, reason: 'already_sent_firestore' };
+  }
+  return { allow: true, reason: 'allowed' };
+}
+
+export type FirestoreClaimReason =
+  | 'claimable'
+  | 'already_logged'
+  | 'already_sent'
+  | 'claim_in_flight'
+  | 'retry_cooldown';
+
+export function evaluateFirestoreClaimState(params: {
+  reportDateISO: string;
+  nowMs: number;
+  existingLastSentDate?: string | null;
+  existingLastStatus?: string | null;
+  existingLastSentAt?: string | null;
+  autoLogExists: boolean;
+  claimTtlMs?: number;
+  retryCooldownMs?: number;
+}): { canClaim: boolean; reason: FirestoreClaimReason } {
+  const claimTtlMs = params.claimTtlMs ?? DIGEST_CLAIM_TTL_MS;
+  const retryCooldownMs = params.retryCooldownMs ?? DIGEST_RETRY_COOLDOWN_MS;
+
+  if (params.autoLogExists) {
+    return { canClaim: false, reason: 'already_logged' };
+  }
+
+  if (params.existingLastSentDate === params.reportDateISO) {
+    if (params.existingLastStatus === 'enviado') {
+      return { canClaim: false, reason: 'already_sent' };
+    }
+    if (params.existingLastStatus === 'pendente' && params.existingLastSentAt) {
+      const claimedMs = Date.parse(params.existingLastSentAt);
+      if (Number.isFinite(claimedMs) && params.nowMs - claimedMs < claimTtlMs) {
+        return { canClaim: false, reason: 'claim_in_flight' };
+      }
+    }
+  }
+
+  if (
+    (params.existingLastStatus === 'falha' || params.existingLastStatus === 'sem_provedor') &&
+    params.existingLastSentAt
+  ) {
+    const lastAttemptMs = Date.parse(params.existingLastSentAt);
+    if (Number.isFinite(lastAttemptMs) && params.nowMs - lastAttemptMs < retryCooldownMs) {
+      return { canClaim: false, reason: 'retry_cooldown' };
+    }
+  }
+
+  return { canClaim: true, reason: 'claimable' };
+}
+
+export function shouldReportServerDispatchToClient(params: {
+  serverDirtyForClient?: boolean;
+  serverLastSentDate?: string | null;
+  clientLastSentDate?: string | null;
+}): boolean {
+  if (params.serverDirtyForClient) return true;
+  if (!params.serverLastSentDate) return false;
+  if (!params.clientLastSentDate) return true;
+  return params.serverLastSentDate > params.clientLastSentDate;
+}
+
+

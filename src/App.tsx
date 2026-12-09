@@ -152,6 +152,7 @@ import {
 import { useFirebase } from './firebase/FirebaseContext';
 import {
   bootstrapWorkspaceForUser,
+  claimAutomaticDigestDispatchInFirestore,
   createActivityInFirestore,
   createDailyDigestLogInFirestore,
   createPersonalDemandInFirestore,
@@ -196,6 +197,7 @@ import {
   type TenantMemberRoleInfo,
 } from './firebase/workspaceService';
 import {
+  buildAutomaticDigestLogId,
   createDefaultDigestConfig,
   DEFAULT_DIGEST_TIMEZONE,
   getNowInTimezone,
@@ -206,6 +208,7 @@ import {
   sendDailyDigestViaApi,
   syncDailyDigestSchedulesViaApi,
   type DigestProviderStatus,
+  type SyncSchedulesApiResponse,
 } from './services/digestClient';
 import { evaluateMemberUidsConsistency } from './firebase/itemWriteDiagnostics';
 import { sanitizeMemberUids } from './firebase/payloads';
@@ -4024,6 +4027,7 @@ export default function App() {
       status: string;
       taskCount: number;
       error?: string | null;
+      skipped?: boolean;
     }> => {
       if (!activeTenant || !firebaseUser || isTenantBlocked) {
         return {
@@ -4033,21 +4037,65 @@ export default function App() {
           error: 'Tenant inativo ou sessão inválida.',
         };
       }
+
+      const timezone = cfg.timezone || DEFAULT_DIGEST_TIMEZONE;
+      if (triggerMode === 'automatico') {
+        const tzNow = getNowInTimezone(timezone);
+        const claim = await claimAutomaticDigestDispatchInFirestore({
+          tenantId: activeTenant.id,
+          profileId: targetUser.id,
+          reportDateISO: tzNow.dateISO,
+        });
+        if (!claim.claimed) {
+          if (claim.reason === 'already_sent' || claim.reason === 'already_logged') {
+            const syncedDate = claim.existingLastSentDate || tzNow.dateISO;
+            const syncedTaskCount = claim.existingLastTaskCount ?? cfg.lastTaskCount;
+            setDigestConfigs((prev) => ({
+              ...prev,
+              [targetUser.id]: {
+                ...(prev[targetUser.id] ?? cfg),
+                lastSentDate: syncedDate,
+                lastSentAt: claim.existingLastSentAt ?? cfg.lastSentAt,
+                lastStatus: 'enviado',
+                lastError: null,
+                lastTaskCount: syncedTaskCount,
+              },
+            }));
+            return {
+              ok: true,
+              status: 'enviado',
+              taskCount: syncedTaskCount,
+              error: null,
+              skipped: true,
+            };
+          }
+          return {
+            ok: false,
+            status: cfg.lastStatus,
+            taskCount: cfg.lastTaskCount,
+            error: null,
+            skipped: true,
+          };
+        }
+      }
+
       const outcome = await sendDailyDigestViaApi({
         tenantId: activeTenant.id,
         tenantName: activeTenant.name,
         profileId: targetUser.id,
         recipientName: targetUser.name,
         recipientEmail: targetUser.email,
+        triggerMode,
         includeCompleted: cfg.includeCompleted,
         includeNoDueDate: cfg.includeNoDueDate,
-        timezone: cfg.timezone || DEFAULT_DIGEST_TIMEZONE,
+        timezone,
         items: tenantItems,
         projectsById,
         listsById,
         teamsById,
       });
 
+      const wasSkippedDuplicate = Boolean(outcome.skipped || outcome.alreadySent);
       const updatedConfig: DailyDigestConfig = {
         ...cfg,
         id: targetUser.id,
@@ -4064,8 +4112,14 @@ export default function App() {
         lastError: outcome.error,
         lastTaskCount: outcome.taskCount,
       };
+
+      const logId =
+        triggerMode === 'automatico' && outcome.ok
+          ? buildAutomaticDigestLogId(targetUser.id, outcome.reportDateISO)
+          : `dlog-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
       const logEntry: DailyDigestDispatchLog = {
-        id: `dlog-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: logId,
         tenantId: activeTenant.id,
         profileId: targetUser.id,
         recipientName: targetUser.name,
@@ -4078,13 +4132,20 @@ export default function App() {
       };
 
       setDigestConfigs((prev) => ({ ...prev, [targetUser.id]: updatedConfig }));
-      setDigestLogs((prev) => [logEntry, ...prev]);
+      if (!wasSkippedDuplicate) {
+        setDigestLogs((prev) => [logEntry, ...prev.filter((l) => l.id !== logEntry.id)]);
+      }
 
       const { ownerUid, memberUids } = getTenantOwnerAndMembers(activeTenant.id);
-      await Promise.all([
+      const persistOps: Promise<unknown>[] = [
         saveDailyDigestConfigInFirestore(updatedConfig, activeTenant.id, ownerUid, memberUids),
-        createDailyDigestLogInFirestore(logEntry, activeTenant.id, ownerUid, memberUids),
-      ]).catch((err) => {
+      ];
+      if (!wasSkippedDuplicate || (triggerMode === 'automatico' && outcome.ok)) {
+        persistOps.push(
+          createDailyDigestLogInFirestore(logEntry, activeTenant.id, ownerUid, memberUids)
+        );
+      }
+      await Promise.all(persistOps).catch((err) => {
         console.warn('[MainProject][Digest] Falha ao gravar status/log no Firestore:', err);
       });
 
@@ -4093,6 +4154,7 @@ export default function App() {
         status: outcome.status,
         taskCount: outcome.taskCount,
         error: outcome.error,
+        skipped: wasSkippedDuplicate,
       };
     },
     [
@@ -4169,6 +4231,81 @@ export default function App() {
     handleSendDigestNow,
   ]);
 
+  const applyServerDispatchedUpdates = useCallback(
+    async (
+      updates: SyncSchedulesApiResponse['serverDispatchedUpdates'] | undefined,
+      usersList: User[]
+    ): Promise<Map<string, string>> => {
+      const confirmedSentDates = new Map<string, string>();
+      if (!activeTenant || !updates?.length) return confirmedSentDates;
+      const { ownerUid, memberUids } = getTenantOwnerAndMembers(activeTenant.id);
+      const persistJobs: Promise<unknown>[] = [];
+
+      for (const upd of updates) {
+        if (upd.lastStatus === 'enviado' && upd.lastSentDate) {
+          confirmedSentDates.set(upd.profileId, upd.lastSentDate);
+        }
+        const targetUser = usersList.find((u) => u.id === upd.profileId);
+        if (!targetUser) continue;
+        const prevCfg =
+          digestConfigs[upd.profileId] ??
+          createDefaultDigestConfig({
+            tenantId: activeTenant.id,
+            profileId: upd.profileId,
+            recipientUid: targetUser.uid ?? null,
+            recipientName: targetUser.name,
+          });
+        const mergedCfg: DailyDigestConfig = {
+          ...prevCfg,
+          lastSentDate: upd.lastSentDate,
+          lastSentAt: upd.lastSentAt,
+          lastStatus: upd.lastStatus,
+          lastError: upd.lastError,
+          lastTaskCount: upd.lastTaskCount,
+        };
+        setDigestConfigs((prev) => ({ ...prev, [upd.profileId]: mergedCfg }));
+        persistJobs.push(
+          saveDailyDigestConfigInFirestore(mergedCfg, activeTenant.id, ownerUid, memberUids)
+        );
+        if (upd.lastStatus !== 'pendente' && upd.lastSentAt) {
+          const reportDate = upd.lastSentDate || todayISO;
+          const safeSentToken = upd.lastSentAt.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
+          const logId =
+            upd.lastStatus === 'enviado'
+              ? buildAutomaticDigestLogId(upd.profileId, reportDate)
+              : `dlog-srv-${upd.profileId}-${reportDate.replace(/[^a-zA-Z0-9]/g, '')}-${safeSentToken}`.slice(
+                  0,
+                  128
+                );
+          const logEntry: DailyDigestDispatchLog = {
+            id: logId,
+            tenantId: activeTenant.id,
+            profileId: upd.profileId,
+            recipientName: targetUser.name,
+            triggerMode: 'automatico',
+            reportDate,
+            taskCount: upd.lastTaskCount,
+            status: upd.lastStatus,
+            error: upd.lastError,
+            sentAt: upd.lastSentAt,
+          };
+          setDigestLogs((prev) => [logEntry, ...prev.filter((l) => l.id !== logEntry.id)]);
+          persistJobs.push(
+            createDailyDigestLogInFirestore(logEntry, activeTenant.id, ownerUid, memberUids)
+          );
+        }
+      }
+
+      if (persistJobs.length > 0) {
+        await Promise.all(persistJobs).catch((err) => {
+          console.warn('[MainProject][Digest] Falha ao sincronizar envios do servidor no Firestore:', err);
+        });
+      }
+      return confirmedSentDates;
+    },
+    [activeTenant, digestConfigs, getTenantOwnerAndMembers, todayISO]
+  );
+
   // Synchronize enabled digest schedules with backend 60s daily scheduler
   useEffect(() => {
     if (
@@ -4230,50 +4367,7 @@ export default function App() {
         teamsById,
       }).then((resp) => {
         if (!resp?.serverDispatchedUpdates?.length) return;
-        const { ownerUid, memberUids } = getTenantOwnerAndMembers(activeTenant.id);
-        for (const upd of resp.serverDispatchedUpdates) {
-          const targetUser = eligibleUsers.find((u) => u.id === upd.profileId);
-          if (!targetUser) continue;
-          const prevCfg =
-            digestConfigs[upd.profileId] ??
-            createDefaultDigestConfig({
-              tenantId: activeTenant.id,
-              profileId: upd.profileId,
-              recipientUid: targetUser.uid ?? null,
-              recipientName: targetUser.name,
-            });
-          const mergedCfg: DailyDigestConfig = {
-            ...prevCfg,
-            lastSentDate: upd.lastSentDate,
-            lastSentAt: upd.lastSentAt,
-            lastStatus: upd.lastStatus,
-            lastError: upd.lastError,
-            lastTaskCount: upd.lastTaskCount,
-          };
-          setDigestConfigs((prev) => ({ ...prev, [upd.profileId]: mergedCfg }));
-          void saveDailyDigestConfigInFirestore(mergedCfg, activeTenant.id, ownerUid, memberUids);
-          if (upd.lastStatus !== 'pendente' && upd.lastSentAt) {
-            const safeSentToken = upd.lastSentAt.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
-            const logId = `dlog-srv-${upd.profileId}-${(upd.lastSentDate || todayISO).replace(/[^a-zA-Z0-9]/g, '')}-${safeSentToken}`.slice(
-              0,
-              128
-            );
-            const logEntry: DailyDigestDispatchLog = {
-              id: logId,
-              tenantId: activeTenant.id,
-              profileId: upd.profileId,
-              recipientName: targetUser.name,
-              triggerMode: 'automatico',
-              reportDate: upd.lastSentDate || todayISO,
-              taskCount: upd.lastTaskCount,
-              status: upd.lastStatus,
-              error: upd.lastError,
-              sentAt: upd.lastSentAt,
-            };
-            setDigestLogs((prev) => [logEntry, ...prev.filter((l) => l.id !== logEntry.id)]);
-            void createDailyDigestLogInFirestore(logEntry, activeTenant.id, ownerUid, memberUids);
-          }
-        }
+        void applyServerDispatchedUpdates(resp.serverDispatchedUpdates, eligibleUsers);
       });
     }, 1500);
 
@@ -4290,8 +4384,7 @@ export default function App() {
     projectsById,
     listsById,
     teamsById,
-    getTenantOwnerAndMembers,
-    todayISO,
+    applyServerDispatchedUpdates,
   ]);
 
   // Client-side backup sweep every 60s when email provider is configured
@@ -4326,6 +4419,8 @@ export default function App() {
           !managedCandidates.some((u) => u.id === workspaceActor.id)
             ? [workspaceActor, ...managedCandidates]
             : managedCandidates;
+
+        const dueCandidates: Array<{ member: User; cfg: DailyDigestConfig; dateISO: string }> = [];
         for (const member of candidates) {
           const cfg = digestConfigs[member.id];
           if (!cfg || !cfg.enabled) continue;
@@ -4339,8 +4434,48 @@ export default function App() {
               currentTimeHHMM: tzNow.timeHHMM,
             })
           ) {
-            await handleSendDigestNow(member, cfg, 'automatico');
+            dueCandidates.push({ member, cfg, dateISO: tzNow.dateISO });
           }
+        }
+
+        if (dueCandidates.length === 0) return;
+
+        // First pull any background dispatches from the server so the browser never duplicates
+        // an email the server scheduler already sent today.
+        const syncSchedules = dueCandidates.map(({ member, cfg }) => ({
+          profileId: member.id,
+          recipientUid: cfg.recipientUid ?? member.uid ?? null,
+          recipientName: member.name,
+          recipientEmail: member.email,
+          enabled: cfg.enabled,
+          sendTime: cfg.sendTime,
+          timezone: cfg.timezone || DEFAULT_DIGEST_TIMEZONE,
+          includeCompleted: cfg.includeCompleted,
+          includeNoDueDate: cfg.includeNoDueDate,
+          lastSentDate: cfg.lastSentDate,
+          lastSentAt: cfg.lastSentAt,
+          lastStatus: cfg.lastStatus,
+        }));
+
+        const syncResp = await syncDailyDigestSchedulesViaApi({
+          tenantId: activeTenant.id,
+          tenantName: activeTenant.name,
+          schedules: syncSchedules,
+          items: tenantItems,
+          projectsById,
+          listsById,
+          teamsById,
+        });
+        const serverConfirmedSentDates = await applyServerDispatchedUpdates(
+          syncResp?.serverDispatchedUpdates,
+          candidates
+        );
+
+        for (const { member, cfg, dateISO } of dueCandidates) {
+          if (serverConfirmedSentDates.get(member.id) === dateISO) {
+            continue;
+          }
+          await handleSendDigestNow(member, cfg, 'automatico');
         }
       } finally {
         autoDigestSweepRef.current = false;
@@ -4360,6 +4495,11 @@ export default function App() {
     workspaceActor,
     tenantUsers,
     digestConfigs,
+    tenantItems,
+    projectsById,
+    listsById,
+    teamsById,
+    applyServerDispatchedUpdates,
     handleSendDigestNow,
   ]);
 
