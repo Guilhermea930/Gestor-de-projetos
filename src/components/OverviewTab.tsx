@@ -177,150 +177,109 @@ export function OverviewTab({
         </div>
       </div>
 
-      {/* Duas colunas: Progresso por Lista + Últimas Ações */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-7 space-y-4">
-          {/* Tabela de listas */}
-          <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]">
-            <div className="px-4 py-3 border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
-              <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                Andamento por Lista de Tarefas
-              </h2>
-              <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-                {lists.length} listas
-              </span>
-            </div>
-            {lists.length === 0 ? (
-              <div className="p-6 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
-                Nenhuma lista visível neste projeto.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[460px] text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
-                      <th className="py-2 px-4">Lista</th>
-                      <th className="py-2 px-3 text-right">Itens</th>
-                      <th className="py-2 px-4 w-44">Conclusão</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lists.map((list) => {
-                      const listItems = items.filter((i) => i.listId === list.id);
-                      const prog = computeCollectionProgress(listItems, allItems);
-                      return (
-                        <tr
-                          key={list.id}
-                          className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0 hover:bg-[#F9FAFB] dark:hover:bg-[#202632]"
-                        >
-                          <td className="py-2.5 px-4">
-                            <button
-                              type="button"
-                              onClick={() => onOpenList(list.id)}
-                              className="text-[13px] font-medium text-[#111827] dark:text-[#F1F5F9] hover:text-[#2563EB] dark:hover:text-[#93C5FD] hover:underline text-left cursor-pointer"
-                            >
-                              {list.name}
-                            </button>
-                          </td>
-                          <td className="py-2.5 px-3 text-right text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
-                            {listItems.length}
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <div className="flex items-center gap-2">
-                              <div className="flex-1 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
-                                <div
-                                  className="h-full bg-[#2563EB]"
-                                  style={{ width: `${prog.percent}%` }}
-                                />
-                              </div>
-                              <span className="text-[11px] font-mono font-medium text-[#111827] dark:text-[#F1F5F9] w-9 text-right tabular-nums">
-                                {prog.percent}%
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* Operador responsável e equipe vinculada */}
-          <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[4px] px-4 py-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                Responsabilidade e Equipe Vinculada
-              </h2>
-            </div>
-            <div className="space-y-1">
-              <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] flex items-center gap-1">
-                <Star className="w-3 h-3 text-[#D97706] dark:text-[#FBBF24] fill-[#F59E0B]" />
-                <span>Operador(es) responsável(eis)</span>
-              </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-[#111827] dark:text-[#F1F5F9]">
-                {responsibleOperators.length === 0 ? (
-                  <span className="text-[#6B7280] dark:text-[#94A3B8]">Nenhum operador responsável definido (somente Gestor).</span>
-                ) : (
-                  responsibleOperators.map((m) => (
-                    <span key={m.id} className="font-medium">
-                      {m.name} <span className="text-[#B45309] dark:text-[#FCD34D] font-normal">(responsável)</span>
-                    </span>
-                  ))
-                )}
-              </div>
-            </div>
-            <div className="pt-2 border-t border-[#F1F3F5] dark:border-[#1E2430] space-y-1">
-              <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">Equipe vinculada</div>
-              <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12px] text-[#374151] dark:text-[#CBD5E1]">
-                {projectMembers.length === 0 ? (
-                  <span className="text-[#6B7280] dark:text-[#94A3B8]">Nenhum participante vinculado.</span>
-                ) : (
-                  projectMembers.map((m) => (
-                    <span key={m.id}>
-                      {m.name} <span className="text-[#9CA3AF] dark:text-[#64748B]">({m.role})</span>
-                    </span>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
+      {/* Progresso por Lista */}
+      <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]">
+        <div className="px-4 py-3 border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+          <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
+            Andamento por Lista de Tarefas
+          </h2>
+          <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
+            {lists.length} listas
+          </span>
         </div>
-
-        {/* Histórico de últimas ações */}
-        <div className="lg:col-span-5 bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] flex flex-col">
-          <div className="px-4 py-3 border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
-            <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-              Histórico de Atividades Recentes
-            </h2>
-            <Clock className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
+        {lists.length === 0 ? (
+          <div className="p-6 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
+            Nenhuma lista visível neste projeto.
           </div>
-          <div className="divide-y divide-[#F1F3F5] dark:divide-[#1E2430] flex-1">
-            {projectActivity.length === 0 ? (
-              <div className="p-6 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
-                Nenhuma movimentação registrada ainda.
-              </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[460px] text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
+                  <th className="py-2 px-4">Lista</th>
+                  <th className="py-2 px-3 text-right">Itens</th>
+                  <th className="py-2 px-4 w-44">Conclusão</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lists.map((list) => {
+                  const listItems = items.filter((i) => i.listId === list.id);
+                  const prog = computeCollectionProgress(listItems, allItems);
+                  return (
+                    <tr
+                      key={list.id}
+                      className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0 hover:bg-[#F9FAFB] dark:hover:bg-[#202632]"
+                    >
+                      <td className="py-2.5 px-4">
+                        <button
+                          type="button"
+                          onClick={() => onOpenList(list.id)}
+                          className="text-[13px] font-medium text-[#111827] dark:text-[#F1F5F9] hover:text-[#2563EB] dark:hover:text-[#93C5FD] hover:underline text-left cursor-pointer"
+                        >
+                          {list.name}
+                        </button>
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
+                        {listItems.length}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
+                            <div
+                              className="h-full bg-[#2563EB]"
+                              style={{ width: `${prog.percent}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] font-mono font-medium text-[#111827] dark:text-[#F1F5F9] w-9 text-right tabular-nums">
+                            {prog.percent}%
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Operador responsável e equipe vinculada */}
+      <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[4px] px-4 py-3.5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
+            Responsabilidade e Equipe Vinculada
+          </h2>
+        </div>
+        <div className="space-y-1">
+          <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] flex items-center gap-1">
+            <Star className="w-3 h-3 text-[#D97706] dark:text-[#FBBF24] fill-[#F59E0B]" />
+            <span>Operador(es) responsável(eis)</span>
+          </div>
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-[#111827] dark:text-[#F1F5F9]">
+            {responsibleOperators.length === 0 ? (
+              <span className="text-[#6B7280] dark:text-[#94A3B8]">Nenhum operador responsável definido (somente Gestor).</span>
             ) : (
-              projectActivity.map((act) => (
-                <div key={act.id} className="px-4 py-2.5 space-y-0.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-semibold text-[#111827] dark:text-[#F1F5F9]">{act.actorName}</span>
-                    <span className="font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
-                      {act.timestamp}
-                    </span>
-                  </div>
-                  <div className="text-[12px] text-[#374151] dark:text-[#CBD5E1]">
-                    <span className="font-medium text-[#1D4ED8] dark:text-[#93C5FD]">{act.action}:</span>{' '}
-                    {act.detail}
-                  </div>
-                </div>
+              responsibleOperators.map((m) => (
+                <span key={m.id} className="font-medium">
+                  {m.name} <span className="text-[#B45309] dark:text-[#FCD34D] font-normal">(responsável)</span>
+                </span>
               ))
             )}
           </div>
-          <div className="px-4 py-2 border-t border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] text-[11px] text-[#6B7280] dark:text-[#94A3B8] flex items-center gap-1.5">
-            <FileText className="w-3 h-3" />
-            <span>Registro automático de conclusões, responsáveis e anexos</span>
+        </div>
+        <div className="pt-2 border-t border-[#F1F3F5] dark:border-[#1E2430] space-y-1">
+          <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">Equipe vinculada</div>
+          <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12px] text-[#374151] dark:text-[#CBD5E1]">
+            {projectMembers.length === 0 ? (
+              <span className="text-[#6B7280] dark:text-[#94A3B8]">Nenhum participante vinculado.</span>
+            ) : (
+              projectMembers.map((m) => (
+                <span key={m.id}>
+                  {m.name} <span className="text-[#9CA3AF] dark:text-[#64748B]">({m.role})</span>
+                </span>
+              ))
+            )}
           </div>
         </div>
       </div>
@@ -437,6 +396,42 @@ export function OverviewTab({
               </div>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Histórico de últimas ações */}
+      <div className="w-full bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] flex flex-col">
+        <div className="px-4 py-3 border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+          <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
+            Histórico de Atividades Recentes
+          </h2>
+          <Clock className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
+        </div>
+        <div className="divide-y divide-[#F1F3F5] dark:divide-[#1E2430] flex-1">
+          {projectActivity.length === 0 ? (
+            <div className="p-6 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
+              Nenhuma movimentação registrada ainda.
+            </div>
+          ) : (
+            projectActivity.map((act) => (
+              <div key={act.id} className="px-4 py-2.5 space-y-0.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold text-[#111827] dark:text-[#F1F5F9]">{act.actorName}</span>
+                  <span className="font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
+                    {act.timestamp}
+                  </span>
+                </div>
+                <div className="text-[12px] text-[#374151] dark:text-[#CBD5E1]">
+                  <span className="font-medium text-[#1D4ED8] dark:text-[#93C5FD]">{act.action}:</span>{' '}
+                  {act.detail}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="px-4 py-2 border-t border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] text-[11px] text-[#6B7280] dark:text-[#94A3B8] flex items-center gap-1.5">
+          <FileText className="w-3 h-3" />
+          <span>Registro automático de conclusões, responsáveis e anexos</span>
         </div>
       </div>
 

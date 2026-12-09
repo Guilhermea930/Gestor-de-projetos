@@ -393,182 +393,146 @@ export function TeamView({
               </div>
             </div>
 
-            {/* Tabela de Projetos Consolidados + Atividades da Equipe */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              <div className="lg:col-span-7 space-y-4">
-                <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]">
-                  <div className="px-4 py-3 border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
-                    <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                      Projetos Consolidados da Equipe
-                    </h2>
-                    <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-                      {stats.projectSummaries.length} projeto(s)
-                    </span>
-                  </div>
-                  {stats.projectSummaries.length === 0 ? (
-                    <div className="p-6 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
-                      Nenhum projeto visível nesta equipe.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[540px] text-left border-collapse">
-                        <thead>
-                          <tr className="border-b border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
-                            <th className="py-2 px-4">Projeto</th>
-                            <th className="py-2 px-3 text-right">Listas</th>
-                            <th className="py-2 px-3 text-right">Demandas</th>
-                            <th className="py-2 px-3 text-right">Vencidas</th>
-                            <th className="py-2 px-4 w-40">Conclusão</th>
-                            {isGestor && (onOpenEditProject || onOpenDeleteProject) && (
-                              <th className="py-2 px-3 text-right">Ações</th>
-                            )}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {stats.projectSummaries.map((sum) => (
-                            <tr
-                              key={sum.project.id}
-                              className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0 hover:bg-[#F9FAFB] dark:hover:bg-[#202632]"
-                            >
-                              <td className="py-2.5 px-4">
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectProject(sum.project.id)}
-                                  className="flex items-center gap-1.5 text-[13px] font-medium text-[#111827] dark:text-[#F1F5F9] hover:text-[#2563EB] dark:hover:text-[#93C5FD] hover:underline text-left cursor-pointer"
-                                >
-                                  <ProjectFolderIcon
-                                    isResponsible={
-                                      currentUser.role === 'operador' &&
-                                      isUserResponsibleForProject(sum.project, currentUser)
-                                    }
-                                  />
-                                  <span>{sum.project.name}</span>
-                                </button>
-                              </td>
-                              <td className="py-2.5 px-3 text-right text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
-                                {sum.listCount}
-                              </td>
-                              <td className="py-2.5 px-3 text-right text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
-                                {sum.completedItems}/{sum.totalItems}
-                              </td>
-                              <td className="py-2.5 px-3 text-right text-[12px] font-mono tabular-nums">
-                                <span
-                                  className={
-                                    sum.overdueCount > 0
-                                      ? 'text-[#DC2626] dark:text-[#F87171] font-semibold'
-                                      : 'text-[#6B7280] dark:text-[#94A3B8]'
-                                  }
-                                >
-                                  {sum.overdueCount}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-4">
-                                <div className="flex items-center gap-2">
-                                  <div className="flex-1 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
-                                    <div
-                                      className="h-full bg-[#2563EB]"
-                                      style={{ width: `${sum.progress.percent}%` }}
-                                    />
-                                  </div>
-                                  <span className="text-[11px] font-mono font-medium text-[#111827] dark:text-[#F1F5F9] w-9 text-right tabular-nums">
-                                    {sum.progress.percent}%
-                                  </span>
-                                </div>
-                              </td>
-                              {isGestor && (onOpenEditProject || onOpenDeleteProject) && (
-                                <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                  <div className="inline-flex items-center gap-1">
-                                    {onOpenEditProject && (
-                                      <button
-                                        type="button"
-                                        onClick={() => onOpenEditProject(sum.project.id)}
-                                        aria-label={`Editar projeto ${sum.project.name}`}
-                                        className="p-1 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
-                                      >
-                                        <Pencil className="w-3 h-3" />
-                                      </button>
-                                    )}
-                                    {onOpenDeleteProject && (
-                                      <button
-                                        type="button"
-                                        onClick={() => onOpenDeleteProject(sum.project.id)}
-                                        aria-label={`Excluir projeto ${sum.project.name}`}
-                                        className="p-1 border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEE2E2] dark:hover:bg-[#7F1D1D]/50 rounded-[2px] cursor-pointer"
-                                      >
-                                        <Trash2 className="w-3 h-3" />
-                                      </button>
-                                    )}
-                                  </div>
-                                </td>
-                              )}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-
-                {/* Membros da equipe */}
-                <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] px-4 py-3">
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                      Integrantes da Equipe
-                    </div>
-                    {isGestor && onOpenEditTeam && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenEditTeam(team.id)}
-                        className="text-[11px] font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
-                      >
-                        Editar membros
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12px] text-[#374151] dark:text-[#CBD5E1]">
-                    {teamMembers.length === 0 ? (
-                      <span className="text-[#6B7280] dark:text-[#94A3B8]">Nenhum integrante associado.</span>
-                    ) : (
-                      teamMembers.map((m) => (
-                        <span key={m.id}>
-                          {m.name} <span className="text-[#9CA3AF] dark:text-[#64748B]">({m.role})</span>
-                        </span>
-                      ))
-                    )}
-                  </div>
-                </div>
+            {/* Tabela de Projetos Consolidados */}
+            <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]">
+              <div className="px-4 py-3 border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+                <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
+                  Projetos Consolidados da Equipe
+                </h2>
+                <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
+                  {stats.projectSummaries.length} projeto(s)
+                </span>
               </div>
+              {stats.projectSummaries.length === 0 ? (
+                <div className="p-6 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
+                  Nenhum projeto visível nesta equipe.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[540px] text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
+                        <th className="py-2 px-4">Projeto</th>
+                        <th className="py-2 px-3 text-right">Listas</th>
+                        <th className="py-2 px-3 text-right">Demandas</th>
+                        <th className="py-2 px-3 text-right">Vencidas</th>
+                        <th className="py-2 px-4 w-40">Conclusão</th>
+                        {isGestor && (onOpenEditProject || onOpenDeleteProject) && (
+                          <th className="py-2 px-3 text-right">Ações</th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.projectSummaries.map((sum) => (
+                        <tr
+                          key={sum.project.id}
+                          className="border-b border-[#F1F3F5] dark:border-[#1E2430] last:border-b-0 hover:bg-[#F9FAFB] dark:hover:bg-[#202632]"
+                        >
+                          <td className="py-2.5 px-4">
+                            <button
+                              type="button"
+                              onClick={() => onSelectProject(sum.project.id)}
+                              className="flex items-center gap-1.5 text-[13px] font-medium text-[#111827] dark:text-[#F1F5F9] hover:text-[#2563EB] dark:hover:text-[#93C5FD] hover:underline text-left cursor-pointer"
+                            >
+                              <ProjectFolderIcon
+                                isResponsible={
+                                  currentUser.role === 'operador' &&
+                                  isUserResponsibleForProject(sum.project, currentUser)
+                                }
+                              />
+                              <span>{sum.project.name}</span>
+                            </button>
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
+                            {sum.listCount}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
+                            {sum.completedItems}/{sum.totalItems}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-[12px] font-mono tabular-nums">
+                            <span
+                              className={
+                                sum.overdueCount > 0
+                                  ? 'text-[#DC2626] dark:text-[#F87171] font-semibold'
+                                  : 'text-[#6B7280] dark:text-[#94A3B8]'
+                              }
+                            >
+                              {sum.overdueCount}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
+                                <div
+                                  className="h-full bg-[#2563EB]"
+                                  style={{ width: `${sum.progress.percent}%` }}
+                                />
+                              </div>
+                              <span className="text-[11px] font-mono font-medium text-[#111827] dark:text-[#F1F5F9] w-9 text-right tabular-nums">
+                                {sum.progress.percent}%
+                              </span>
+                            </div>
+                          </td>
+                          {isGestor && (onOpenEditProject || onOpenDeleteProject) && (
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                {onOpenEditProject && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenEditProject(sum.project.id)}
+                                    aria-label={`Editar projeto ${sum.project.name}`}
+                                    className="p-1 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                  </button>
+                                )}
+                                {onOpenDeleteProject && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenDeleteProject(sum.project.id)}
+                                    aria-label={`Excluir projeto ${sum.project.name}`}
+                                    className="p-1 border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEE2E2] dark:hover:bg-[#7F1D1D]/50 rounded-[2px] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
 
-              {/* Atividades recentes da equipe */}
-              <div className="lg:col-span-5 bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] flex flex-col">
-                <div className="px-4 py-3 border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
-                  <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                    Últimas Movimentações da Equipe
-                  </h2>
-                  <Clock className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
+            {/* Membros da equipe */}
+            <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] px-4 py-3">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
+                  Integrantes da Equipe
                 </div>
-                <div className="divide-y divide-[#F1F3F5] dark:divide-[#1E2430]">
-                  {teamActivity.length === 0 ? (
-                    <div className="p-6 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
-                      Nenhuma movimentação registrada nesta equipe.
-                    </div>
-                  ) : (
-                    teamActivity.map((act) => (
-                      <div key={act.id} className="px-4 py-2.5 space-y-0.5">
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-semibold text-[#111827] dark:text-[#F1F5F9]">{act.actorName}</span>
-                          <span className="font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
-                            {act.timestamp}
-                          </span>
-                        </div>
-                        <div className="text-[12px] text-[#374151] dark:text-[#CBD5E1]">
-                          <span className="font-medium text-[#1D4ED8] dark:text-[#93C5FD]">{act.action}:</span>{' '}
-                          {act.detail}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
+                {isGestor && onOpenEditTeam && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenEditTeam(team.id)}
+                    className="text-[11px] font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
+                  >
+                    Editar membros
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12px] text-[#374151] dark:text-[#CBD5E1]">
+                {teamMembers.length === 0 ? (
+                  <span className="text-[#6B7280] dark:text-[#94A3B8]">Nenhum integrante associado.</span>
+                ) : (
+                  teamMembers.map((m) => (
+                    <span key={m.id}>
+                      {m.name} <span className="text-[#9CA3AF] dark:text-[#64748B]">({m.role})</span>
+                    </span>
+                  ))
+                )}
               </div>
             </div>
 
@@ -672,6 +636,38 @@ export function TeamView({
                     </div>
                   )}
                 </div>
+              </div>
+            </div>
+
+            {/* Atividades recentes da equipe */}
+            <div className="w-full bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] flex flex-col">
+              <div className="px-4 py-3 border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between">
+                <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
+                  Últimas Movimentações da Equipe
+                </h2>
+                <Clock className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
+              </div>
+              <div className="divide-y divide-[#F1F3F5] dark:divide-[#1E2430]">
+                {teamActivity.length === 0 ? (
+                  <div className="p-6 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
+                    Nenhuma movimentação registrada nesta equipe.
+                  </div>
+                ) : (
+                  teamActivity.map((act) => (
+                    <div key={act.id} className="px-4 py-2.5 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-semibold text-[#111827] dark:text-[#F1F5F9]">{act.actorName}</span>
+                        <span className="font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
+                          {act.timestamp}
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-[#374151] dark:text-[#CBD5E1]">
+                        <span className="font-medium text-[#1D4ED8] dark:text-[#93C5FD]">{act.action}:</span>{' '}
+                        {act.detail}
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>
