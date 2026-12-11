@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowRight, Check, Diamond, Lock, Paperclip, UserPlus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowRight, AtSign, Check, CheckSquare, Diamond, Lock, Paperclip, UserPlus } from 'lucide-react';
 import type {
   ComputedProgress,
   Project,
@@ -15,9 +15,15 @@ import {
   computeBreakdownProgress,
   getChecklistCompletionBlock,
 } from '../domain/hierarchy';
-import { canAssumeItem, canToggleCompletion } from '../domain/permissions';
+import { findLatestMentionContext } from '../domain/mentions';
+import {
+  canAssumeItem,
+  canToggleCompletion,
+  isProjectVisibleToUser,
+} from '../domain/permissions';
 import { formatDurationCompact, getTotalDedicatedSeconds } from '../domain/timeTracking';
 import { getEffectiveItemStatus } from '../domain/views';
+import { MentionHighlightedText } from './MentionTextarea';
 import {
   ITEM_TYPE_LABEL,
   PRIORITY_COLOR,
@@ -28,9 +34,14 @@ import {
   getDueTone,
 } from '../utils/format';
 
+export type ConsolidatedTasksTab = 'tasks' | 'mentions';
+
 interface ConsolidatedTasksViewProps {
   scope: ScopeMode;
   items: WorkItem[];
+  mentionedItems?: WorkItem[];
+  activeTab?: ConsolidatedTasksTab;
+  onChangeTab?: (tab: ConsolidatedTasksTab) => void;
   allItems: WorkItem[];
   projectsById: Record<string, Project>;
   teamsById?: Record<string, Team>;
@@ -50,6 +61,9 @@ interface ConsolidatedTasksViewProps {
 export function ConsolidatedTasksView({
   scope,
   items,
+  mentionedItems = [],
+  activeTab = 'tasks',
+  onChangeTab,
   allItems,
   projectsById,
   teamsById = {},
@@ -67,42 +81,99 @@ export function ConsolidatedTasksView({
 }: ConsolidatedTasksViewProps) {
   const [referenceNowMs] = useState<number>(() => Date.now());
   const { itemsById: allById, childrenMap: allChildrenMap } = buildTreeMaps(allItems);
+  const allUsersList = useMemo(() => Object.values(usersById), [usersById]);
   const hasSearchQuery = searchQuery.trim().length > 0;
   const isGestorScope = currentUser.role === 'gestor' || currentUser.role === 'superadmin';
-  const title = isGlobalSearch
-    ? scope === 'minhas_tarefas'
-      ? 'Busca — Minhas tarefas'
-      : scope === 'meus_projetos'
-        ? 'Busca — Meus projetos'
-        : isGestorScope
-          ? 'Tarefas — Todos os projetos'
-          : 'Tarefas dos projetos associados'
-    : scope === 'minhas_tarefas'
-      ? `Minhas tarefas — ${currentUser.name}`
-      : scope === 'meus_projetos'
-        ? `Meus projetos — ${currentUser.name}`
-        : isGestorScope
-          ? 'Tarefas — Todos os projetos'
-          : 'Tarefas dos projetos associados';
+  const isMentionsTab = activeTab === 'mentions';
+  const displayedItems = isMentionsTab ? mentionedItems : items;
 
-  const subtitle = isGlobalSearch
-    ? isGestorScope
-      ? 'Resultados atualizados em tempo real em todos os projetos do ambiente.'
-      : scope === 'meus_projetos'
-        ? 'Resultados atualizados em tempo real nos projetos em que você é Operador responsável.'
-        : 'Resultados atualizados em tempo real nos projetos em que você está associado.'
-    : currentUser.role === 'assistente'
-      ? 'Exibindo exclusivamente as ações em que você é o responsável.'
-      : scope === 'minhas_tarefas'
-        ? 'Visão consolidada de todas as etapas, tarefas e marcos atribuídos a você.'
+  const title = isMentionsTab
+    ? `Menções — ${currentUser.name}`
+    : isGlobalSearch
+      ? scope === 'minhas_tarefas'
+        ? 'Busca — Minhas tarefas'
         : scope === 'meus_projetos'
-          ? 'Visão consolidada das ações nos projetos em que você é Operador responsável.'
+          ? 'Busca — Meus projetos'
           : isGestorScope
-            ? 'Visão consolidada de todas as etapas, tarefas e marcos de todos os projetos.'
-            : 'Visão consolidada de todas as ações nos projetos em que você está associado.';
+            ? 'Tarefas — Todos os projetos'
+            : 'Tarefas dos projetos associados'
+      : scope === 'minhas_tarefas'
+        ? `Minhas tarefas — ${currentUser.name}`
+        : scope === 'meus_projetos'
+          ? `Meus projetos — ${currentUser.name}`
+          : isGestorScope
+            ? 'Tarefas — Todos os projetos'
+            : 'Tarefas dos projetos associados';
+
+  const subtitle = isMentionsTab
+    ? 'Atividades em que você foi mencionado(a) com @usuário — inclusive de projetos fora da sua lista de projetos.'
+    : isGlobalSearch
+      ? isGestorScope
+        ? 'Resultados atualizados em tempo real em todos os projetos do ambiente.'
+        : scope === 'meus_projetos'
+          ? 'Resultados atualizados em tempo real nos projetos em que você é Operador responsável.'
+          : 'Resultados atualizados em tempo real nos projetos em que você está associado.'
+      : currentUser.role === 'assistente'
+        ? 'Exibindo exclusivamente as ações em que você é o responsável.'
+        : scope === 'minhas_tarefas'
+          ? 'Visão consolidada de todas as etapas, tarefas e marcos atribuídos a você.'
+          : scope === 'meus_projetos'
+            ? 'Visão consolidada das ações nos projetos em que você é Operador responsável.'
+            : isGestorScope
+              ? 'Visão consolidada de todas as etapas, tarefas e marcos de todos os projetos.'
+              : 'Visão consolidada de todas as ações nos projetos em que você está associado.';
 
   return (
     <div className="w-full p-4 sm:p-6 space-y-4" data-testid="consolidated-tasks-view">
+      {onChangeTab && (
+        <div className="flex items-center justify-between gap-3 border-b border-[#E4E6EB] dark:border-[#252C38] pb-3">
+          <div
+            role="tablist"
+            aria-label="Abas de atividades"
+            className="inline-flex items-center border border-[#D1D5DB] dark:border-[#303847] bg-[#F3F4F6] dark:bg-[#1E2430] p-0.5 rounded-[4px]"
+          >
+            {currentUser.role !== 'visualizador' && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!isMentionsTab}
+                data-testid="consolidated-tab-tasks"
+                onClick={() => onChangeTab('tasks')}
+                className={`px-3 py-1.5 text-[12px] font-medium rounded-[2px] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                  !isMentionsTab
+                    ? 'bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] border border-[#D1D5DB] dark:border-[#303847]'
+                    : 'text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] border border-transparent'
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                <span>Atividades</span>
+                <span className="font-mono text-[11px] tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
+                  ({items.length})
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isMentionsTab}
+              data-testid="consolidated-tab-mentions"
+              onClick={() => onChangeTab('mentions')}
+              className={`px-3 py-1.5 text-[12px] font-medium rounded-[2px] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                isMentionsTab
+                  ? 'bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] border border-[#D1D5DB] dark:border-[#303847]'
+                  : 'text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] border border-transparent'
+              }`}
+            >
+              <AtSign className="w-3.5 h-3.5" />
+              <span>Menções</span>
+              <span className="font-mono text-[11px] tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
+                ({mentionedItems.length})
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
@@ -111,7 +182,7 @@ export function ConsolidatedTasksView({
           <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5">{subtitle}</p>
         </div>
         <div className="flex items-center gap-3">
-          {onExitGlobalSearch && (
+          {onExitGlobalSearch && !isMentionsTab && (
             <button
               type="button"
               onClick={onExitGlobalSearch}
@@ -121,7 +192,7 @@ export function ConsolidatedTasksView({
             </button>
           )}
           <span className="text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
-            {items.length} registro(s)
+            {displayedItems.length} registro(s)
           </span>
         </div>
       </div>
@@ -139,14 +210,21 @@ export function ConsolidatedTasksView({
             <div className="text-right">Vencimento</div>
           </div>
 
-          {items.length === 0 ? (
+          {displayedItems.length === 0 ? (
             <div className="p-8 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
-              Nenhuma tarefa encontrada para o escopo e filtros selecionados.
+              {isMentionsTab
+                ? 'Você ainda não foi mencionado(a) em nenhuma atividade. Quando alguém usar @usuário na descrição ou movimentações, a atividade aparecerá aqui.'
+                : 'Nenhuma tarefa encontrada para o escopo e filtros selecionados.'}
             </div>
           ) : (
             <div className="divide-y divide-[#E5E7EB] dark:divide-[#252C38]">
-              {items.map((item) => {
+              {displayedItems.map((item) => {
                 const project = projectsById[item.projectId];
+                const isExternalProject =
+                  isMentionsTab && Boolean(project) && !isProjectVisibleToUser(project, currentUser);
+                const mentionContext = isMentionsTab
+                  ? findLatestMentionContext(item, currentUser, allUsersList)
+                  : null;
                 const team = project ? teamsById[project.teamId] : undefined;
                 const list = listsById[item.listId];
                 const assignee = item.assigneeId ? usersById[item.assigneeId] : null;
@@ -267,7 +345,15 @@ export function ConsolidatedTasksView({
                         <Paperclip className="w-3 h-3 text-[#6B7280] dark:text-[#94A3B8] shrink-0" />
                       )}
                     </div>
-                    {(hasSearchQuery || isGlobalSearch) && item.description.trim().length > 0 && (
+                    {isMentionsTab && mentionContext && (
+                      <div className="pl-6 mt-1 text-[11px] text-[#4B5563] dark:text-[#94A3B8] line-clamp-2 break-words">
+                        <span className="font-medium text-[#374151] dark:text-[#CBD5E1]">
+                          {mentionContext.actorName}:
+                        </span>{' '}
+                        <MentionHighlightedText text={mentionContext.snippet} users={allUsersList} />
+                      </div>
+                    )}
+                    {!isMentionsTab && (hasSearchQuery || isGlobalSearch) && item.description.trim().length > 0 && (
                       <p className="pl-6 mt-0.5 text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
                         {item.description}
                       </p>
@@ -297,7 +383,17 @@ export function ConsolidatedTasksView({
                     <div className="text-[12px] font-medium text-[#374151] dark:text-[#CBD5E1] truncate">
                       {project?.name}
                     </div>
-                    <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">{list?.name}</div>
+                    <div className="flex items-center gap-1 text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
+                      <span className="truncate">{list?.name}</span>
+                      {isExternalProject && (
+                        <span
+                          data-testid={`external-project-tag-${item.id}`}
+                          className="text-[10px] font-mono text-[#1D4ED8] dark:text-[#93C5FD] shrink-0"
+                        >
+                          · Externo
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 pr-3">

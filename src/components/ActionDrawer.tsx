@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  AtSign,
   Check,
   Clock,
   Download,
@@ -64,7 +65,14 @@ import {
   getAllowedItemTypesForList,
   getAssignableUsers,
   isListVersioned,
+  isProjectVisibleToUser,
 } from '../domain/permissions';
+import {
+  collectWorkItemMentions,
+  getUserMentionHandle,
+  isUserMentionedInItem,
+} from '../domain/mentions';
+import { MentionHighlightedText, MentionTextarea } from './MentionTextarea';
 import {
   RECURRENCE_FREQUENCY_OPTIONS,
   RECURRENCE_SHORT_LABEL,
@@ -257,10 +265,30 @@ export function ActionDrawer({
   const allowAssume =
     canAssumeItem(currentUser.role, project, currentUser) && item.assigneeId !== currentUser.id;
   const allowAttach = canUploadAttachment(currentUser.role, item, currentUser.id, project);
-  const allowManualHistory = canAddManualHistory(currentUser.role, item, currentUser.id, project);
+  const isCurrentUserMentioned = useMemo(
+    () => isUserMentionedInItem(item, currentUser, users),
+    [item, currentUser, users]
+  );
+  const isExternalMentioned = Boolean(
+    project && !isProjectVisibleToUser(project, currentUser) && isCurrentUserMentioned
+  );
+  const mentionedUsers = useMemo(() => {
+    const { mentionedProfileIds } = collectWorkItemMentions(item, users);
+    const byId = new Map(users.map((u) => [u.id, u]));
+    return mentionedProfileIds
+      .map((id) => byId.get(id))
+      .filter((u): u is User => Boolean(u));
+  }, [item, users]);
+  const allowManualHistory =
+    canAddManualHistory(currentUser.role, item, currentUser.id, project) ||
+    (currentUser.role !== 'visualizador' &&
+      currentUser.role !== 'superadmin' &&
+      isCurrentUserMentioned);
   const canUseRecurrence = canItemUseRecurrence(item, list);
   const showExecutorNotice =
-    (currentUser.role === 'gestor' || currentUser.role === 'operador') && !allowComplete;
+    (currentUser.role === 'gestor' || currentUser.role === 'operador') &&
+    !allowComplete &&
+    !isExternalMentioned;
   const mustBalanceBeforeClose = allowBreakdown && !breakdownWeightSummary.isValid100;
 
   useEffect(() => {
@@ -749,6 +777,21 @@ export function ActionDrawer({
               )}
             </div>
           </div>
+
+          {isExternalMentioned && (
+            <div
+              data-testid="external-mention-notice"
+              className="px-2.5 py-2 bg-[#EFF6FF] dark:bg-[#172554]/55 border border-[#BFDBFE] dark:border-[#1D4ED8]/50 rounded-[2px] text-[11px] text-[#1E3A8A] dark:text-[#BFDBFE] flex items-start gap-2"
+            >
+              <AtSign className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#2563EB] dark:text-[#60A5FA]" />
+              <span>
+                <strong>Você foi mencionado(a) nesta atividade</strong> (pertence a um projeto fora da sua lista de projetos).
+                {allowManualHistory
+                  ? ' Você pode responder usando o histórico de movimentações abaixo.'
+                  : ' Visualização disponível para consulta.'}
+              </span>
+            </div>
+          )}
 
           {showExecutorNotice && (
             <div
@@ -1258,20 +1301,56 @@ export function ActionDrawer({
         </div>
 
         {/* Descrição */}
-        <div>
-          <label htmlFor="drawer-desc" className="block text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] mb-1.5">
+        <div className="space-y-2">
+          <label htmlFor="drawer-desc" className="block text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
             Descrição
           </label>
-          <textarea
-            id="drawer-desc"
-            rows={3}
-            disabled={!allowOperational}
-            value={editingDesc}
-            onChange={(e) => setEditingDesc(e.target.value)}
-            onBlur={handleSaveDesc}
-            placeholder="Adicione orientações, critérios de aceite ou observações..."
-            className="w-full px-3 py-2 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA] disabled:bg-[#F9FAFB] dark:disabled:bg-[#1C212B] disabled:text-[#6B7280]"
-          />
+          {allowOperational ? (
+            <MentionTextarea
+              id="drawer-desc"
+              testId="drawer-desc-input"
+              rows={3}
+              value={editingDesc}
+              onChange={setEditingDesc}
+              onBlur={handleSaveDesc}
+              users={users}
+              placeholder="Adicione orientações, critérios de aceite ou use @usuário para mencionar alguém..."
+              helperHint="Digite @ seguido do usuário para mencionar alguém da equipe (mesmo fora deste projeto)."
+              className="w-full px-3 py-2 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
+            />
+          ) : (
+            <div
+              id="drawer-desc"
+              className="w-full min-h-[64px] px-3 py-2 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-[#F9FAFB] dark:bg-[#1C212B] text-[#374151] dark:text-[#CBD5E1] whitespace-pre-wrap break-words"
+            >
+              {item.description.trim() ? (
+                <MentionHighlightedText text={item.description} users={users} />
+              ) : (
+                <span className="text-[#9CA3AF] dark:text-[#64748B]">Sem descrição informada.</span>
+              )}
+            </div>
+          )}
+
+          {mentionedUsers.length > 0 && (
+            <div
+              data-testid="drawer-mentioned-users"
+              className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] text-[#4B5563] dark:text-[#94A3B8]"
+            >
+              <span className="inline-flex items-center gap-1 font-medium text-[#374151] dark:text-[#CBD5E1]">
+                <AtSign className="w-3 h-3 text-[#2563EB] dark:text-[#60A5FA]" />
+                <span>Mencionados:</span>
+              </span>
+              {mentionedUsers.map((u) => (
+                <span
+                  key={u.id}
+                  title={`${u.name} (${ROLE_METADATA[u.role].label})`}
+                  className="px-1.5 py-0.5 text-[11px] font-mono text-[#1D4ED8] dark:text-[#93C5FD] bg-[#EFF6FF] dark:bg-[#172554]/55 border border-[#BFDBFE] dark:border-[#1D4ED8]/45 rounded-[2px]"
+                >
+                  @{getUserMentionHandle(u, users)}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Dividir em assentamentos (soma obrigatória de 100%) */}
@@ -2129,7 +2208,7 @@ export function ActionDrawer({
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
-              <span>Histórico de Alterações ({item.history.length})</span>
+              <span>Histórico e Comentários ({item.history.length})</span>
             </h3>
             {allowManualHistory && !isAddingMovement && (
               <button
@@ -2155,13 +2234,16 @@ export function ActionDrawer({
               >
                 Descreva a movimentação realizada
               </label>
-              <textarea
+              <MentionTextarea
                 id="manual-movement-note"
+                testId="manual-movement-textarea"
                 rows={2}
                 autoFocus
                 value={movementNote}
-                onChange={(e) => setMovementNote(e.target.value)}
-                placeholder="Ex.: Mandei por e-mail hoje para validação do fornecedor..."
+                onChange={setMovementNote}
+                users={users}
+                placeholder="Ex.: @camila.ferreira pode validar o contrato enviado hoje?"
+                helperHint="Use @usuário para mencionar alguém e enviar uma notificação direta."
                 className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
               />
               <div className="flex justify-end gap-1.5">
@@ -2201,8 +2283,9 @@ export function ActionDrawer({
                     <span className="font-semibold text-[#111827] dark:text-[#F1F5F9]">{h.actorName}</span>
                     <span className="font-mono tabular-nums">{h.timestamp}</span>
                   </div>
-                  <div className="mt-0.5 text-[#374151] dark:text-[#CBD5E1]">
-                    <span className="font-medium">{h.action}:</span> {h.detail}
+                  <div className="mt-0.5 text-[#374151] dark:text-[#CBD5E1] break-words">
+                    <span className="font-medium">{h.action}:</span>{' '}
+                    <MentionHighlightedText text={h.detail} users={users} />
                   </div>
                 </li>
               ))}

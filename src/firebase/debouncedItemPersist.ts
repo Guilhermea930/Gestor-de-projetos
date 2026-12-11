@@ -24,6 +24,8 @@ export const MUTABLE_WORK_ITEM_KEYS: readonly (keyof WorkItem)[] = [
   'blockedByIds',
   'dependencies',
   'recurrence',
+  'mentionedProfileIds',
+  'mentionedUids',
 ];
 
 export interface PendingWorkItemEntry {

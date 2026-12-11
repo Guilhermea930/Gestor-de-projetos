@@ -7,6 +7,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  limit,
   onSnapshot,
   query,
   runTransaction,
@@ -56,6 +57,7 @@ import {
   serializeTeam,
   serializeTenant,
   serializeTenantProfile,
+  serializeUserNotification,
   serializeWorkItem,
 } from './payloads';
 import {
@@ -81,6 +83,7 @@ import type {
   Team,
   Tenant,
   User,
+  UserNotification,
   WorkDependency,
   WorkItem,
   WorkItemRecurrence,
@@ -104,6 +107,7 @@ const TENANT_SUBCOLLECTIONS = [
   'profiles',
   'members',
   'personalDemands',
+  'notifications',
 ] as const;
 
 export type InviteEmailDeliveryStatus = 'pendente' | 'enviado' | 'falha';
@@ -747,6 +751,7 @@ export interface TenantSnapshotCallbacks {
   onDigestConfigs?: (configs: Record<string, DailyDigestConfig>) => void;
   onDigestLogs?: (logs: DailyDigestDispatchLog[]) => void;
   onPersonalDemands?: (demands: PersonalDemand[]) => void;
+  onNotifications?: (notifications: UserNotification[]) => void;
 }
 
 export function subscribeTenantsForUser(
@@ -1219,6 +1224,12 @@ export function subscribeTenantWorkspace(
             data.recurrence && typeof data.recurrence === 'object'
               ? sanitizeRecurrenceForFirestore(data.recurrence as WorkItemRecurrence)
               : null,
+          mentionedProfileIds: Array.isArray(data.mentionedProfileIds)
+            ? (data.mentionedProfileIds as string[])
+            : [],
+          mentionedUids: Array.isArray(data.mentionedUids)
+            ? (data.mentionedUids as string[])
+            : [],
         };
       })
     );
@@ -1457,6 +1468,60 @@ export function subscribeTenantWorkspace(
         )
       );
     }
+  }
+
+  if (callbacks.onNotifications) {
+    const parseNotificationDoc = (data: Record<string, unknown>): UserNotification => ({
+      id: String(data.id),
+      tenantId: String(data.tenantId ?? tenantId),
+      recipientProfileId: String(data.recipientProfileId ?? ''),
+      recipientUid: typeof data.recipientUid === 'string' ? data.recipientUid : null,
+      type: data.type === 'mention' ? 'mention' : 'assignment',
+      title: String(data.title ?? ''),
+      message: String(data.message ?? ''),
+      projectId: String(data.projectId ?? ''),
+      projectName: String(data.projectName ?? 'Projeto'),
+      listId: typeof data.listId === 'string' ? data.listId : null,
+      itemId: String(data.itemId ?? ''),
+      itemName: String(data.itemName ?? 'Atividade'),
+      actorProfileId: String(data.actorProfileId ?? ''),
+      actorUid: typeof data.actorUid === 'string' ? data.actorUid : null,
+      actorName: String(data.actorName ?? 'Colaborador'),
+      contextSnippet: typeof data.contextSnippet === 'string' ? data.contextSnippet : null,
+      read: Boolean(data.read),
+      createdAt: String(data.createdDate ?? ''),
+      createdAtMs: Number(data.createdAtMs ?? 0),
+    });
+
+    const notifQ = isSuperAdmin
+      ? query(collection(db, 'tenants', tenantId, 'notifications'), limit(300))
+      : query(
+          collection(db, 'tenants', tenantId, 'notifications'),
+          where('recipientUid', '==', uid),
+          limit(150)
+        );
+    unsubs.push(
+      onSnapshot(
+        notifQ,
+        (snap) => {
+          if (disposed) return;
+          const list = snap.docs
+            .map((d) => parseNotificationDoc(d.data() as Record<string, unknown>))
+            .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+          callbacks.onNotifications?.(list);
+        },
+        (error) => {
+          if (disposed) return;
+          const msg = error instanceof Error ? error.message : '';
+          if (
+            !msg.includes('Missing or insufficient permissions') &&
+            !msg.includes('permission-denied')
+          ) {
+            handleFirestoreError(error, OperationType.LIST, `tenants/${tenantId}/notifications`);
+          }
+        }
+      )
+    );
   }
 
   return () => {
@@ -3677,6 +3742,109 @@ export async function deletePersonalDemandInFirestore(tenantId: string, demandId
   const path = `tenants/${cleanTenantId}/personalDemands/${cleanDemandId}`;
   try {
     await deleteDoc(doc(db, 'tenants', cleanTenantId, 'personalDemands', cleanDemandId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function createNotificationInFirestore(
+  notification: UserNotification,
+  tenantId: string,
+  ownerUid: string
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const notifId = sanitizeId(notification.id);
+  const path = `tenants/${cleanTenantId}/notifications/${notifId}`;
+  try {
+    const serialized = serializeUserNotification(notification, cleanTenantId, ownerUid);
+    await setDoc(doc(db, 'tenants', cleanTenantId, 'notifications', notifId), {
+      ...serialized,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function createNotificationsBatchInFirestore(
+  notifications: UserNotification[],
+  tenantId: string,
+  ownerUid: string
+) {
+  if (notifications.length === 0) return;
+  const cleanTenantId = sanitizeId(tenantId);
+  const path = `tenants/${cleanTenantId}/notifications`;
+  try {
+    for (let i = 0; i < notifications.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const n of notifications.slice(i, i + 400)) {
+        const notifId = sanitizeId(n.id);
+        const serialized = serializeUserNotification(n, cleanTenantId, ownerUid);
+        batch.set(doc(db, 'tenants', cleanTenantId, 'notifications', notifId), {
+          ...serialized,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function markNotificationReadInFirestore(
+  tenantId: string,
+  notificationId: string,
+  read = true
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const cleanId = sanitizeId(notificationId);
+  const path = `tenants/${cleanTenantId}/notifications/${cleanId}`;
+  try {
+    await updateDoc(doc(db, 'tenants', cleanTenantId, 'notifications', cleanId), {
+      read: Boolean(read),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function markNotificationsReadBatchInFirestore(
+  tenantId: string,
+  notificationIds: string[]
+) {
+  if (notificationIds.length === 0) return;
+  const cleanTenantId = sanitizeId(tenantId);
+  const path = `tenants/${cleanTenantId}/notifications`;
+  try {
+    for (let i = 0; i < notificationIds.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const id of notificationIds.slice(i, i + 400)) {
+        const cleanId = sanitizeId(id);
+        batch.update(doc(db, 'tenants', cleanTenantId, 'notifications', cleanId), {
+          read: true,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteNotificationInFirestore(
+  tenantId: string,
+  notificationId: string
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const cleanId = sanitizeId(notificationId);
+  const path = `tenants/${cleanTenantId}/notifications/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'tenants', cleanTenantId, 'notifications', cleanId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

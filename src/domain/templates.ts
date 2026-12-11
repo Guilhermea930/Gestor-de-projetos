@@ -70,6 +70,9 @@ export function cloneTemplateItems(items: TemplateItemBlueprint[]): TemplateItem
         ? Math.trunc(item.offsetDays)
         : null,
     checklistTitles: Array.isArray(item.checklistTitles) ? [...item.checklistTitles] : [],
+    ...(Array.isArray(item.breakdownTitles) && item.breakdownTitles.length > 0
+      ? { breakdownTitles: [...item.breakdownTitles] }
+      : {}),
   }));
 }
 
@@ -278,10 +281,20 @@ export function sanitizeTemplateDraft(draft: TemplateDraftInput): SanitizeTempla
       offsetDays,
       checklistTitles: Array.isArray(raw.checklistTitles)
         ? raw.checklistTitles
-            .map((title) => String(title ?? '').trim())
+            .map((title) => String(title ?? '').trim().slice(0, 200))
             .filter(Boolean)
             .slice(0, 50)
         : [],
+      ...(itemType !== 'etapa' &&
+      Array.isArray(raw.breakdownTitles) &&
+      raw.breakdownTitles.length > 0
+        ? {
+            breakdownTitles: raw.breakdownTitles
+              .map((title) => String(title ?? '').trim().slice(0, 200))
+              .filter(Boolean)
+              .slice(0, 50),
+          }
+        : {}),
     });
   }
 
@@ -440,6 +453,17 @@ export function convertWorkItemsToTemplateBlueprints(
         .map((c) => (c.title ?? '').trim())
         .filter(Boolean)
         .slice(0, 50),
+      ...(itemType !== 'etapa' &&
+      item.breakdownEnabled &&
+      Array.isArray(item.breakdownItems) &&
+      item.breakdownItems.length > 0
+        ? {
+            breakdownTitles: item.breakdownItems
+              .map((b) => (b.title ?? '').trim().slice(0, 200))
+              .filter(Boolean)
+              .slice(0, 50),
+          }
+        : {}),
     };
   });
 }

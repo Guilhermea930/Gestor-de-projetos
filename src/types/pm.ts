@@ -172,6 +172,32 @@ export interface WorkItem {
   blockedByIds?: string[];
   dependencies?: WorkDependency[];
   recurrence?: WorkItemRecurrence | null;
+  mentionedProfileIds?: string[];
+  mentionedUids?: string[];
+}
+
+export type NotificationType = 'assignment' | 'mention';
+
+export interface UserNotification {
+  id: string;
+  tenantId: string;
+  recipientProfileId: string;
+  recipientUid: string | null;
+  type: NotificationType;
+  title: string;
+  message: string;
+  projectId: string;
+  projectName: string;
+  listId?: string | null;
+  itemId: string;
+  itemName: string;
+  actorProfileId: string;
+  actorUid?: string | null;
+  actorName: string;
+  contextSnippet?: string | null;
+  read: boolean;
+  createdAt: string;
+  createdAtMs?: number;
 }
 
 export interface TemplateItemBlueprint {
@@ -183,6 +209,7 @@ export interface TemplateItemBlueprint {
   description: string;
   offsetDays: number | null;
   checklistTitles: string[];
+  breakdownTitles?: string[];
 }
 
 export interface ListTemplate {

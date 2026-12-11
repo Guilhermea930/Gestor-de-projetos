@@ -37,6 +37,7 @@ import type {
   TeamTab,
   Tenant,
   User,
+  UserNotification,
   WorkDependency,
   WorkItem,
 } from './types/pm';
@@ -51,6 +52,7 @@ import {
   computeAllProgress,
   computeBreakdownWeightSummary,
   filterWorkItems,
+  buildEqualWeightBreakdownItems,
   getChecklistCompletionBlock,
   moveWorkItemInList,
   reconcileAncestorCompletion,
@@ -94,9 +96,22 @@ import {
   canUploadAttachment,
   getAllowedItemTypesForList,
   getListType,
+  getMentionedItemsForUser,
   isListVersioned,
   isProjectVisibleToUser,
 } from './domain/permissions';
+import {
+  collectWorkItemMentions,
+  isUserMentionedInItem,
+} from './domain/mentions';
+import {
+  buildAssignmentNotification,
+  buildMentionNotifications,
+  countUnreadNotifications,
+  filterNotificationsByTab,
+  isNotificationForUser,
+  type NotificationTab,
+} from './domain/notifications';
 import { canMutateTenantProject } from './domain/security';
 import {
   cancelScheduleModification,
@@ -135,11 +150,15 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { ProjectView } from './components/ProjectView';
 import { TeamView } from './components/TeamView';
-import { ConsolidatedTasksView } from './components/ConsolidatedTasksView';
+import {
+  ConsolidatedTasksView,
+  type ConsolidatedTasksTab,
+} from './components/ConsolidatedTasksView';
 import { FilterToolbar } from './components/FilterToolbar';
 import { TeamsView } from './components/TeamsView';
 import { TemplatesLibrary } from './components/TemplatesLibrary';
 import { ActionDrawer } from './components/ActionDrawer';
+import { NotificationsPanel } from './components/NotificationsPanel';
 import { CreateModals, type ModalState } from './components/CreateModals';
 import { SuperAdminTenantsView } from './components/SuperAdminTenantsView';
 import { TenantUsersView, type InviteActionOutcome } from './components/TenantUsersView';
@@ -159,6 +178,7 @@ import {
   claimAutomaticDigestDispatchInFirestore,
   createActivityInFirestore,
   createDailyDigestLogInFirestore,
+  createNotificationsBatchInFirestore,
   createPersonalDemandInFirestore,
   createProfileAndInviteInFirestore,
   createProjectWithDefaultsInFirestore,
@@ -168,6 +188,7 @@ import {
   createTenantInFirestore,
   createWorkItemInFirestore,
   createWorkItemsBatchInFirestore,
+  deleteNotificationInFirestore,
   deletePersonalDemandInFirestore,
   deleteTemplateInFirestore,
   deleteTenantCascadeInFirestore,
@@ -176,6 +197,8 @@ import {
   ensureOwnTenantMembership,
   tryRepairOwnMembershipForTenant,
   fetchTenantAuthorizationSnapshot,
+  markNotificationReadInFirestore,
+  markNotificationsReadBatchInFirestore,
   purgeAllTenantsInFirestore,
   resendInviteEmailInFirestore,
   resetTenantUserBindingsInFirestore,
@@ -318,6 +341,9 @@ export default function App() {
   const [digestConfigs, setDigestConfigs] = useState<Record<string, DailyDigestConfig>>({});
   const [digestLogs, setDigestLogs] = useState<DailyDigestDispatchLog[]>([]);
   const [personalDemands, setPersonalDemands] = useState<PersonalDemand[]>([]);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [consolidatedTab, setConsolidatedTab] = useState<ConsolidatedTasksTab>('tasks');
   const [isDigestModalOpen, setIsDigestModalOpen] = useState(false);
   const [digestModalTab, setDigestModalTab] = useState<'meu' | 'equipe'>('meu');
   const [digestProviderStatus, setDigestProviderStatus] = useState<DigestProviderStatus>({
@@ -465,6 +491,8 @@ export default function App() {
     setDigestConfigs(empty.digestConfigs);
     setDigestLogs(empty.digestLogs);
     setPersonalDemands(empty.personalDemands);
+    setNotifications(empty.notifications);
+    setIsNotificationsOpen(false);
     setIsDigestModalOpen(false);
     setSelectedTeamId(empty.selectedTeamId);
     setSelectedProjectId(empty.selectedProjectId);
@@ -658,6 +686,10 @@ export default function App() {
         onPersonalDemands: (nextPersonalDemands) => {
           if (!session.isCurrent()) return;
           setPersonalDemands(nextPersonalDemands);
+        },
+        onNotifications: (nextNotifications) => {
+          if (!session.isCurrent()) return;
+          setNotifications(nextNotifications);
         },
       },
       isBootstrappedSuperAdmin
@@ -1442,6 +1474,26 @@ export default function App() {
     [tenantUsers, tenantInvites]
   );
 
+  const resolveUserUid = useCallback(
+    (profileId: string): string | null =>
+      tenantUsers.find((u) => u.id === profileId)?.uid ||
+      tenantInvites.find((inv) => inv.profileId === profileId)?.acceptedUid ||
+      null,
+    [tenantUsers, tenantInvites]
+  );
+
+  const dispatchNotifications = useCallback(
+    (incoming: UserNotification[]) => {
+      if (incoming.length === 0 || !activeWorkspaceTenantId || !firebaseUser) return;
+      const tId = activeWorkspaceTenantId;
+      const ownerUid = firebaseUser.uid;
+      void createNotificationsBatchInFirestore(incoming, tId, ownerUid).catch((err) => {
+        console.warn('[MainProject] Aviso ao gravar notificações:', err);
+      });
+    },
+    [activeWorkspaceTenantId, firebaseUser]
+  );
+
   const teamsById = useMemo(
     () => Object.fromEntries(tenantTeams.map((t) => [t.id, t])),
     [tenantTeams]
@@ -2052,6 +2104,18 @@ export default function App() {
     }
 
     const normalizedPatch: Partial<WorkItem> = { ...patch };
+    if (patch.description !== undefined) {
+      const mergedMentions = collectWorkItemMentions(
+        {
+          ...target,
+          description: patch.description,
+        },
+        tenantUsers,
+        resolveUserUid
+      );
+      normalizedPatch.mentionedProfileIds = mergedMentions.mentionedProfileIds;
+      normalizedPatch.mentionedUids = mergedMentions.mentionedUids;
+    }
     if (resultingItemType !== 'tarefa' && (target.recurrence || normalizedPatch.recurrence)) {
       normalizedPatch.recurrence = null;
     }
@@ -2131,6 +2195,61 @@ export default function App() {
       );
     } else if (activeWorkspaceTenantId) {
       persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
+    }
+
+    // Emit notifications for reassignment and newly added @mentions in description
+    if (activeWorkspaceTenantId && firebaseUser) {
+      const pendingNotifs: UserNotification[] = [];
+      const stamp = nowTimestamp();
+      if (
+        patch.assigneeId !== undefined &&
+        patch.assigneeId !== target.assigneeId &&
+        patch.assigneeId !== null
+      ) {
+        const assigneeUser = usersById[patch.assigneeId];
+        if (assigneeUser) {
+          const asgNotif = buildAssignmentNotification({
+            tenantId: activeWorkspaceTenantId,
+            actor: workspaceActor,
+            actorUid: firebaseUser.uid,
+            recipient: assigneeUser,
+            recipientUid: resolveUserUid(assigneeUser.id),
+            item: {
+              id: target.id,
+              name: patch.name ?? target.name,
+              projectId: target.projectId,
+              listId: target.listId,
+            },
+            project: projectsById[target.projectId],
+            timestamp: stamp,
+          });
+          if (asgNotif) pendingNotifs.push(asgNotif);
+        }
+      }
+      if (patch.description !== undefined && patch.description !== target.description) {
+        const mentionNotifs = buildMentionNotifications({
+          tenantId: activeWorkspaceTenantId,
+          actor: workspaceActor,
+          actorUid: firebaseUser.uid,
+          text: patch.description,
+          previousText: target.description,
+          users: tenantUsers,
+          resolveUserUid,
+          item: {
+            id: target.id,
+            name: patch.name ?? target.name,
+            projectId: target.projectId,
+            listId: target.listId,
+          },
+          project: projectsById[target.projectId],
+          source: 'description',
+          timestamp: stamp,
+        });
+        pendingNotifs.push(...mentionNotifs);
+      }
+      if (pendingNotifs.length > 0) {
+        dispatchNotifications(pendingNotifs);
+      }
     }
     if (spawnedItems.length > 0) {
       persistSpawnedRecurringItems(spawnedItems, target.name);
@@ -2844,7 +2963,8 @@ export default function App() {
 
   const handleAddManualHistory = (itemId: string, note: string) => {
     if (isTenantBlocked) return;
-    const target = itemsById[itemId];
+    const prevSnapshot = itemsRef.current;
+    const target = prevSnapshot.find((i) => i.id === itemId);
     const trimmed = note.trim();
     if (
       !target ||
@@ -2853,17 +2973,83 @@ export default function App() {
     ) {
       return;
     }
+    const isMentionedInItem = isUserMentionedInItem(target, workspaceActor, tenantUsers);
+    const canPostAsMentioned =
+      workspaceActor.role !== 'visualizador' &&
+      workspaceActor.role !== 'superadmin' &&
+      isMentionedInItem;
     if (
       !canAddManualHistory(
         workspaceActor.role,
         target,
         workspaceActor.id,
         projectsById[target.projectId]
-      )
+      ) &&
+      !canPostAsMentioned
     ) {
       return;
     }
-    logActivity('Movimentação', trimmed, target.projectId, target.id);
+
+    const updatedMentions = collectWorkItemMentions(
+      {
+        ...target,
+        history: [
+          {
+            id: 'probe',
+            timestamp: '',
+            actorId: workspaceActor.id,
+            actorName: workspaceActor.name,
+            action: 'Movimentação',
+            detail: trimmed,
+          },
+          ...target.history,
+        ],
+      },
+      tenantUsers,
+      resolveUserUid
+    );
+
+    const baseWithMentions = prevSnapshot.map((it) =>
+      it.id === itemId
+        ? {
+            ...it,
+            mentionedProfileIds: updatedMentions.mentionedProfileIds,
+            mentionedUids: updatedMentions.mentionedUids,
+          }
+        : it
+    );
+
+    logActivity(
+      'Movimentação',
+      trimmed,
+      target.projectId,
+      target.id,
+      baseWithMentions,
+      prevSnapshot
+    );
+
+    if (activeWorkspaceTenantId && firebaseUser) {
+      const mentionNotifs = buildMentionNotifications({
+        tenantId: activeWorkspaceTenantId,
+        actor: workspaceActor,
+        actorUid: firebaseUser.uid,
+        text: trimmed,
+        users: tenantUsers,
+        resolveUserUid,
+        item: {
+          id: target.id,
+          name: target.name,
+          projectId: target.projectId,
+          listId: target.listId,
+        },
+        project: projectsById[target.projectId],
+        source: 'history',
+        timestamp: nowTimestamp(),
+      });
+      if (mentionNotifs.length > 0) {
+        dispatchNotifications(mentionNotifs);
+      }
+    }
   };
 
   const handleFinalizeSchedule = (projectId: string) => {
@@ -3529,10 +3715,21 @@ export default function App() {
     });
 
     const onlyTasks = resolvedListType === 'acoes_extras';
+    const parentTempIdsWithChildren = new Set<string>();
+    for (const b of tpl.items) {
+      if (b.parentTempId) parentTempIdsWithChildren.add(b.parentTempId);
+    }
     const newWorkItems: WorkItem[] = tpl.items.map((b, idx) => {
       const effectiveItemType: ItemType = onlyTasks ? 'tarefa' : b.itemType;
+      const realItemId = tempToRealId[b.tempId];
+      const canHaveBreakdowns =
+        effectiveItemType !== 'etapa' && !parentTempIdsWithChildren.has(b.tempId);
+      const breakdownItems =
+        canHaveBreakdowns && b.breakdownTitles && b.breakdownTitles.length > 0
+          ? buildEqualWeightBreakdownItems(b.breakdownTitles, realItemId)
+          : [];
       return {
-        id: tempToRealId[b.tempId],
+        id: realItemId,
         tenantId: activeWorkspaceTenantId,
         listId: newListId,
         projectId,
@@ -3550,8 +3747,8 @@ export default function App() {
           title,
           completed: false,
         })),
-        breakdownEnabled: false,
-        breakdownItems: [],
+        breakdownEnabled: breakdownItems.length > 0,
+        breakdownItems,
         priority: b.priority,
         status: 'pendente',
         completed: false,
@@ -4663,6 +4860,96 @@ export default function App() {
     [tenantItems, workspaceActor, projectsById, usersById, scope, filters, todayISO]
   );
 
+  const userNotifications = useMemo(
+    () =>
+      notifications.filter((n) =>
+        isNotificationForUser(n, workspaceActor, firebaseUser?.uid ?? null)
+      ),
+    [notifications, workspaceActor, firebaseUser?.uid]
+  );
+
+  const unreadNotificationCounts = useMemo(
+    () => countUnreadNotifications(userNotifications),
+    [userNotifications]
+  );
+
+  const mentionedConsolidatedItems = useMemo(() => {
+    const base = getMentionedItemsForUser(
+      tenantItems,
+      workspaceActor,
+      projectsById,
+      (item, u) => isUserMentionedInItem(item, u, tenantUsers)
+    );
+    const searchNorm = filters.search.trim().toLowerCase();
+    const statusFilter = filters.statusFilter ?? 'not_closed';
+    return base.filter((item) => {
+      if (statusFilter === 'not_closed' && item.status === 'encerrado') return false;
+      if (statusFilter !== 'all' && statusFilter !== 'not_closed' && item.status !== statusFilter) {
+        return false;
+      }
+      if (!searchNorm) return true;
+      const projName = projectsById[item.projectId]?.name?.toLowerCase() ?? '';
+      const assigneeName = item.assigneeId ? (usersById[item.assigneeId]?.name?.toLowerCase() ?? '') : '';
+      return (
+        item.name.toLowerCase().includes(searchNorm) ||
+        item.description.toLowerCase().includes(searchNorm) ||
+        projName.includes(searchNorm) ||
+        assigneeName.includes(searchNorm)
+      );
+    });
+  }, [tenantItems, workspaceActor, projectsById, tenantUsers, filters.search, filters.statusFilter, usersById]);
+
+  const effectiveConsolidatedTab: ConsolidatedTasksTab =
+    workspaceActor.role === 'visualizador' ? 'mentions' : consolidatedTab;
+
+  const handleOpenNotification = (notification: UserNotification) => {
+    if (!notification.read && activeWorkspaceTenantId) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notification.id ? { ...n, read: true } : n))
+      );
+      void markNotificationReadInFirestore(activeWorkspaceTenantId, notification.id, true).catch(
+        (err) => {
+          console.warn('[MainProject] Falha ao marcar notificação como lida:', err);
+        }
+      );
+    }
+    setIsNotificationsOpen(false);
+    const target = itemsById[notification.itemId];
+    if (!target) {
+      setSyncError('Esta atividade não está mais disponível ou foi excluída.');
+      return;
+    }
+    requestDrawerItem(target.id);
+  };
+
+  const handleDeleteNotification = (notificationId: string) => {
+    const existing = notifications.find((n) => n.id === notificationId);
+    setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+    if (activeWorkspaceTenantId) {
+      void deleteNotificationInFirestore(activeWorkspaceTenantId, notificationId).catch((err) => {
+        if (existing) {
+          setNotifications((prev) => [existing, ...prev]);
+        }
+        setSyncError(formatActionError(err, 'Falha ao excluir notificação no servidor.'));
+      });
+    }
+  };
+
+  const handleMarkAllNotificationsRead = (tab: NotificationTab) => {
+    const unreadInTab = filterNotificationsByTab(userNotifications, tab).filter((n) => !n.read);
+    if (unreadInTab.length === 0) return;
+    const ids = unreadInTab.map((n) => n.id);
+    const idSet = new Set(ids);
+    setNotifications((prev) =>
+      prev.map((n) => (idSet.has(n.id) ? { ...n, read: true } : n))
+    );
+    if (activeWorkspaceTenantId) {
+      void markNotificationsReadBatchInFirestore(activeWorkspaceTenantId, ids).catch((err) => {
+        console.warn('[MainProject] Falha ao marcar notificações como lidas:', err);
+      });
+    }
+  };
+
   const drawerItem = drawerItemId ? itemsById[drawerItemId] : undefined;
 
   if (!authReady) {
@@ -4904,6 +5191,7 @@ export default function App() {
   const isSuperAdminRole = canManageTenants(currentUser.role);
   const showMobileTenantNav =
     !isSuperAdminRole || (Boolean(activeWorkspaceTenantId) && activeSection !== 'tenants');
+  const showTenantWorkspaceNav = showMobileTenantNav && !isTenantBlocked;
   const showMobileTemplates =
     canManageTemplates(currentUser.role) || (isSuperAdminRole && showMobileTenantNav);
   const showMobileUsers =
@@ -4979,6 +5267,13 @@ export default function App() {
           onBackToTenants={currentUser.role === 'superadmin' ? handleExitTenant : undefined}
           onOpenMobileMenu={() => setMobileNavOpen(true)}
           onOpenManual={handleToggleManual}
+          unreadNotificationsCount={showTenantWorkspaceNav ? unreadNotificationCounts.total : 0}
+          isNotificationsOpen={isNotificationsOpen}
+          onOpenNotifications={
+            showTenantWorkspaceNav && activeWorkspaceTenantId
+              ? () => setIsNotificationsOpen((prev) => !prev)
+              : undefined
+          }
           onOpenQuickAction={() => {
             if (isTenantBlocked || activeSection === 'templates') return;
             if (activeProject) {
@@ -5343,8 +5638,12 @@ export default function App() {
                     teams={visibleTeamsForScope}
                     projects={visibleProjects}
                     users={tenantUsers}
-                    showProjectFilter={true}
-                    resultsCount={consolidatedItems.length}
+                    showProjectFilter={effectiveConsolidatedTab === 'tasks'}
+                    resultsCount={
+                      effectiveConsolidatedTab === 'mentions'
+                        ? mentionedConsolidatedItems.length
+                        : consolidatedItems.length
+                    }
                     rightSlot={
                       workspaceActor.role !== 'visualizador' ? (
                         <button
@@ -5373,6 +5672,9 @@ export default function App() {
                   <ConsolidatedTasksView
                     scope={scope}
                     items={consolidatedItems}
+                    mentionedItems={mentionedConsolidatedItems}
+                    activeTab={effectiveConsolidatedTab}
+                    onChangeTab={setConsolidatedTab}
                     allItems={tenantItems}
                     projectsById={projectsById}
                     teamsById={teamsById}
@@ -5808,6 +6110,25 @@ export default function App() {
         />
       )}
 
+      {/* Painel de Notificações (Atribuições & Menções) */}
+      {showTenantWorkspaceNav && activeWorkspaceTenantId && (
+        <NotificationsPanel
+          isOpen={isNotificationsOpen}
+          notifications={userNotifications}
+          users={tenantUsers}
+          projectsById={projectsById}
+          currentUser={workspaceActor}
+          onClose={() => setIsNotificationsOpen(false)}
+          onOpenNotification={handleOpenNotification}
+          onDeleteNotification={handleDeleteNotification}
+          onMarkAllRead={handleMarkAllNotificationsRead}
+          onOpenMentionsTabInTasks={() => {
+            setConsolidatedTab('mentions');
+            setActiveSection('scope');
+          }}
+        />
+      )}
+
       {/* Modais de Criação */}
       <CreateModals
         modal={modal}
@@ -6085,6 +6406,16 @@ export default function App() {
                   occurrenceNumber: 1,
                 }
               : null;
+          const initialMentions = collectWorkItemMentions(
+            {
+              description,
+              history: [],
+              mentionedProfileIds: [],
+              mentionedUids: [],
+            },
+            tenantUsers,
+            resolveUserUid
+          );
           const newItem: WorkItem = {
             id: newId,
             tenantId: tId || undefined,
@@ -6110,6 +6441,8 @@ export default function App() {
             blockedByIds: safeBlockedByIds,
             dependencies: normalizedDeps,
             recurrence: safeRecurrence,
+            mentionedProfileIds: initialMentions.mentionedProfileIds,
+            mentionedUids: initialMentions.mentionedUids,
             history: [
               {
                 id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -6139,10 +6472,48 @@ export default function App() {
           setItems(nextWithNew, 'onCreateItem');
           if (tId) {
             const { ownerUid, memberUids } = getTenantOwnerAndMembers(tId);
-            void createWorkItemInFirestore(newItem, tId, ownerUid, memberUids).catch((err) => {
-              setItems((prev) => prev.filter((it) => it.id !== newItem.id), 'onCreateItem:rollback');
-              setSyncError(formatActionError(err, 'Sem permissão ou falha ao salvar a ação no servidor.'));
-            });
+            void createWorkItemInFirestore(newItem, tId, ownerUid, memberUids)
+              .then(() => {
+                if (!firebaseUser) return;
+                const createdNotifs: UserNotification[] = [];
+                const stamp = nowTimestamp();
+                if (safeAssigneeId && usersById[safeAssigneeId]) {
+                  const asgNotif = buildAssignmentNotification({
+                    tenantId: tId,
+                    actor: workspaceActor,
+                    actorUid: firebaseUser.uid,
+                    recipient: usersById[safeAssigneeId],
+                    recipientUid: resolveUserUid(safeAssigneeId),
+                    item: newItem,
+                    project: projectsById[projectId],
+                    timestamp: stamp,
+                  });
+                  if (asgNotif) createdNotifs.push(asgNotif);
+                }
+                if (description.trim()) {
+                  createdNotifs.push(
+                    ...buildMentionNotifications({
+                      tenantId: tId,
+                      actor: workspaceActor,
+                      actorUid: firebaseUser.uid,
+                      text: description,
+                      users: tenantUsers,
+                      resolveUserUid,
+                      item: newItem,
+                      project: projectsById[projectId],
+                      source: 'description',
+                      timestamp: stamp,
+                    })
+                  );
+                }
+                if (createdNotifs.length > 0) {
+                  dispatchNotifications(createdNotifs);
+                }
+              })
+              .catch((err) => {
+                setItems((prev) => prev.filter((it) => it.id !== newItem.id), 'onCreateItem:rollback');
+                setSyncError(formatActionError(err, 'Sem permissão ou falha ao salvar a ação no servidor.'));
+              });
             if (newItem.parentId && nextWithNew !== rawWithNew) {
               persistItemsDiff(rawWithNew, nextWithNew, tId);
             }

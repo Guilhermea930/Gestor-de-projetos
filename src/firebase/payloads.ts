@@ -17,6 +17,7 @@ import type {
   Team,
   Tenant,
   User,
+  UserNotification,
   WorkDependency,
   WorkItem,
   WorkItemRecurrence,
@@ -55,6 +56,10 @@ export const BLUEPRINT_LIMITS = {
   TEMPLATE_ITEMS_MAX: 100,
   PLANNING_ARRAY_MAX: 50,
   REVISIONS_MAX: 100,
+  MENTIONS_MAX: 25,
+  NOTIFICATION_TITLE_MAX: 160,
+  NOTIFICATION_MESSAGE_MAX: 500,
+  NOTIFICATION_SNIPPET_MAX: 400,
 } as const;
 
 export function sanitizeOptionalIsoDate(raw: string | null | undefined): string | null {
@@ -460,6 +465,14 @@ export function serializeWorkItem(
     blockedByIds: syncedDeps.blockedByIds,
     dependencies: syncedDeps.dependencies,
     recurrence: sanitizeRecurrenceForFirestore(item.recurrence),
+    mentionedProfileIds: sanitizeMemberUids(item.mentionedProfileIds ?? []).slice(
+      0,
+      BLUEPRINT_LIMITS.MENTIONS_MAX
+    ),
+    mentionedUids: sanitizeMemberUids(item.mentionedUids ?? []).slice(
+      0,
+      BLUEPRINT_LIMITS.MENTIONS_MAX
+    ),
     ownerUid: sanitizeId(ownerUid),
     memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
   };
@@ -634,6 +647,63 @@ export function serializePersonalDemand(
     order: Math.max(0, Math.min(100000, Math.round(Number(demand.order) || 0))),
     createdDate: clampNonEmpty(demand.createdAt, BLUEPRINT_LIMITS.DATE_MAX, '2026-12-01'),
     gestorUids: sanitizeMemberUids(gestorUids),
+  };
+}
+
+export function serializeUserNotification(
+  notification: UserNotification,
+  tenantId: string,
+  ownerUid: string
+) {
+  const cleanOwnerUid = sanitizeId(ownerUid);
+  const cleanActorUid = sanitizeId(notification.actorUid || ownerUid);
+  return {
+    id: sanitizeId(notification.id),
+    tenantId: sanitizeId(notification.tenantId || tenantId),
+    recipientProfileId: sanitizeId(notification.recipientProfileId),
+    recipientUid: notification.recipientUid ? sanitizeId(notification.recipientUid) : null,
+    type: notification.type === 'mention' ? ('mention' as const) : ('assignment' as const),
+    title: clampNonEmpty(
+      notification.title,
+      BLUEPRINT_LIMITS.NOTIFICATION_TITLE_MAX,
+      'Nova notificação'
+    ),
+    message: clampNonEmpty(
+      notification.message,
+      BLUEPRINT_LIMITS.NOTIFICATION_MESSAGE_MAX,
+      'Você recebeu uma atualização.'
+    ),
+    projectId: sanitizeId(notification.projectId),
+    projectName: clampNonEmpty(
+      notification.projectName,
+      BLUEPRINT_LIMITS.PROJECT_NAME_MAX,
+      'Projeto'
+    ),
+    listId: notification.listId ? sanitizeId(notification.listId) : null,
+    itemId: sanitizeId(notification.itemId),
+    itemName: clampNonEmpty(
+      notification.itemName,
+      BLUEPRINT_LIMITS.WORK_ITEM_NAME_MAX,
+      'Atividade'
+    ),
+    actorProfileId: sanitizeId(notification.actorProfileId),
+    actorUid: cleanActorUid,
+    actorName: clampNonEmpty(
+      notification.actorName,
+      BLUEPRINT_LIMITS.USER_NAME_MAX,
+      'Colaborador'
+    ),
+    contextSnippet: notification.contextSnippet
+      ? clampText(notification.contextSnippet, BLUEPRINT_LIMITS.NOTIFICATION_SNIPPET_MAX)
+      : null,
+    read: Boolean(notification.read),
+    createdDate: clampNonEmpty(
+      notification.createdAt,
+      BLUEPRINT_LIMITS.TIMESTAMP_MAX,
+      '2026-12-11 09:00'
+    ),
+    createdAtMs: Math.max(0, Math.floor(Number(notification.createdAtMs) || Date.now())),
+    ownerUid: cleanOwnerUid,
   };
 }
 

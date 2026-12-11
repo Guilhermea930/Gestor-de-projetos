@@ -51,6 +51,7 @@ import {
 } from '../utils/spreadsheetFile';
 import { ITEM_TYPE_LABEL, todayISOString } from '../utils/format';
 import { AssigneePicker, AssistantWorkloadHint } from './AssigneePicker';
+import { MentionTextarea } from './MentionTextarea';
 
 export type ModalState =
   | { kind: 'none' }
@@ -1317,6 +1318,7 @@ function CreateListForm({
                     </span>
                     <span className="font-mono tabular-nums">
                       {parsedOk.summary.etapas}E · {parsedOk.summary.tarefas}T · {parsedOk.summary.marcos}M
+                      {parsedOk.summary.breakdowns > 0 ? ` · ${parsedOk.summary.breakdowns} assent.` : ''}
                       {parsedOk.summary.checklists > 0 ? ` · ${parsedOk.summary.checklists} chk` : ''}
                     </span>
                   </div>
@@ -1336,6 +1338,11 @@ function CreateListForm({
                             <span className="truncate text-[#111827] dark:text-[#F1F5F9]">
                               {it.name}
                             </span>
+                            {(it.breakdownTitles?.length ?? 0) > 0 && (
+                              <span className="text-[10px] font-mono text-[#2563EB] dark:text-[#60A5FA] shrink-0">
+                                · {it.breakdownTitles!.length} assent.
+                              </span>
+                            )}
                           </div>
                           <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] shrink-0 tabular-nums">
                             {parsedOk.explicitDueDatesByTempId[it.tempId]
@@ -1709,12 +1716,15 @@ function CreateItemForm({
           <label htmlFor="item-desc" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
             Descrição
           </label>
-          <textarea
+          <MentionTextarea
             id="item-desc"
             rows={2}
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
+            onChange={setDescription}
+            users={users}
+            placeholder="Descreva a atividade ou use @usuário para mencionar alguém..."
+            helperHint="Digite @usuário para mencionar qualquer colaborador do ambiente."
+            className="w-full px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
           />
         </div>
 

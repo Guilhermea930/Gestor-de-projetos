@@ -10,6 +10,7 @@ import type {
   ProjectScheduleGovernance,
   TaskList,
   Team,
+  UserNotification,
   WorkItem,
 } from '../types/pm';
 
@@ -27,6 +28,7 @@ export interface EmptyTenantWorkspaceState {
   digestConfigs: Record<string, DailyDigestConfig>;
   digestLogs: DailyDigestDispatchLog[];
   personalDemands: PersonalDemand[];
+  notifications: UserNotification[];
   selectedTeamId: string;
   selectedProjectId: string;
   selectedListId: string | null;
@@ -51,6 +53,7 @@ export function createEmptyTenantWorkspaceState(): EmptyTenantWorkspaceState {
     digestConfigs: {},
     digestLogs: [],
     personalDemands: [],
+    notifications: [],
     selectedTeamId: '',
     selectedProjectId: '',
     selectedListId: null,

@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Building2, Menu } from 'lucide-react';
+import { ArrowLeft, Bell, BookOpen, Building2, Menu } from 'lucide-react';
 import type { Project, Team, User } from '../types/pm';
 import { isUserResponsibleForProject } from '../domain/permissions';
 import type { MainSection } from './LeftRail';
@@ -18,6 +18,9 @@ interface TopBarProps {
   onOpenQuickAction: () => void;
   onOpenMobileMenu?: () => void;
   onOpenManual?: () => void;
+  unreadNotificationsCount?: number;
+  isNotificationsOpen?: boolean;
+  onOpenNotifications?: () => void;
 }
 
 export function TopBar({
@@ -29,6 +32,9 @@ export function TopBar({
   onBackToTenants,
   onOpenMobileMenu,
   onOpenManual,
+  unreadNotificationsCount = 0,
+  isNotificationsOpen = false,
+  onOpenNotifications,
 }: TopBarProps) {
 
   const renderBreadcrumb = () => {
@@ -205,6 +211,43 @@ export function TopBar({
               className="h-8 w-8 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA]"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </HoverTooltip>
+        )}
+        {onOpenNotifications && (
+          <HoverTooltip
+            label={
+              unreadNotificationsCount > 0
+                ? `Notificações (${unreadNotificationsCount} não lida${unreadNotificationsCount > 1 ? 's' : ''})`
+                : 'Notificações'
+            }
+            align="right"
+          >
+            <button
+              type="button"
+              data-testid="topbar-notifications-btn"
+              onClick={onOpenNotifications}
+              aria-label={
+                unreadNotificationsCount > 0
+                  ? `Notificações (${unreadNotificationsCount} não lidas)`
+                  : 'Notificações'
+              }
+              aria-expanded={isNotificationsOpen}
+              className={`relative h-8 w-8 inline-flex items-center justify-center border rounded-[4px] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA] ${
+                isNotificationsOpen
+                  ? 'border-[#2563EB] bg-[#EFF6FF] dark:bg-[#172554]/60 text-[#1D4ED8] dark:text-[#93C5FD]'
+                  : 'border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
+              }`}
+            >
+              <Bell className="w-4 h-4" aria-hidden="true" />
+              {unreadNotificationsCount > 0 && (
+                <span
+                  data-testid="topbar-notifications-badge"
+                  className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 flex items-center justify-center bg-[#2563EB] text-white text-[9px] font-mono font-bold tabular-nums rounded-[3px] border border-white dark:border-[#161B22] leading-none"
+                >
+                  {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                </span>
+              )}
             </button>
           </HoverTooltip>
         )}

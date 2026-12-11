@@ -6,6 +6,7 @@ import type {
   WorkItem,
 } from '../types/pm';
 import { addDaysToIsoDate, diffDaysBetweenIsoDates } from './recurrence';
+import { buildEqualWeightBreakdownItems } from './hierarchy';
 
 export const SPREADSHEET_MOLDE_HEADERS = [
   'ID',
@@ -15,7 +16,7 @@ export const SPREADSHEET_MOLDE_HEADERS = [
   'PRIORIDADE',
   'PRAZO_DIAS_OU_DATA',
   'DESCRICAO',
-  'CHECKLIST',
+  'ASSENTAMENTOS',
 ] as const;
 
 export const SPREADSHEET_TEMPLATE_SAMPLE_ROWS: ReadonlyArray<ReadonlyArray<string | number>> = [
@@ -28,7 +29,7 @@ export const SPREADSHEET_TEMPLATE_SAMPLE_ROWS: ReadonlyArray<ReadonlyArray<strin
     'Alta',
     3,
     'Consolidar metas, riscos e responsáveis.',
-    'Confirmar pauta; Enviar convite; Registrar ata',
+    'Confirmar pauta, Enviar convite, Registrar ata',
   ],
   [
     '3',
@@ -38,7 +39,7 @@ export const SPREADSHEET_TEMPLATE_SAMPLE_ROWS: ReadonlyArray<ReadonlyArray<strin
     'Normal',
     7,
     'Revisar entregas técnicas obrigatórias.',
-    'Revisar anexos; Conferir aprovações',
+    'Revisar anexos, Conferir aprovações',
   ],
   ['4', '1', 'Marco', 'Aprovação do Plano Base', 'Urgente', 10, 'Validação formal da etapa 1.', ''],
 ];
@@ -58,10 +59,10 @@ export const SPREADSHEET_INSTRUCTIONS_ROWS: ReadonlyArray<ReadonlyArray<string>>
   ],
   ['DESCRICAO', 'Opcional', 'Descrição operacional detalhada da atividade', 'Revisar documentos'],
   [
-    'CHECKLIST',
+    'ASSENTAMENTOS',
     'Opcional',
-    'Itens de checklist separados por ponto e vírgula (;)',
-    'Item 1; Item 2; Item 3',
+    'Assentamentos da atividade separados por vírgula (,) — até 50 itens. A ponderação é dividida igualmente arredondando para 100% (não aplicável a Etapas ou itens com subitens).',
+    'Levantamento, Execução, Validação',
   ],
 ];
 
@@ -70,6 +71,7 @@ export interface SpreadsheetImportSummary {
   etapas: number;
   tarefas: number;
   marcos: number;
+  breakdowns: number;
   checklists: number;
 }
 
@@ -238,6 +240,16 @@ function parseChecklistCell(raw: unknown): string[] {
     .slice(0, 50);
 }
 
+function parseBreakdownCell(raw: unknown): string[] {
+  const str = String(raw ?? '').trim();
+  if (!str) return [];
+  return str
+    .split(/[,\n]+/)
+    .map((part) => part.trim().slice(0, 200))
+    .filter(Boolean)
+    .slice(0, 50);
+}
+
 /**
  * Valida rigorosamente se a planilha enviada segue o molde oficial
  * e converte as linhas em TemplateItemBlueprint[] + datas explícitas.
@@ -268,7 +280,9 @@ export function parseSpreadsheetRowsToBlueprints(
   }
 
   // Verificação estrita do molde oficial: exige no mínimo TIPO e NOME + pelo menos 2 colunas canônicas do molde
-  const canonicalMatches = SPREADSHEET_MOLDE_HEADERS.filter((h) => normalizedHeaders.has(h));
+  // (também aceita a coluna legada CHECKLIST para compatibilidade com planilhas já baixadas)
+  const recognizedHeaders = new Set<string>([...SPREADSHEET_MOLDE_HEADERS, 'CHECKLIST']);
+  const canonicalMatches = Array.from(recognizedHeaders).filter((h) => normalizedHeaders.has(h));
   const hasRequiredCore = normalizedHeaders.has('TIPO') && normalizedHeaders.has('NOME');
   if (!hasRequiredCore || canonicalMatches.length < 4) {
     return {
@@ -293,6 +307,7 @@ export function parseSpreadsheetRowsToBlueprints(
     explicitDueDate: string | null;
     description: string;
     checklistTitles: string[];
+    breakdownTitles: string[];
   };
 
   const parsedEntries: RawEntry[] = [];
@@ -313,6 +328,7 @@ export function parseSpreadsheetRowsToBlueprints(
     const rawDueCell = byNormKey.PRAZO_DIAS_OU_DATA;
     const description = String(byNormKey.DESCRICAO ?? '').trim().slice(0, 4000);
     const checklistTitles = parseChecklistCell(byNormKey.CHECKLIST);
+    const breakdownTitles = parseBreakdownCell(byNormKey.ASSENTAMENTOS ?? byNormKey.ASSENTAMENTO);
 
     // Ignorar linhas completamente em branco
     const hasAnyValue =
@@ -322,6 +338,7 @@ export function parseSpreadsheetRowsToBlueprints(
       rawParentIdCell ||
       description ||
       checklistTitles.length > 0 ||
+      breakdownTitles.length > 0 ||
       String(rawDueCell ?? '').trim();
     if (!hasAnyValue) return;
 
@@ -377,6 +394,7 @@ export function parseSpreadsheetRowsToBlueprints(
       explicitDueDate: dueParsed.explicitDueDate,
       description,
       checklistTitles,
+      breakdownTitles,
     });
   });
 
@@ -460,6 +478,14 @@ export function parseSpreadsheetRowsToBlueprints(
       parentTempId = rawIdToTempId.get(entry.rawParentId) ?? null;
     }
 
+    let effectiveBreakdowns = entry.breakdownTitles;
+    if (entry.itemType === 'etapa' && effectiveBreakdowns.length > 0) {
+      warnings.push(
+        `Linha ${entry.rowNumber} ("${entry.name}"): Etapas não utilizam assentamentos; a coluna ASSENTAMENTOS foi ignorada.`
+      );
+      effectiveBreakdowns = [];
+    }
+
     explicitDueDatesByTempId[tempId] = entry.explicitDueDate;
     blueprints.push({
       tempId,
@@ -470,6 +496,7 @@ export function parseSpreadsheetRowsToBlueprints(
       description: entry.description,
       offsetDays: entry.offsetDays,
       checklistTitles: entry.checklistTitles,
+      ...(effectiveBreakdowns.length > 0 ? { breakdownTitles: effectiveBreakdowns } : {}),
     });
   }
 
@@ -477,17 +504,37 @@ export function parseSpreadsheetRowsToBlueprints(
     return { ok: false, errors: errors.slice(0, 12) };
   }
 
+  // Assentamentos aplicam-se apenas a atividades folha (sem subitens)
+  const parentTempIdsWithChildren = new Set<string>();
+  for (const bp of blueprints) {
+    if (bp.parentTempId) parentTempIdsWithChildren.add(bp.parentTempId);
+  }
+  const normalizedBlueprints: TemplateItemBlueprint[] = blueprints.map((bp): TemplateItemBlueprint => {
+    if (bp.breakdownTitles && bp.breakdownTitles.length > 0 && parentTempIdsWithChildren.has(bp.tempId)) {
+      warnings.push(
+        `Item "${bp.name}": atividades com subitens não utilizam assentamentos; a coluna ASSENTAMENTOS foi ignorada.`
+      );
+      const { breakdownTitles: _ignored, ...rest } = bp;
+      return rest;
+    }
+    return bp;
+  });
+
   const summary: SpreadsheetImportSummary = {
-    total: blueprints.length,
-    etapas: blueprints.filter((i) => i.itemType === 'etapa').length,
-    tarefas: blueprints.filter((i) => i.itemType === 'tarefa').length,
-    marcos: blueprints.filter((i) => i.itemType === 'marco').length,
-    checklists: blueprints.reduce((acc, i) => acc + i.checklistTitles.length, 0),
+    total: normalizedBlueprints.length,
+    etapas: normalizedBlueprints.filter((i) => i.itemType === 'etapa').length,
+    tarefas: normalizedBlueprints.filter((i) => i.itemType === 'tarefa').length,
+    marcos: normalizedBlueprints.filter((i) => i.itemType === 'marco').length,
+    breakdowns: normalizedBlueprints.reduce(
+      (acc, i) => acc + (i.breakdownTitles?.length ?? 0),
+      0
+    ),
+    checklists: normalizedBlueprints.reduce((acc, i) => acc + i.checklistTitles.length, 0),
   };
 
   return {
     ok: true,
-    items: blueprints,
+    items: normalizedBlueprints,
     explicitDueDatesByTempId,
     summary,
     warnings,
@@ -529,6 +576,13 @@ export function buildWorkItemsFromSpreadsheetImport(params: {
 
   const siblingCountByParent = new Map<string, number>();
 
+  const parentTempIdsWithChildren = new Set<string>();
+  for (const bp of items) {
+    if (bp.itemType !== 'etapa' && bp.parentTempId) {
+      parentTempIdsWithChildren.add(bp.parentTempId);
+    }
+  }
+
   return items.map((bp, idx) => {
     const id = tempToRealId.get(bp.tempId)!;
     const parentId =
@@ -543,6 +597,14 @@ export function buildWorkItemsFromSpreadsheetImport(params: {
     const dueDate =
       explicitDue ??
       (bp.offsetDays !== null ? addDaysToIsoDate(referenceDateISO, bp.offsetDays) : null);
+
+    const canHaveBreakdowns =
+      bp.itemType !== 'etapa' && !parentTempIdsWithChildren.has(bp.tempId);
+    const breakdownItems =
+      canHaveBreakdowns && bp.breakdownTitles && bp.breakdownTitles.length > 0
+        ? buildEqualWeightBreakdownItems(bp.breakdownTitles, id)
+        : [];
+    const breakdownEnabled = breakdownItems.length > 0;
 
     return {
       id,
@@ -563,8 +625,8 @@ export function buildWorkItemsFromSpreadsheetImport(params: {
         title,
         completed: false,
       })),
-      breakdownEnabled: false,
-      breakdownItems: [],
+      breakdownEnabled,
+      breakdownItems,
       priority: bp.priority,
       status: 'pendente',
       completed: false,

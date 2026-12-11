@@ -310,6 +310,7 @@ export function canAddManualHistory(
 ): boolean {
   if (role === 'visualizador' || role === 'superadmin') return false;
   if (role === 'gestor') return true;
+  if (item.mentionedProfileIds?.includes(userId)) return true;
   if (role === 'operador') {
     return isResponsibleOperatorIdInProject(userId, project) || item.assigneeId === userId;
   }
@@ -379,5 +380,24 @@ export function isItemVisibleToUser(
 
   void allItemsById;
   return project.memberIds.includes(user.id);
+}
+
+/**
+ * Returns every item in the user's tenant where the user was `@mentioned`,
+ * intentionally including items belonging to projects the user does not have direct access to.
+ */
+export function getMentionedItemsForUser(
+  items: WorkItem[],
+  user: User,
+  projectsById: Record<string, Project>,
+  isMentionedFn: (item: WorkItem, targetUser: User) => boolean
+): WorkItem[] {
+  if (user.role === 'superadmin' || !user.tenantId) return [];
+  return items.filter((item) => {
+    const project = projectsById[item.projectId];
+    const itemTenantId = item.tenantId ?? project?.tenantId;
+    if (!itemTenantId || itemTenantId !== user.tenantId) return false;
+    return isMentionedFn(item, user);
+  });
 }
 

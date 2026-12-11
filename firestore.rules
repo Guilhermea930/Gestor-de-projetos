@@ -519,7 +519,8 @@ service cloud.firestore {
           'weight', 'startDate', 'dueDate', 'completedDate', 'assigneeId', 'description',
           'checklist', 'breakdownEnabled', 'breakdownItems', 'priority',
           'status', 'completed', 'attachments', 'timeLogs', 'history', 'order',
-          'blockedByIds', 'dependencies', 'recurrence', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+          'blockedByIds', 'dependencies', 'recurrence', 'mentionedProfileIds', 'mentionedUids',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
         ])
         && data.id == itemId
         && data.tenantId == tenantId
@@ -547,6 +548,8 @@ service cloud.firestore {
         && isOptStrList(data, 'blockedByIds', 30)
         && isOptMapList(data, 'dependencies', 30)
         && isOptRecurrence(data)
+        && isOptStrList(data, 'mentionedProfileIds', 25)
+        && isOptStrList(data, 'mentionedUids', 25)
         && isValidId(data.ownerUid)
         && isStringList(data.memberUids, 25)
         && data.createdAt is timestamp
@@ -744,6 +747,46 @@ service cloud.firestore {
         && data.order is number && data.order >= 0 && data.order <= 100000
         && data.createdDate is string && data.createdDate.size() <= 20
         && isStringList(data.gestorUids, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserNotification(data, tenantId, notificationId) {
+      let keys = data.keys();
+      return keys.hasAll([
+          'id', 'tenantId', 'recipientProfileId', 'recipientUid', 'type',
+          'title', 'message', 'projectId', 'projectName', 'listId',
+          'itemId', 'itemName', 'actorProfileId', 'actorUid', 'actorName',
+          'contextSnippet', 'read', 'createdDate', 'createdAtMs',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && keys.hasOnly([
+          'id', 'tenantId', 'recipientProfileId', 'recipientUid', 'type',
+          'title', 'message', 'projectId', 'projectName', 'listId',
+          'itemId', 'itemName', 'actorProfileId', 'actorUid', 'actorName',
+          'contextSnippet', 'read', 'createdDate', 'createdAtMs',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.id == notificationId
+        && data.tenantId == tenantId
+        && isValidId(data.recipientProfileId)
+        && (data.recipientUid == null || isValidId(data.recipientUid))
+        && data.type in ['assignment', 'mention']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && isValidId(data.projectId)
+        && data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 160
+        && (data.listId == null || isValidId(data.listId))
+        && isValidId(data.itemId)
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 240
+        && isValidId(data.actorProfileId)
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && isNullOrStr(data.contextSnippet, 400)
+        && data.read is bool
+        && data.createdDate is string && data.createdDate.size() >= 1 && data.createdDate.size() <= 40
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && isValidId(data.ownerUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1087,7 +1130,8 @@ service cloud.firestore {
         allow list: if isAuthed() && (
           isBootstrappedAdmin() ||
           existing().ownerUid == request.auth.uid ||
-          request.auth.uid in existing().memberUids
+          request.auth.uid in existing().memberUids ||
+          ('mentionedUids' in existing() && request.auth.uid in existing().mentionedUids)
         );
         allow create: if isValidId(tenantId)
           && isValidId(itemId)
@@ -1353,6 +1397,63 @@ service cloud.firestore {
               existing().ownerUid == request.auth.uid &&
               isTenantOperationalWriter(tenantId)
             )
+          );
+      }
+
+      // User Notifications (Assignment & @Mention alerts per user)
+      match /notifications/{notificationId} {
+        allow get: if isValidId(tenantId) && isValidId(notificationId) && isAuthed() && (
+          isAdmin() ||
+          existing().recipientUid == request.auth.uid ||
+          existing().ownerUid == request.auth.uid
+        );
+        allow list: if isAuthed() && (
+          isBootstrappedAdmin() ||
+          existing().recipientUid == request.auth.uid ||
+          existing().ownerUid == request.auth.uid
+        );
+        allow create: if isValidId(tenantId)
+          && isValidId(notificationId)
+          && isAuthed()
+          && isValidUserNotification(incoming(), tenantId, notificationId)
+          && incoming().ownerUid == request.auth.uid
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTenantOperationalWriter(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/items/$(incoming().itemId));
+        allow update: if isValidId(tenantId)
+          && isValidId(notificationId)
+          && isAuthed()
+          && isValidUserNotification(incoming(), tenantId, notificationId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().recipientProfileId == existing().recipientProfileId
+          && incoming().recipientUid == existing().recipientUid
+          && incoming().type == existing().type
+          && incoming().projectId == existing().projectId
+          && incoming().itemId == existing().itemId
+          && incoming().actorProfileId == existing().actorProfileId
+          && incoming().actorUid == existing().actorUid
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']) &&
+              existing().recipientUid == request.auth.uid &&
+              isTenantActiveMember(tenantId)
+            )
+          );
+        allow delete: if isValidId(tenantId)
+          && isValidId(notificationId)
+          && isAuthed()
+          && (
+            isAdmin() ||
+            (existing().recipientUid == request.auth.uid && isTenantActiveMember(tenantId)) ||
+            isTenantGestor(tenantId)
           );
       }
     }

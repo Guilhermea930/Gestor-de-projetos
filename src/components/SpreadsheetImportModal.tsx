@@ -225,7 +225,10 @@ export function SpreadsheetImportModal({
                 </div>
                 <span className="font-mono tabular-nums">
                   {parsed.summary.etapas} etapa(s) · {parsed.summary.tarefas} tarefa(s) ·{' '}
-                  {parsed.summary.marcos} marco(s) · {parsed.summary.checklists} item(ns) de checklist
+                  {parsed.summary.marcos} marco(s) · {parsed.summary.breakdowns} assentamento(s)
+                  {parsed.summary.checklists > 0
+                    ? ` · ${parsed.summary.checklists} checklist`
+                    : ''}
                 </span>
               </div>
 
@@ -309,6 +312,11 @@ export function SpreadsheetImportModal({
                           <span className="font-medium text-[#111827] dark:text-[#F1F5F9] truncate">
                             {it.name}
                           </span>
+                          {(it.breakdownTitles?.length ?? 0) > 0 && (
+                            <span className="text-[10px] font-mono text-[#2563EB] dark:text-[#60A5FA] shrink-0">
+                              · {it.breakdownTitles!.length} assentamento(s)
+                            </span>
+                          )}
                           {it.checklistTitles.length > 0 && (
                             <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] shrink-0">
                               · {it.checklistTitles.length} checklist

@@ -213,6 +213,11 @@ export function SaveListAsTemplateModal({
                         <span className="font-medium text-[#111827] dark:text-[#F1F5F9] truncate">
                           {bp.name}
                         </span>
+                        {(bp.breakdownTitles?.length ?? 0) > 0 && (
+                          <span className="text-[10px] text-[#2563EB] dark:text-[#60A5FA] shrink-0 tabular-nums">
+                            · {bp.breakdownTitles!.length} assentamento(s)
+                          </span>
+                        )}
                         {bp.checklistTitles.length > 0 && (
                           <span className="text-[10px] text-[#6B7280] dark:text-[#94A3B8] shrink-0 tabular-nums">
                             · {bp.checklistTitles.length} checklist

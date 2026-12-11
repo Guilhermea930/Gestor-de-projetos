@@ -709,6 +709,14 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "mentionedProfileIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "mentionedUids": {
+          "type": "array",
+          "items": { "type": "string" }
         }
       },
       "required": [
@@ -1317,6 +1325,144 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Per-user assignment and @mention notification inside a tenant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientProfileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUid": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "enum": ["assignment", "mention"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "listId": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "actorProfileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "contextSnippet": {
+          "type": ["string", "null"],
+          "maxLength": 400
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "recipientProfileId",
+        "recipientUid",
+        "type",
+        "title",
+        "message",
+        "projectId",
+        "projectName",
+        "listId",
+        "itemId",
+        "itemName",
+        "actorProfileId",
+        "actorUid",
+        "actorName",
+        "contextSnippet",
+        "read",
+        "createdDate",
+        "createdAtMs",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1387,6 +1533,10 @@
     "/tenants/{tenantId}/personalDemands/{demandId}": {
       "schema": { "$ref": "#/entities/PersonalDemand" },
       "description": "Private personal demands owned by non-viewer members and readable by tenant gestors."
+    },
+    "/tenants/{tenantId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Per-user assignment and @mention notifications inside a tenant."
     }
   }
 }

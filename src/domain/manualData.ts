@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '2.0.0';
 
 export interface ManualNavSection {
   id: string;
@@ -73,8 +73,8 @@ export const MANUAL_SECTIONS: ReadonlyArray<ManualNavSection> = [
     number: '01',
     title: 'Visão Geral e Navegação',
     shortTitle: 'Visão Geral',
-    summary: 'Arquitetura multiempresa, barra lateral, cabeçalho do projeto e alternância de tema Claro/Escuro/Sistema.',
-    keywords: ['navegacao', 'menu', 'sidebar', 'tema', 'claro', 'escuro', 'sistema', 'multiempresa', 'organizacao'],
+    summary: 'Arquitetura multiempresa, barra lateral, cabeçalho do projeto, Painel de Notificações e alternância de tema Claro/Escuro/Sistema.',
+    keywords: ['navegacao', 'menu', 'sidebar', 'tema', 'claro', 'escuro', 'sistema', 'multiempresa', 'organizacao', 'notificacoes', 'notificacao', 'sino', 'alerta', 'atribuicao', 'mencao', 'mencoes'],
   },
   {
     id: 'perfis-permissoes',
@@ -89,8 +89,8 @@ export const MANUAL_SECTIONS: ReadonlyArray<ManualNavSection> = [
     number: '03',
     title: 'Equipes, Projetos e Visões Globais',
     shortTitle: 'Equipes e Projetos',
-    summary: 'Organização por equipes e projetos, Pontos Focais, Visão Consolidada de Tarefas e Demandas Próprias.',
-    keywords: ['equipe', 'equipes', 'projeto', 'projetos', 'pontos focais', 'contato', 'visao consolidada', 'demandas proprias', 'demandas pessoais'],
+    summary: 'Organização por equipes e projetos, Pontos Focais, Visão Consolidada de Tarefas (com aba Menções) e Demandas Próprias.',
+    keywords: ['equipe', 'equipes', 'projeto', 'projetos', 'pontos focais', 'contato', 'visao consolidada', 'demandas proprias', 'demandas pessoais', 'mencoes', 'mencao', 'arroba', '@usuario'],
   },
   {
     id: 'planejamento-pmbok',
@@ -560,10 +560,11 @@ export const SPREADSHEET_MOLDE_COLUMNS: ReadonlyArray<SpreadsheetColumnItem> = [
     example: 'Revisar entregas técnicas',
   },
   {
-    column: 'CHECKLIST',
+    column: 'ASSENTAMENTOS',
     required: 'Opcional',
-    acceptedValues: 'Itens de checklist separados por ponto e vírgula (;) ou quebra de linha (até 50 itens).',
-    example: 'Item 1; Item 2; Item 3',
+    acceptedValues:
+      'Assentamentos da atividade separados por vírgula (,) ou quebra de linha (até 50 itens). A ponderação é dividida igualmente arredondando para totalizar 100% (não aplicável a Etapas ou itens com subitens).',
+    example: 'Levantamento, Execução, Validação',
   },
 ];
 
@@ -603,6 +604,18 @@ export const MANUAL_FAQ_ITEMS: ReadonlyArray<ManualFaqItem> = [
     question: 'Qual é o limite de tamanho para anexos?',
     answer:
       'Cada arquivo anexado em atividades ou no planejamento pode ter até 450 KB. Para arquivos maiores (como vídeos ou pastas compactadas), recomenda-se hospedar no drive corporativo e colar o link na Descrição ou em uma Movimentação.',
+  },
+  {
+    id: 'faq-notificacoes',
+    question: 'Como funciona o Painel de Notificações e como excluir alertas?',
+    answer:
+      'Clique no ícone de sino na barra superior para abrir o Painel de Notificações. Ele reúne duas abas: "Atribuições" (quando alguém atribui uma atividade para você) e "Menções" (quando alguém chama você com @usuário em uma atividade). Clique em qualquer notificação para abrir diretamente a atividade correspondente, ou clique no ícone de lixeira para excluir a notificação.',
+  },
+  {
+    id: 'faq-mencoes',
+    question: 'Posso mencionar alguém que não tem acesso ao projeto da atividade?',
+    answer:
+      'Sim! Ao digitar @ seguido do nome ou usuário na Descrição ou em uma Movimentação da atividade, você pode mencionar qualquer colaborador ativo do ambiente. A pessoa mencionada recebe um alerta na aba "Menções" do Painel de Notificações e também visualiza a atividade na aba "Menções" da tela de Tarefas, podendo abri-la e responder no histórico mesmo sem pertencer ao projeto.',
   },
 ];
 

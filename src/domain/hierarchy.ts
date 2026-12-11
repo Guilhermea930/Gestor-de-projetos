@@ -105,6 +105,43 @@ export function getNextBreakdownDefaultWeight(
 }
 
 /**
+ * Distributes 100% equally across `count` assentamentos using hundredths of a percent
+ * (up to 2 decimals), applying any rounding remainder to the final item(s) so the
+ * sum is always exactly 100.
+ */
+export function distributeEqualBreakdownWeights(count: number): number[] {
+  const n = Math.max(0, Math.floor(count));
+  if (n === 0) return [];
+  const totalHundredths = 10000;
+  const baseHundredths = Math.floor(totalHundredths / n);
+  const remainder = totalHundredths - baseHundredths * n;
+  const weights: number[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const extra = i >= n - remainder ? 1 : 0;
+    weights.push(roundBreakdownPercent((baseHundredths + extra) / 100));
+  }
+  return weights;
+}
+
+export function buildEqualWeightBreakdownItems(
+  titles: string[],
+  itemIdPrefix: string
+): Array<{ id: string; title: string; weight: number; completed: boolean }> {
+  const cleanTitles = titles
+    .map((t) => String(t ?? '').trim().slice(0, 200))
+    .filter(Boolean)
+    .slice(0, 50);
+  if (cleanTitles.length === 0) return [];
+  const weights = distributeEqualBreakdownWeights(cleanTitles.length);
+  return cleanTitles.map((title, idx) => ({
+    id: `brk-${itemIdPrefix}-${idx + 1}`,
+    title,
+    weight: weights[idx],
+    completed: false,
+  }));
+}
+
+/**
  * Resolves automatic activity completion/reopen when assentamentos (breakdownItems) change:
  * - When all assentamentos are marked completed (on an active leaf activity that is not
  *   encerrado and not finish-blocked), automatically finalizes the parent activity.
