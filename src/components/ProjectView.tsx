@@ -39,6 +39,7 @@ import { BulkActionToolbar } from './BulkActionToolbar';
 import { ExecutiveStatusReportModal } from './ExecutiveStatusReportModal';
 import { FilterToolbar } from './FilterToolbar';
 import { FocalPointsView } from './FocalPointsView';
+import { HoverTooltip } from './HoverTooltip';
 import { OverviewTab } from './OverviewTab';
 import { PlanningTab } from './PlanningTab';
 import { SaveListAsTemplateModal } from './SaveListAsTemplateModal';
@@ -331,11 +332,16 @@ export function ProjectView({
   };
 
   const tabClass = (isActive: boolean) =>
-    `px-3 py-2.5 text-[12px] flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+    `px-3 py-2.5 flex items-center justify-center border-b-2 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA] ${
       isActive
-        ? 'border-[#18191C] dark:border-[#2563EB] text-[#111827] dark:text-[#F1F5F9] font-semibold'
-        : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] font-medium'
+        ? 'border-[#18191C] dark:border-[#2563EB] text-[#111827] dark:text-[#F1F5F9]'
+        : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
     }`;
+
+  const listsTabLabel = `${isAssistente ? 'Minhas Demandas' : 'Listas de tarefas'} (${
+    isAssistente ? roleVisibleProjectItems.length : projectLists.length
+  })`;
+  const focalPointsTabLabel = `Pontos Focais (${planning.pessoas.length})`;
 
   return (
     <div className="flex-1 w-full flex flex-col min-h-0">
@@ -343,112 +349,118 @@ export function ProjectView({
       <div
         role="tablist"
         aria-label="Abas do projeto"
-        className="px-4 sm:px-5 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-3 shrink-0 overflow-x-auto"
+        className="relative z-20 px-4 sm:px-5 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] flex flex-wrap items-center justify-between gap-3 shrink-0"
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {showOverview && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveTab === 'overview'}
-              onClick={() => onChangeTab('overview')}
-              className={tabClass(effectiveTab === 'overview')}
-            >
-              <Info className="w-3.5 h-3.5" />
-              <span>Overview</span>
-            </button>
+            <HoverTooltip label="Overview" align="left">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'overview'}
+                aria-label="Overview"
+                onClick={() => onChangeTab('overview')}
+                className={tabClass(effectiveTab === 'overview')}
+              >
+                <Info className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </HoverTooltip>
           )}
 
           {showFullPlanning && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveTab === 'planejamento'}
-              onClick={() => onChangeTab('planejamento')}
-              className={tabClass(effectiveTab === 'planejamento')}
-            >
-              <CalendarRange className="w-3.5 h-3.5" />
-              <span>Planejamento</span>
-            </button>
+            <HoverTooltip label="Planejamento" align="left">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'planejamento'}
+                aria-label="Planejamento"
+                onClick={() => onChangeTab('planejamento')}
+                className={tabClass(effectiveTab === 'planejamento')}
+              >
+                <CalendarRange className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </HoverTooltip>
           )}
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={effectiveTab === 'listas'}
-            onClick={() => onChangeTab('listas')}
-            className={tabClass(effectiveTab === 'listas')}
-          >
-            <ListTodo className="w-3.5 h-3.5" />
-            <span>{isAssistente ? 'Minhas Demandas' : 'Listas de tarefas'}</span>
-            <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-              ({isAssistente ? roleVisibleProjectItems.length : projectLists.length})
-            </span>
-          </button>
-
-          {isAssistente && (
+          <HoverTooltip label={listsTabLabel} align="left">
             <button
               type="button"
               role="tab"
-              aria-selected={effectiveTab === 'pontos_focais'}
-              onClick={() => onChangeTab('pontos_focais')}
-              className={tabClass(effectiveTab === 'pontos_focais')}
+              aria-selected={effectiveTab === 'listas'}
+              aria-label={listsTabLabel}
+              onClick={() => onChangeTab('listas')}
+              className={tabClass(effectiveTab === 'listas')}
             >
-              <Users className="w-3.5 h-3.5" />
-              <span>Pontos Focais</span>
-              <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-                ({planning.pessoas.length})
-              </span>
+              <ListTodo className="w-4 h-4" aria-hidden="true" />
             </button>
+          </HoverTooltip>
+
+          {isAssistente && (
+            <HoverTooltip label={focalPointsTabLabel} align="left">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'pontos_focais'}
+                aria-label={focalPointsTabLabel}
+                onClick={() => onChangeTab('pontos_focais')}
+                className={tabClass(effectiveTab === 'pontos_focais')}
+              >
+                <Users className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </HoverTooltip>
           )}
         </div>
 
         {(showOverview || isGestor || canManageLists) && (
-          <div className="flex items-center gap-2 shrink-0 py-1.5">
+          <div className="flex items-center gap-1.5 shrink-0 py-1.5">
             {showOverview && (
-              <button
-                type="button"
-                data-testid="open-status-report-btn"
-                onClick={() => setIsStatusReportOpen(true)}
-                aria-label={`Abrir Status Report Executivo de ${project.name}`}
-                title="Gerar Status Report Executivo em PDF ou impressão"
-                className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
-              >
-                <FileText className="w-3 h-3" />
-                <span>Status Report</span>
-              </button>
+              <HoverTooltip label="Status Report" align="right">
+                <button
+                  type="button"
+                  data-testid="open-status-report-btn"
+                  onClick={() => setIsStatusReportOpen(true)}
+                  aria-label={`Status Report de ${project.name}`}
+                  className="h-7 w-7 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA]"
+                >
+                  <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </HoverTooltip>
             )}
             {isGestor && onOpenEditProject && (
-              <button
-                type="button"
-                onClick={() => onOpenEditProject(project.id)}
-                aria-label={`Editar projeto ${project.name}`}
-                className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
-              >
-                <Pencil className="w-3 h-3" />
-                <span>Editar Projeto</span>
-              </button>
+              <HoverTooltip label="Editar Projeto" align="right">
+                <button
+                  type="button"
+                  onClick={() => onOpenEditProject(project.id)}
+                  aria-label={`Editar projeto ${project.name}`}
+                  className="h-7 w-7 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA]"
+                >
+                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </HoverTooltip>
             )}
             {isGestor && onOpenDeleteProject && (
-              <button
-                type="button"
-                onClick={() => onOpenDeleteProject(project.id)}
-                aria-label={`Excluir projeto ${project.name}`}
-                className="h-7 px-2.5 text-[11px] font-medium border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEE2E2] dark:hover:bg-[#7F1D1D]/50 rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3 h-3" />
-                <span>Excluir Projeto</span>
-              </button>
+              <HoverTooltip label="Excluir Projeto" align="right">
+                <button
+                  type="button"
+                  onClick={() => onOpenDeleteProject(project.id)}
+                  aria-label={`Excluir projeto ${project.name}`}
+                  className="h-7 w-7 inline-flex items-center justify-center border border-[#FECACA] dark:border-[#B91C1C]/50 bg-[#FEF2F2] dark:bg-[#450A0A]/55 text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEE2E2] dark:hover:bg-[#7F1D1D]/50 rounded-[4px] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626] dark:focus-visible:ring-[#F87171]"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </HoverTooltip>
             )}
             {canManageLists && (
-              <button
-                type="button"
-                onClick={() => onOpenCreateList(project.id)}
-                className="h-7 px-2.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Nova Lista</span>
-              </button>
+              <HoverTooltip label="Nova Lista" align="right">
+                <button
+                  type="button"
+                  onClick={() => onOpenCreateList(project.id)}
+                  aria-label="Nova Lista"
+                  className="h-7 w-7 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA]"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </HoverTooltip>
             )}
           </div>
         )}

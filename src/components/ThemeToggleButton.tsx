@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Monitor, Moon, Sun } from 'lucide-react';
 import { useThemePreference, type ThemePreference } from '../utils/theme';
+import { HoverTooltip } from './HoverTooltip';
 
 interface ThemeToggleButtonProps {
   testId?: string;
+  useHoverTooltip?: boolean;
 }
 
 const THEME_OPTIONS: Array<{
@@ -32,7 +34,10 @@ const THEME_OPTIONS: Array<{
   },
 ];
 
-export function ThemeToggleButton({ testId = 'theme-toggle-btn' }: ThemeToggleButtonProps) {
+export function ThemeToggleButton({
+  testId = 'theme-toggle-btn',
+  useHoverTooltip = false,
+}: ThemeToggleButtonProps) {
   const { preference, resolvedTheme, setPreference } = useThemePreference();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -65,20 +70,30 @@ export function ThemeToggleButton({ testId = 'theme-toggle-btn' }: ThemeToggleBu
         ? 'Tema escuro'
         : 'Tema claro';
 
+  const triggerButton = (
+    <button
+      type="button"
+      data-testid={testId}
+      onClick={() => setOpen((prev) => !prev)}
+      aria-label={`Alternar tema da interface — ${activeLabel}`}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      title={useHoverTooltip ? undefined : activeLabel}
+      className="h-8 w-8 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] transition-colors cursor-pointer shrink-0"
+    >
+      <ActiveIcon className="w-3.5 h-3.5" aria-hidden="true" />
+    </button>
+  );
+
   return (
     <div ref={containerRef} className="relative shrink-0">
-      <button
-        type="button"
-        data-testid={testId}
-        onClick={() => setOpen((prev) => !prev)}
-        aria-label={`Alternar tema da interface — ${activeLabel}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title={activeLabel}
-        className="h-8 w-8 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] transition-colors cursor-pointer shrink-0"
-      >
-        <ActiveIcon className="w-3.5 h-3.5" />
-      </button>
+      {useHoverTooltip ? (
+        <HoverTooltip label={activeLabel} align="right" disabled={open}>
+          {triggerButton}
+        </HoverTooltip>
+      ) : (
+        triggerButton
+      )}
 
       {open && (
         <div

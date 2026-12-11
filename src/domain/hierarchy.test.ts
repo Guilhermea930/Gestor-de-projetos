@@ -44,7 +44,12 @@ test('calculates proportional completion across Etapa -> Tarefa -> Marco', () =>
 });
 
 test('toggling child completion updates parent completion proportionally and auto-completes at 100%', () => {
-  let items = toggleWorkItemCompletion(INITIAL_ITEMS, 't-3', true);
+  const itemsWithEt1ChecklistDone = INITIAL_ITEMS.map((it) =>
+    it.id === 'et-1'
+      ? { ...it, checklist: it.checklist.map((c) => ({ ...c, completed: true })) }
+      : it
+  );
+  let items = toggleWorkItemCompletion(itemsWithEt1ChecklistDone, 't-3', true);
   let progress = computeAllProgress(items);
   assert.equal(progress['et-1'].percent, 75);
   assert.equal(items.find((i) => i.id === 'et-1')?.completed, false);
@@ -53,6 +58,15 @@ test('toggling child completion updates parent completion proportionally and aut
   progress = computeAllProgress(items);
   assert.equal(progress['et-1'].percent, 100);
   assert.equal(items.find((i) => i.id === 'et-1')?.completed, true);
+
+  // When parent Etapa still has an unfilled mandatory checklist (as in seed et-1), it stays open at 100% children progress
+  const rawAfterChildren = toggleWorkItemCompletion(
+    toggleWorkItemCompletion(INITIAL_ITEMS, 't-3', true),
+    't-4',
+    true
+  );
+  assert.equal(computeAllProgress(rawAfterChildren)['et-1'].percent, 100);
+  assert.equal(rawAfterChildren.find((i) => i.id === 'et-1')?.completed, false);
 });
 
 test('marking parent Etapa completed propagates downward consistently to children', () => {
@@ -652,6 +666,244 @@ test('assentamentos weight summary validates 100% total and computes remaining w
   assert.equal(emptyOrDisabled.isValid100, true);
 });
 
+test('resolveBreakdownCompletionTransition auto-completes activity when all assentamentos finish and reopens on uncheck', async () => {
+  const { resolveBreakdownCompletionTransition } = await import('./hierarchy');
+
+  const task = {
+    ...INITIAL_ITEMS[1],
+    id: 'auto-brk-task',
+    parentId: null,
+    completed: false,
+    completedDate: null,
+    status: 'em_andamento' as const,
+    breakdownEnabled: true,
+    breakdownItems: [
+      { id: 'b1', title: 'Parte 1', weight: 40, completed: true },
+      { id: 'b2', title: 'Parte 2', weight: 60, completed: false },
+    ],
+  };
+
+  // Partial completion -> does not auto-complete
+  const partial = resolveBreakdownCompletionTransition({
+    target: task,
+    patch: {
+      breakdownItems: [
+        { id: 'b1', title: 'Parte 1', weight: 40, completed: true },
+        { id: 'b2', title: 'Parte 2', weight: 60, completed: false },
+      ],
+    },
+    hasChildren: false,
+    isFinishBlocked: false,
+    todayISO: '2026-12-09',
+  });
+  assert.equal(partial.autoCompleted, false);
+  assert.equal(partial.patch.completed, undefined);
+
+  // All assentamentos finished -> auto-completes activity with todayISO
+  const allDone = resolveBreakdownCompletionTransition({
+    target: task,
+    patch: {
+      breakdownItems: [
+        { id: 'b1', title: 'Parte 1', weight: 40, completed: true },
+        { id: 'b2', title: 'Parte 2', weight: 60, completed: true },
+      ],
+    },
+    hasChildren: false,
+    isFinishBlocked: false,
+    todayISO: '2026-12-09',
+  });
+  assert.equal(allDone.autoCompleted, true);
+  assert.equal(allDone.patch.completed, true);
+  assert.equal(allDone.patch.status, 'concluido');
+  assert.equal(allDone.patch.completedDate, '2026-12-09');
+
+  // Finish-blocked dependency -> does NOT auto-complete
+  const blocked = resolveBreakdownCompletionTransition({
+    target: task,
+    patch: {
+      breakdownItems: [
+        { id: 'b1', title: 'Parte 1', weight: 40, completed: true },
+        { id: 'b2', title: 'Parte 2', weight: 60, completed: true },
+      ],
+    },
+    hasChildren: false,
+    isFinishBlocked: true,
+    todayISO: '2026-12-09',
+  });
+  assert.equal(blocked.autoCompleted, false);
+  assert.equal(blocked.patch.completed, undefined);
+
+  // Unchecking an assentamento on a completed task -> auto-reopens
+  const completedTask = {
+    ...task,
+    completed: true,
+    status: 'concluido' as const,
+    completedDate: '2026-12-09',
+    breakdownItems: [
+      { id: 'b1', title: 'Parte 1', weight: 40, completed: true },
+      { id: 'b2', title: 'Parte 2', weight: 60, completed: true },
+    ],
+  };
+  const reopened = resolveBreakdownCompletionTransition({
+    target: completedTask,
+    patch: {
+      breakdownItems: [
+        { id: 'b1', title: 'Parte 1', weight: 40, completed: true },
+        { id: 'b2', title: 'Parte 2', weight: 60, completed: false },
+      ],
+    },
+    hasChildren: false,
+    isFinishBlocked: false,
+    todayISO: '2026-12-09',
+  });
+  assert.equal(reopened.autoReopened, true);
+  assert.equal(reopened.patch.completed, false);
+  assert.equal(reopened.patch.status, 'em_andamento');
+  assert.equal(reopened.patch.completedDate, null);
+
+  // Encerrado item -> never auto-changed
+  const closedTask = { ...task, status: 'encerrado' as const };
+  const unchangedClosed = resolveBreakdownCompletionTransition({
+    target: closedTask,
+    patch: {
+      breakdownItems: [
+        { id: 'b1', title: 'Parte 1', weight: 40, completed: true },
+        { id: 'b2', title: 'Parte 2', weight: 60, completed: true },
+      ],
+    },
+    hasChildren: false,
+    isFinishBlocked: false,
+    todayISO: '2026-12-09',
+  });
+  assert.equal(unchangedClosed.autoCompleted, false);
+  assert.equal(unchangedClosed.patch.completed, undefined);
+});
+
+test('reconcileAncestorCompletion and toggleWorkItemCompletion keep Etapas and nested activities/assentamentos synchronized', async () => {
+  const { reconcileAncestorCompletion } = await import('./hierarchy');
+
+  const rootEtapa = {
+    ...INITIAL_ITEMS[0],
+    id: 'et-root',
+    parentId: null,
+    itemType: 'etapa' as const,
+    completed: false,
+    status: 'pendente' as const,
+    completedDate: null,
+    checklist: [],
+  };
+  const subEtapa = {
+    ...INITIAL_ITEMS[0],
+    id: 'et-sub',
+    parentId: 'et-root',
+    itemType: 'etapa' as const,
+    completed: false,
+    status: 'pendente' as const,
+    completedDate: null,
+    checklist: [],
+  };
+  const taskA = {
+    ...INITIAL_ITEMS[1],
+    id: 't-a',
+    parentId: 'et-sub',
+    completed: true,
+    status: 'concluido' as const,
+    completedDate: '2026-12-08',
+    breakdownEnabled: true,
+    breakdownItems: [
+      { id: 'a1', title: 'Item A1', weight: 100, completed: true },
+    ],
+  };
+  const taskB = {
+    ...INITIAL_ITEMS[1],
+    id: 't-b',
+    parentId: 'et-sub',
+    completed: false,
+    status: 'em_andamento' as const,
+    completedDate: null,
+    breakdownEnabled: true,
+    breakdownItems: [
+      { id: 'b1', title: 'Item B1', weight: 50, completed: true },
+      { id: 'b2', title: 'Item B2', weight: 50, completed: false },
+    ],
+  };
+
+  // 1. Completing last child task propagates up through subEtapa AND rootEtapa
+  const afterCompleteB = toggleWorkItemCompletion(
+    [rootEtapa, subEtapa, taskA, taskB],
+    't-b',
+    true,
+    '2026-12-09'
+  );
+  const byId = Object.fromEntries(afterCompleteB.map((i) => [i.id, i]));
+  assert.equal(byId['t-b'].completed, true);
+  assert.equal(byId['t-b'].breakdownItems?.every((b) => b.completed), true);
+  assert.equal(byId['et-sub'].completed, true);
+  assert.equal(byId['et-sub'].status, 'concluido');
+  assert.equal(byId['et-sub'].completedDate, '2026-12-09');
+  assert.equal(byId['et-root'].completed, true);
+  assert.equal(byId['et-root'].status, 'concluido');
+  assert.equal(byId['et-root'].completedDate, '2026-12-09');
+
+  // 2. Adding a new open task inside completed subEtapa reopens subEtapa and rootEtapa
+  const newTaskC = {
+    ...taskB,
+    id: 't-c',
+    completed: false,
+    status: 'pendente' as const,
+    completedDate: null,
+    breakdownEnabled: false,
+    breakdownItems: [],
+  };
+  const afterAddC = reconcileAncestorCompletion(
+    [...afterCompleteB, newTaskC],
+    ['et-sub'],
+    '2026-12-09'
+  );
+  const afterAddById = Object.fromEntries(afterAddC.map((i) => [i.id, i]));
+  assert.equal(afterAddById['et-sub'].completed, false);
+  assert.equal(afterAddById['et-sub'].status, 'em_andamento');
+  assert.equal(afterAddById['et-sub'].completedDate, null);
+  assert.equal(afterAddById['et-root'].completed, false);
+  assert.equal(afterAddById['et-root'].status, 'em_andamento');
+
+  // 3. Removing the only open child (t-c) automatically re-finalizes subEtapa and rootEtapa
+  const afterRemoveC = reconcileAncestorCompletion(
+    afterAddC.filter((i) => i.id !== 't-c'),
+    ['et-sub'],
+    '2026-12-10'
+  );
+  const afterRemoveById = Object.fromEntries(afterRemoveC.map((i) => [i.id, i]));
+  assert.equal(afterRemoveById['et-sub'].completed, true);
+  assert.equal(afterRemoveById['et-sub'].status, 'concluido');
+  assert.equal(afterRemoveById['et-sub'].completedDate, '2026-12-10');
+  assert.equal(afterRemoveById['et-root'].completed, true);
+  assert.equal(afterRemoveById['et-root'].status, 'concluido');
+
+  // 4. Completing a parent Etapa manually also marks child tasks and their assentamentos completed
+  const afterCompleteRoot = toggleWorkItemCompletion(
+    [rootEtapa, subEtapa, { ...taskA, completed: false, status: 'pendente' }, taskB],
+    'et-root',
+    true,
+    '2026-12-09'
+  );
+  const rootDoneById = Object.fromEntries(afterCompleteRoot.map((i) => [i.id, i]));
+  assert.equal(rootDoneById['et-root'].completed, true);
+  assert.equal(rootDoneById['et-sub'].completed, true);
+  assert.equal(rootDoneById['t-b'].completed, true);
+  assert.equal(rootDoneById['t-b'].breakdownItems?.every((b) => b.completed), true);
+
+  // 5. Explicitly 'encerrado' ancestor Etapa is preserved
+  const closedRoot = { ...rootEtapa, status: 'encerrado' as const, completed: false };
+  const afterClosedCheck = reconcileAncestorCompletion(
+    [closedRoot, { ...subEtapa, completed: true, status: 'concluido' as const }],
+    ['et-root'],
+    '2026-12-09'
+  );
+  assert.equal(afterClosedCheck[0].status, 'encerrado');
+  assert.equal(afterClosedCheck[0].completed, false);
+});
+
 test('moveWorkItemInList reorders siblings, nests inside etapa, and blocks invalid targets or cycles', async () => {
   const { moveWorkItemInList } = await import('./hierarchy');
 
@@ -746,4 +998,149 @@ test('moveWorkItemInList reorders siblings, nests inside etapa, and blocks inval
   });
   assert.equal(rejectedCrossList, nested);
 });
+
+test('mandatory checklist blocks completion until filled and reconciles auto-complete/reopen transitions', async () => {
+  const {
+    getMandatoryChecklistSummary,
+    getChecklistCompletionBlock,
+    reconcileAncestorCompletion,
+    reconcileChecklistMutation,
+  } = await import('./hierarchy');
+
+  const etapa = {
+    ...INITIAL_ITEMS[0],
+    id: 'mc-etapa',
+    parentId: null,
+    itemType: 'etapa' as const,
+    name: 'Etapa Obrigatória',
+    completed: false,
+    status: 'em_andamento' as const,
+    completedDate: null,
+    checklist: [{ id: 'c-et-1', title: 'Aprovar termo da etapa', completed: false }],
+  };
+  const childTask = {
+    ...INITIAL_ITEMS[1],
+    id: 'mc-task',
+    parentId: 'mc-etapa',
+    itemType: 'tarefa' as const,
+    name: 'Atividade com checklist',
+    completed: false,
+    status: 'em_andamento' as const,
+    completedDate: null,
+    checklist: [
+      { id: 'c-t-1', title: 'Validar evidência', completed: true },
+      { id: 'c-t-2', title: 'Anexar ata', completed: false },
+    ],
+    breakdownEnabled: true,
+    breakdownItems: [
+      { id: 'b-1', title: 'Assentamento único', weight: 100, completed: true },
+    ],
+  };
+  const emptyChecklistTask = {
+    ...INITIAL_ITEMS[1],
+    id: 'mc-empty',
+    parentId: null,
+    completed: false,
+    status: 'pendente' as const,
+    checklist: [],
+  };
+
+  // Summary checks
+  assert.deepEqual(getMandatoryChecklistSummary(emptyChecklistTask), {
+    total: 0,
+    completed: 0,
+    remaining: 0,
+    hasPending: false,
+  });
+  assert.deepEqual(getMandatoryChecklistSummary(childTask), {
+    total: 2,
+    completed: 1,
+    remaining: 1,
+    hasPending: true,
+  });
+
+  // Own checklist pending blocks childTask; empty checklist does not block
+  const items = [etapa, childTask, emptyChecklistTask];
+  const taskBlock = getChecklistCompletionBlock('mc-task', items);
+  assert.equal(taskBlock.blocked, true);
+  assert.equal(taskBlock.ownRemaining, 1);
+  assert.ok(taskBlock.message?.includes('checklist obrigatório (1/2)'));
+  assert.equal(getChecklistCompletionBlock('mc-empty', items).blocked, false);
+
+  // Parent etapa is blocked by both its own checklist and descendant childTask
+  const etapaBlock = getChecklistCompletionBlock('mc-etapa', items);
+  assert.equal(etapaBlock.blocked, true);
+  assert.equal(etapaBlock.ownRemaining, 1);
+  assert.deepEqual(etapaBlock.descendantBlockedNames, ['Atividade com checklist']);
+
+  // Checking the last item on childTask (which already has all assentamentos completed) auto-completes childTask
+  const withTaskChecklistDone = items.map((it) =>
+    it.id === 'mc-task'
+      ? { ...it, checklist: it.checklist.map((c) => ({ ...c, completed: true })) }
+      : it
+  );
+  const afterTaskChecklist = reconcileChecklistMutation({
+    items: withTaskChecklistDone,
+    itemId: 'mc-task',
+    isFinishBlocked: false,
+    todayISO: '2026-12-09',
+  });
+  assert.equal(afterTaskChecklist.autoCompleted, true);
+  assert.equal(afterTaskChecklist.nextItems.find((i) => i.id === 'mc-task')?.completed, true);
+  assert.equal(afterTaskChecklist.nextItems.find((i) => i.id === 'mc-task')?.status, 'concluido');
+
+  // Etapa still waits because its own mandatory checklist is unchecked
+  const afterAncestorWait = reconcileAncestorCompletion(
+    afterTaskChecklist.nextItems,
+    ['mc-etapa'],
+    '2026-12-09'
+  );
+  assert.equal(afterAncestorWait.find((i) => i.id === 'mc-etapa')?.completed, false);
+
+  // Checking Etapa's own mandatory checklist now auto-completes Etapa (all children already done)
+  const withEtapaChecklistDone = afterAncestorWait.map((it) =>
+    it.id === 'mc-etapa'
+      ? { ...it, checklist: it.checklist.map((c) => ({ ...c, completed: true })) }
+      : it
+  );
+  const afterEtapaChecklist = reconcileChecklistMutation({
+    items: withEtapaChecklistDone,
+    itemId: 'mc-etapa',
+    isFinishBlocked: false,
+    todayISO: '2026-12-09',
+  });
+  assert.equal(afterEtapaChecklist.autoCompleted, true);
+  assert.equal(afterEtapaChecklist.nextItems.find((i) => i.id === 'mc-etapa')?.completed, true);
+  assert.equal(afterEtapaChecklist.nextItems.find((i) => i.id === 'mc-etapa')?.status, 'concluido');
+
+  // Unchecking an item on the completed task reopens it (and its parent Etapa)
+  const uncheckedCompletedTask = afterEtapaChecklist.nextItems.map((it) =>
+    it.id === 'mc-task'
+      ? {
+          ...it,
+          checklist: it.checklist.map((c, idx) => (idx === 0 ? { ...c, completed: false } : c)),
+        }
+      : it
+  );
+  const afterReopen = reconcileChecklistMutation({
+    items: uncheckedCompletedTask,
+    itemId: 'mc-task',
+    isFinishBlocked: false,
+    todayISO: '2026-12-09',
+  });
+  assert.equal(afterReopen.autoReopened, true);
+  assert.equal(afterReopen.nextItems.find((i) => i.id === 'mc-task')?.completed, false);
+  assert.equal(afterReopen.nextItems.find((i) => i.id === 'mc-etapa')?.completed, false);
+
+  // Respects isFinishBlocked (e.g., dependency blocker) when finishing last checklist item
+  const blockedRec = reconcileChecklistMutation({
+    items: withTaskChecklistDone,
+    itemId: 'mc-task',
+    isFinishBlocked: true,
+    todayISO: '2026-12-09',
+  });
+  assert.equal(blockedRec.autoCompleted, false);
+  assert.equal(blockedRec.nextItems.find((i) => i.id === 'mc-task')?.completed, false);
+});
+
 

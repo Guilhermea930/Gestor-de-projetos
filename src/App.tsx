@@ -51,7 +51,11 @@ import {
   computeAllProgress,
   computeBreakdownWeightSummary,
   filterWorkItems,
+  getChecklistCompletionBlock,
   moveWorkItemInList,
+  reconcileAncestorCompletion,
+  reconcileChecklistMutation,
+  resolveBreakdownCompletionTransition,
   toggleWorkItemCompletion,
   type MovePosition,
 } from './domain/hierarchy';
@@ -1715,7 +1719,8 @@ export default function App() {
     const liveProgressMap = computeAllProgress(prevSnapshot);
     if (
       nextCompleted &&
-      getDependencySummary(itemId, prevSnapshot, currentById, liveProgressMap).isFinishBlocked
+      (getDependencySummary(itemId, prevSnapshot, currentById, liveProgressMap).isFinishBlocked ||
+        getChecklistCompletionBlock(itemId, prevSnapshot).blocked)
     ) {
       return;
     }
@@ -1768,19 +1773,23 @@ export default function App() {
     const depSummary = getDependencySummary(itemId, prevSnapshot, currentById, liveProgressMap);
 
     if (nextStatus === 'concluido') {
-      if (depSummary.isFinishBlocked) {
+      if (depSummary.isFinishBlocked || getChecklistCompletionBlock(itemId, prevSnapshot).blocked) {
         return;
       }
       const toggledItems = !target.completed
         ? toggleWorkItemCompletion(prevSnapshot, itemId, true, todayISO)
-        : prevSnapshot.map((it) =>
-            it.id === itemId
-              ? {
-                  ...it,
-                  status: 'concluido' as const,
-                  completedDate: it.completedDate ?? todayISO,
-                }
-              : it
+        : reconcileAncestorCompletion(
+            prevSnapshot.map((it) =>
+              it.id === itemId
+                ? {
+                    ...it,
+                    status: 'concluido' as const,
+                    completedDate: it.completedDate ?? todayISO,
+                  }
+                : it
+            ),
+            [target.parentId],
+            todayISO
           );
       const { nextItems, spawnedItems } = !target.completed
         ? applyRecurrenceSpawns(prevSnapshot, toggledItems, [itemId])
@@ -1808,15 +1817,19 @@ export default function App() {
       const toggled = target.completed
         ? toggleWorkItemCompletion(prevSnapshot, itemId, false, todayISO)
         : prevSnapshot;
-      const nextItems = toggled.map((it) =>
-        it.id === itemId
-          ? {
-              ...it,
-              status: 'encerrado' as const,
-              completed: false,
-              completedDate: it.completedDate ?? todayISO,
-            }
-          : it
+      const nextItems = reconcileAncestorCompletion(
+        toggled.map((it) =>
+          it.id === itemId
+            ? {
+                ...it,
+                status: 'encerrado' as const,
+                completed: false,
+                completedDate: it.completedDate ?? todayISO,
+              }
+            : it
+        ),
+        [target.parentId],
+        todayISO
       );
       itemsRef.current = nextItems;
       setItems(nextItems, 'handleChangeItemStatus');
@@ -1841,10 +1854,14 @@ export default function App() {
     const toggled = target.completed
       ? toggleWorkItemCompletion(prevSnapshot, itemId, false, todayISO)
       : prevSnapshot;
-    const nextItems = toggled.map((it) =>
-      it.id === itemId
-        ? { ...it, status: nextStatus, completed: false, completedDate: null }
-        : it
+    const nextItems = reconcileAncestorCompletion(
+      toggled.map((it) =>
+        it.id === itemId
+          ? { ...it, status: nextStatus, completed: false, completedDate: null }
+          : it
+      ),
+      [target.parentId],
+      todayISO
     );
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleChangeItemStatus');
@@ -2017,10 +2034,14 @@ export default function App() {
 
     const liveProgressMap = computeAllProgress(prevSnapshot);
     const depSummary = getDependencySummary(itemId, prevSnapshot, currentById, liveProgressMap);
+    const checklistBlock = getChecklistCompletionBlock(itemId, prevSnapshot);
     if (
       (patch.completed === true || patch.status === 'concluido' || patch.status === 'encerrado') &&
       depSummary.isFinishBlocked
     ) {
+      return;
+    }
+    if ((patch.completed === true || patch.status === 'concluido') && checklistBlock.blocked) {
       return;
     }
     if (
@@ -2046,19 +2067,37 @@ export default function App() {
       }
     }
 
+    const hasChildren = prevSnapshot.some((it) => it.parentId === itemId);
+    const breakdownTransition = resolveBreakdownCompletionTransition({
+      target,
+      patch: normalizedPatch,
+      hasChildren,
+      isFinishBlocked: depSummary.isFinishBlocked || checklistBlock.blocked,
+      todayISO,
+    });
+    const finalPatch = breakdownTransition.patch;
+
     let baseNextItems: WorkItem[];
-    if (normalizedPatch.completed !== undefined && normalizedPatch.completed !== target.completed) {
+    if (finalPatch.completed !== undefined && finalPatch.completed !== target.completed) {
       const merged = prevSnapshot.map((it) =>
-        it.id === itemId ? { ...it, ...normalizedPatch } : it
+        it.id === itemId ? { ...it, ...finalPatch } : it
       );
-      baseNextItems = toggleWorkItemCompletion(merged, itemId, normalizedPatch.completed, todayISO);
+      baseNextItems = toggleWorkItemCompletion(merged, itemId, finalPatch.completed, todayISO, {
+        syncBreakdownItems: !breakdownTransition.autoReopened,
+      });
     } else {
-      baseNextItems = prevSnapshot.map((it) =>
-        it.id === itemId ? { ...it, ...normalizedPatch } : it
+      const mapped = prevSnapshot.map((it) =>
+        it.id === itemId ? { ...it, ...finalPatch } : it
       );
+      baseNextItems =
+        finalPatch.status !== undefined ||
+        finalPatch.breakdownItems !== undefined ||
+        finalPatch.breakdownEnabled !== undefined
+          ? reconcileAncestorCompletion(mapped, [target.parentId], todayISO)
+          : mapped;
     }
 
-    const completedNow = normalizedPatch.completed === true && !target.completed;
+    const completedNow = finalPatch.completed === true && !target.completed;
     const { nextItems, spawnedItems } = completedNow
       ? applyRecurrenceSpawns(prevSnapshot, baseNextItems, [itemId])
       : { nextItems: baseNextItems, spawnedItems: [] };
@@ -2066,8 +2105,30 @@ export default function App() {
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleUpdateItem');
 
-    if (logAction && logDetail) {
-      logActivity(logAction, logDetail, target.projectId, target.id, nextItems, prevSnapshot);
+    const effectiveLogAction = breakdownTransition.autoCompleted
+      ? 'Atividade concluída via assentamentos'
+      : breakdownTransition.autoReopened
+        ? (logAction ?? 'Atividade reaberta via assentamentos')
+        : logAction;
+    const effectiveLogDetail = breakdownTransition.autoCompleted
+      ? logDetail
+        ? `${logDetail} Todos os assentamentos foram finalizados e "${target.name}" foi concluída automaticamente.`
+        : `Todos os assentamentos de "${target.name}" foram finalizados e a atividade foi concluída automaticamente.`
+      : breakdownTransition.autoReopened
+        ? logDetail
+          ? `${logDetail} "${target.name}" foi reaberta automaticamente.`
+          : `Um assentamento de "${target.name}" foi reaberto e "${target.name}" foi reaberta automaticamente.`
+        : logDetail;
+
+    if (effectiveLogAction && effectiveLogDetail) {
+      logActivity(
+        effectiveLogAction,
+        effectiveLogDetail,
+        target.projectId,
+        target.id,
+        nextItems,
+        prevSnapshot
+      );
     } else if (activeWorkspaceTenantId) {
       persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
     }
@@ -2177,9 +2238,12 @@ export default function App() {
     ) {
       return '';
     }
-    const nextWithNew = prevSnapshot.some((it) => it.id === newItem.id)
+    const rawWithNew = prevSnapshot.some((it) => it.id === newItem.id)
       ? prevSnapshot
       : [...prevSnapshot, newItem];
+    const nextWithNew = newItem.parentId
+      ? reconcileAncestorCompletion(rawWithNew, [newItem.parentId], todayISO)
+      : rawWithNew;
     itemsRef.current = nextWithNew;
     setItems(nextWithNew, 'handleQuickCreateItem');
     if (tId) {
@@ -2188,6 +2252,9 @@ export default function App() {
         setItems((prev) => prev.filter((it) => it.id !== newItem.id), 'handleQuickCreateItem:rollback');
         setSyncError(formatActionError(err, 'Sem permissão ou falha ao salvar o item no servidor.'));
       });
+      if (newItem.parentId && nextWithNew !== rawWithNew) {
+        persistItemsDiff(rawWithNew, nextWithNew, tId);
+      }
     }
     logActivity('Ação criada', `Criou "${trimmedName}".`, data.projectId);
     return newId;
@@ -2399,14 +2466,20 @@ export default function App() {
       title,
       completed: false,
     };
-    const nextItems = prevSnapshot.map((it) =>
+    const rawNextItems = prevSnapshot.map((it) =>
       it.id === itemId ? { ...it, checklist: [...it.checklist, newChk] } : it
     );
+    const { nextItems } = reconcileChecklistMutation({
+      items: rawNextItems,
+      itemId,
+      isFinishBlocked: false,
+      todayISO,
+    });
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleAddChecklist');
     logActivity(
-      'Checklist atualizado',
-      `Adicionou item "${title}" ao checklist.`,
+      'Checklist obrigatório atualizado',
+      `Adicionou item "${title}" ao checklist obrigatório.`,
       target.projectId,
       target.id,
       nextItems,
@@ -2433,7 +2506,7 @@ export default function App() {
     ) {
       return;
     }
-    const nextItems = prevSnapshot.map((it) =>
+    const rawNextItems = prevSnapshot.map((it) =>
       it.id === itemId
         ? {
             ...it,
@@ -2443,9 +2516,40 @@ export default function App() {
           }
         : it
     );
+    const currentById = Object.fromEntries(rawNextItems.map((i) => [i.id, i]));
+    const liveProgress = computeAllProgress(rawNextItems);
+    const isFinishBlocked = getDependencySummary(
+      itemId,
+      rawNextItems,
+      currentById,
+      liveProgress
+    ).isFinishBlocked;
+    const { nextItems: reconciledItems, autoCompleted } = reconcileChecklistMutation({
+      items: rawNextItems,
+      itemId,
+      isFinishBlocked,
+      todayISO,
+    });
+    const { nextItems, spawnedItems } = autoCompleted
+      ? applyRecurrenceSpawns(prevSnapshot, reconciledItems, [itemId])
+      : { nextItems: reconciledItems, spawnedItems: [] };
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleToggleChecklist');
-    if (activeWorkspaceTenantId) persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
+    if (autoCompleted) {
+      logActivity(
+        'Atividade concluída',
+        `Checklist obrigatório de "${target.name}" concluído e atividade finalizada automaticamente.`,
+        target.projectId,
+        target.id,
+        nextItems,
+        prevSnapshot
+      );
+    } else if (activeWorkspaceTenantId) {
+      persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
+    }
+    if (spawnedItems.length > 0) {
+      persistSpawnedRecurringItems(spawnedItems, target.name);
+    }
   };
 
   const handleRemoveChecklist = (itemId: string, checklistId: string) => {
@@ -2467,14 +2571,34 @@ export default function App() {
     ) {
       return;
     }
-    const nextItems = prevSnapshot.map((it) =>
+    const rawNextItems = prevSnapshot.map((it) =>
       it.id === itemId
         ? { ...it, checklist: it.checklist.filter((c) => c.id !== checklistId) }
         : it
     );
+    const currentById = Object.fromEntries(rawNextItems.map((i) => [i.id, i]));
+    const liveProgress = computeAllProgress(rawNextItems);
+    const isFinishBlocked = getDependencySummary(
+      itemId,
+      rawNextItems,
+      currentById,
+      liveProgress
+    ).isFinishBlocked;
+    const { nextItems: reconciledItems, autoCompleted } = reconcileChecklistMutation({
+      items: rawNextItems,
+      itemId,
+      isFinishBlocked,
+      todayISO,
+    });
+    const { nextItems, spawnedItems } = autoCompleted
+      ? applyRecurrenceSpawns(prevSnapshot, reconciledItems, [itemId])
+      : { nextItems: reconciledItems, spawnedItems: [] };
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleRemoveChecklist');
     if (activeWorkspaceTenantId) persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
+    if (spawnedItems.length > 0) {
+      persistSpawnedRecurringItems(spawnedItems, target.name);
+    }
   };
 
   const handleAddAttachment = (
@@ -2594,14 +2718,20 @@ export default function App() {
     ) {
       return;
     }
-    const nextItems = moveWorkItemInList({
+    const movedItems = moveWorkItemInList({
       items: prevSnapshot,
       draggedId,
       targetId,
       position,
       allowedItemTypes: getAllowedItemTypesForList(targetList),
     });
-    if (nextItems === prevSnapshot) return;
+    if (movedItems === prevSnapshot) return;
+    const movedDragged = movedItems.find((i) => i.id === draggedId);
+    const nextItems = reconcileAncestorCompletion(
+      movedItems,
+      [dragged.parentId, movedDragged?.parentId],
+      todayISO
+    );
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleMoveWorkItem');
     if (activeWorkspaceTenantId) {
@@ -2898,7 +3028,11 @@ export default function App() {
       }
     }
 
-    const nextItems = cleanDependenciesOnDelete(prevSnapshot, toRemove);
+    const cleanedItems = cleanDependenciesOnDelete(prevSnapshot, toRemove);
+    const nextItems =
+      target.parentId && !toRemove.has(target.parentId)
+        ? reconcileAncestorCompletion(cleanedItems, [target.parentId], todayISO)
+        : cleanedItems;
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleDeleteItem');
     if (activeWorkspaceTenantId) {
@@ -2994,12 +3128,20 @@ export default function App() {
 
     const targetList = listsById[targetListId];
     const movedIdSet = new Set(movedIds);
-    const nextItems =
+    const afterRecurrenceReset =
       targetList && !canListUseRecurrence(targetList)
         ? movedItems.map((it) =>
             movedIdSet.has(it.id) && it.recurrence ? { ...it, recurrence: null } : it
           )
         : movedItems;
+    const oldAffectedParentIds = prevSnapshot
+      .filter((it) => movedIdSet.has(it.id) && it.parentId && !movedIdSet.has(it.parentId))
+      .map((it) => it.parentId);
+    const nextItems = reconcileAncestorCompletion(
+      afterRecurrenceReset,
+      oldAffectedParentIds,
+      todayISO
+    );
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleBulkMoveToList');
     if (activeWorkspaceTenantId) {
@@ -3023,7 +3165,7 @@ export default function App() {
     ) {
       return;
     }
-    const { nextItems, deletedIds, deletedRootCount } = applyBulkDelete({
+    const { nextItems: cleanedItems, deletedIds, deletedRootCount } = applyBulkDelete({
       items: prevSnapshot,
       selectedIds: itemIds,
       user: workspaceActor,
@@ -3034,6 +3176,10 @@ export default function App() {
     });
     if (deletedIds.size === 0) return;
 
+    const affectedParentIds = prevSnapshot
+      .filter((it) => deletedIds.has(it.id) && it.parentId && !deletedIds.has(it.parentId))
+      .map((it) => it.parentId);
+    const nextItems = reconcileAncestorCompletion(cleanedItems, affectedParentIds, todayISO);
     const firstDeleted = prevSnapshot.find((i) => deletedIds.has(i.id));
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleBulkDeleteItems');
@@ -5983,9 +6129,12 @@ export default function App() {
           ) {
             return;
           }
-          const nextWithNew = prevSnapshot.some((it) => it.id === newItem.id)
+          const rawWithNew = prevSnapshot.some((it) => it.id === newItem.id)
             ? prevSnapshot
             : [...prevSnapshot, newItem];
+          const nextWithNew = newItem.parentId
+            ? reconcileAncestorCompletion(rawWithNew, [newItem.parentId], todayISO)
+            : rawWithNew;
           itemsRef.current = nextWithNew;
           setItems(nextWithNew, 'onCreateItem');
           if (tId) {
@@ -5994,6 +6143,9 @@ export default function App() {
               setItems((prev) => prev.filter((it) => it.id !== newItem.id), 'onCreateItem:rollback');
               setSyncError(formatActionError(err, 'Sem permissão ou falha ao salvar a ação no servidor.'));
             });
+            if (newItem.parentId && nextWithNew !== rawWithNew) {
+              persistItemsDiff(rawWithNew, nextWithNew, tId);
+            }
           }
           logActivity('Ação criada', `Criou "${name}".`, projectId);
           setModal({ kind: 'none' });

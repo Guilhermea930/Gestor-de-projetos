@@ -45,6 +45,7 @@ import {
 import {
   computeBreakdownProgress,
   computeBreakdownWeightSummary,
+  getChecklistCompletionBlock,
   getNextBreakdownDefaultWeight,
 } from '../domain/hierarchy';
 import {
@@ -523,6 +524,8 @@ export function ActionDrawer({
   };
 
   const checklistDone = item.checklist.filter((c) => c.completed).length;
+  const checklistBlock = getChecklistCompletionBlock(item.id, allItems);
+  const finishBlockedByChecklistOrDep = depSummary.isFinishBlocked || checklistBlock.blocked;
 
   const activeTimerSession = getActiveCollaboratorSession(item.timeLogs, currentUser.id);
   const activeTimerElapsed = activeTimerSession
@@ -684,20 +687,22 @@ export function ActionDrawer({
             {currentUser.role !== 'visualizador' && (
               <button
                 type="button"
-                disabled={!allowComplete || depSummary.isFinishBlocked}
+                disabled={!allowComplete || (!progress.isCompleted && finishBlockedByChecklistOrDep)}
                 onClick={() => onToggleComplete(item.id)}
                 title={
-                  depSummary.isFinishBlocked
+                  !progress.isCompleted && depSummary.isFinishBlocked
                     ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                    : !allowComplete
-                      ? 'Somente o executor atribuído pode finalizar esta atividade.'
-                      : undefined
+                    : !progress.isCompleted && checklistBlock.blocked
+                      ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
+                      : !allowComplete
+                        ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                        : undefined
                 }
                 aria-label={progress.isCompleted ? 'Reabrir atividade' : 'Concluir atividade'}
                 className={`mt-1 w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0 ${
                   progress.isCompleted
                     ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                    : depSummary.isFinishBlocked
+                    : finishBlockedByChecklistOrDep
                       ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
                       : allowComplete
                         ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
@@ -706,7 +711,7 @@ export function ActionDrawer({
               >
                 {progress.isCompleted ? (
                   <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                ) : depSummary.isFinishBlocked ? (
+                ) : finishBlockedByChecklistOrDep ? (
                   <Lock className="w-3 h-3" />
                 ) : null}
               </button>
@@ -881,12 +886,17 @@ export function ActionDrawer({
               >
                 {depSummary.isStartBlocked ? 'Em revisão (aguardando início)' : 'Em revisão'}
               </option>
-              <option value="concluido" disabled={depSummary.isFinishBlocked || !allowComplete}>
+              <option
+                value="concluido"
+                disabled={depSummary.isFinishBlocked || checklistBlock.blocked || !allowComplete}
+              >
                 {depSummary.isFinishBlocked
                   ? 'Concluído (bloqueada)'
-                  : !allowComplete
-                    ? 'Concluído (só executor)'
-                    : 'Concluído'}
+                  : checklistBlock.blocked
+                    ? 'Concluído (checklist obrigatório pendente)'
+                    : !allowComplete
+                      ? 'Concluído (só executor)'
+                      : 'Concluído'}
               </option>
               <option value="encerrado" disabled={depSummary.isFinishBlocked || !allowComplete}>
                 {depSummary.isFinishBlocked
@@ -1902,20 +1912,44 @@ export function ActionDrawer({
           )}
         </div>
 
-        {/* Checklist Interno */}
-        <div className="border-t border-[#E4E6EB] dark:border-[#252C38] pt-4 space-y-2.5">
-          <div className="flex items-center justify-between">
+        {/* Checklist obrigatório */}
+        <div
+          data-testid="mandatory-checklist-section"
+          className="border-t border-[#E4E6EB] dark:border-[#252C38] pt-4 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-              Checklist Interno
+              Checklist obrigatório
             </h3>
-            <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
+            <span
+              className={`text-[11px] font-mono tabular-nums ${
+                checklistBlock.ownRemaining > 0
+                  ? 'text-[#B45309] dark:text-[#FCD34D] font-semibold'
+                  : item.checklist.length > 0
+                    ? 'text-[#15803D] dark:text-[#86EFAC] font-semibold'
+                    : 'text-[#6B7280] dark:text-[#94A3B8]'
+              }`}
+            >
               {checklistDone}/{item.checklist.length} concluídos
             </span>
           </div>
 
+          {checklistBlock.ownRemaining > 0 && (
+            <div
+              role="status"
+              data-testid="mandatory-checklist-pending-warning"
+              className="px-2.5 py-1.5 text-[11px] bg-[#FFFBEB] dark:bg-[#451A03]/45 border border-[#FDE68A] dark:border-[#B45309]/50 text-[#92400E] dark:text-[#FCD34D] rounded-[2px] flex items-center gap-1.5"
+            >
+              <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>
+                Preencha todos os itens do checklist obrigatório para poder finalizar esta atividade.
+              </span>
+            </div>
+          )}
+
           {item.checklist.length === 0 ? (
             <p className="text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
-              Nenhum item de checklist cadastrado.
+              Nenhum item de checklist obrigatório cadastrado.
             </p>
           ) : (
             <ul className="space-y-1.5">
@@ -1971,8 +2005,8 @@ export function ActionDrawer({
             <form onSubmit={handleChecklistSubmit} className="flex gap-1.5 pt-1">
               <input
                 type="text"
-                aria-label="Novo item do checklist"
-                placeholder="Adicionar subitem ao checklist..."
+                aria-label="Novo item do checklist obrigatório"
+                placeholder="Adicionar item ao checklist obrigatório..."
                 value={newCheckText}
                 onChange={(e) => setNewCheckText(e.target.value)}
                 className="flex-1 px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"

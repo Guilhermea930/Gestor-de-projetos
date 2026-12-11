@@ -56,6 +56,17 @@ export interface ManualFaqItem {
   answer: string;
 }
 
+export interface ManualScreenshot {
+  id: string;
+  sectionId: string;
+  figureNumber: string;
+  title: string;
+  caption: string;
+  imageSrc: string;
+  alt: string;
+  highlights: string[];
+}
+
 export const MANUAL_SECTIONS: ReadonlyArray<ManualNavSection> = [
   {
     id: 'visao-geral',
@@ -473,11 +484,11 @@ export const ACTIVITY_FIELD_GLOSSARY: ReadonlyArray<ActivityFieldGlossaryItem> =
   },
   {
     id: 'checklist',
-    field: 'Checklist',
+    field: 'Checklist obrigatório',
     meaning:
-      'Lista rápida de verificação de passos internos da tarefa (ex.: Confirmar pauta, Enviar convite, Registrar ata). Serve como apoio operacional sem alterar o cálculo formal de pesos das etapas.',
+      'Lista de verificação obrigatória de passos da atividade (ex.: Confirmar pauta, Enviar convite, Registrar ata). Quando cadastrada, todos os itens precisam ser marcados antes de finalizar a atividade.',
     rules:
-      'Campo operacional. Em tarefas recorrentes, todos os itens do checklist são copiados desmarcados para o novo ciclo.',
+      'Campo operacional. Enquanto houver qualquer item pendente no checklist obrigatório, o sistema bloqueia a finalização da atividade (inclusive na conclusão automática por assentamentos ou etapas). Em tarefas recorrentes, todos os itens são copiados desmarcados para o novo ciclo.',
   },
   {
     id: 'dependencias',
@@ -595,6 +606,133 @@ export const MANUAL_FAQ_ITEMS: ReadonlyArray<ManualFaqItem> = [
   },
 ];
 
+export const MANUAL_SCREENSHOTS: ReadonlyArray<ManualScreenshot> = [
+  {
+    id: 'print-visao-geral',
+    sectionId: 'visao-geral',
+    figureNumber: '01',
+    title: 'Navegação principal e Visão Geral do Projeto',
+    caption:
+      'Layout completo do MainProject com barra lateral de navegação, árvore de equipes/projetos, cabeçalho com acesso ao Manual e painel de indicadores do projeto.',
+    imageSrc: '/manual-prints/visao-geral-navegacao.png',
+    alt: 'Captura de tela da navegação principal e aba Visão Geral do projeto Neoconsig no MainProject',
+    highlights: [
+      'À esquerda, a barra escura alterna entre Projetos, Tarefas, Demandas Próprias, Equipes, Modelos e Usuários; ao lado, a árvore navega por Equipes, Projetos e Listas.',
+      'No topo direito ficam os botões do Manual (?) e de alternância de tema Claro/Escuro/Automático, além das ações rápidas do projeto.',
+      'O corpo da Visão Geral resume progresso percentual, contagem de Etapas/Tarefas/Marcos, alertas de prazo e andamento por lista.',
+    ],
+  },
+  {
+    id: 'print-planejamento-pmbok',
+    sectionId: 'planejamento-pmbok',
+    figureNumber: '02',
+    title: 'Planejamento do Projeto (PMBOK) e Lembrete Mensal',
+    caption:
+      'Aba Planejamento com seções estruturadas de Escopo, Pessoas, Premissas, Comunicação, Qualidade e Riscos, além da régua de lembrete de relatório mensal.',
+    imageSrc: '/manual-prints/planejamento-pmbok.png',
+    alt: 'Captura de tela da aba Planejamento PMBOK com escopo, entregáveis, exclusões e lembrete de relatório mensal',
+    highlights: [
+      'Use os botões superiores para compilar o Relatório de Planejamento ou anexar documentos de referência.',
+      'O Lembrete de relatório mensal exibe alerta automático 5 dias antes do dia configurado até que o envio seja confirmado.',
+      'As abas internas organizam Escopo, Entregáveis, Exclusões, Pessoas, Premissas, Comunicação, Qualidade e Riscos.',
+    ],
+  },
+  {
+    id: 'print-lista-cronograma',
+    sectionId: 'listas-cronograma',
+    figureNumber: '03',
+    title: 'Lista em Árvore, Governança de Cronograma e Assentamentos',
+    caption:
+      'Tela de Listas de Tarefas exibindo filtros combinados, faixa de governança do cronograma, botões de expandir/recolher tudo, assentamentos pendurados na tarefa e bloqueio por checklist obrigatório.',
+    imageSrc: '/manual-prints/lista-cronograma-governanca.png',
+    alt: 'Captura de tela da visão de Lista em Árvore mostrando barra de governança do cronograma, assentamentos listados abaixo da tarefa e avisos de checklist obrigatório',
+    highlights: [
+      'A faixa azul acima das listas indica o estado da governança (Em planejamento, Em vigor ou Modificando) e controla o botão Finalizar / Modificar Planejamento.',
+      'No canto direito do cabeçalho de cada lista ficam os ícones de Expandir tudo, Recolher tudo, Salvar como modelo, Exportar PDF, Modo de visualização e Novo item.',
+      'Atividades com Divisão em Assentamentos exibem suas sub-entregas (40%, 40%, 20%) penduradas logo abaixo, enquanto itens com Checklist obrigatório pendente mostram cadeado e contador.',
+    ],
+  },
+  {
+    id: 'print-kanban',
+    sectionId: 'visualizacoes-progresso',
+    figureNumber: '04',
+    title: 'Quadro Kanban por Status',
+    caption:
+      'Visualização Kanban distribuindo as atividades em Pendente, Em andamento, Em revisão, Concluído e Encerrado com sinalização de bloqueios e regra do executor.',
+    imageSrc: '/manual-prints/visao-kanban.png',
+    alt: 'Captura de tela da visualização Kanban com cinco colunas de status, barras de progresso e indicadores de bloqueio',
+    highlights: [
+      'Arraste cartões entre colunas ou altere o seletor de status na base de cada cartão para mover atividades rapidamente.',
+      'Cartões bloqueados por dependência ou por checklist obrigatório exibem cadeado vermelho e impedem conclusão antecipada.',
+      'A barra de filtros no topo atua em tempo real sobre todas as colunas — inclusive para exibir itens em Encerrado quando necessário.',
+    ],
+  },
+  {
+    id: 'print-gantt',
+    sectionId: 'visualizacoes-progresso',
+    figureNumber: '05',
+    title: 'Linha do Tempo Gantt com Assentamentos e Dependências',
+    caption:
+      'Cronograma visual em escala de Dia, Semana ou Mês exibindo barras proporcionais das Etapas, Tarefas, Assentamentos pendurados, losangos de Marcos e setas de bloqueio.',
+    imageSrc: '/manual-prints/visao-gantt.png',
+    alt: 'Captura de tela da visualização Gantt com barras de etapas, tarefas, assentamentos proporcionais, marco em losango e seta vermelha de dependência',
+    highlights: [
+      'A linha vertical vermelha marca o dia atual (Hoje), enquanto a legenda superior diferencia Etapa, Tarefa, Marco e Bloqueio.',
+      'Atividades divididas em Assentamentos projetam sub-barras proporcionais ao peso de cada item dentro da janela da tarefa.',
+      'Setas vermelhas conectam predecessoras e sucessoras (como FS), facilitando identificar impactos imediatos no cronograma.',
+    ],
+  },
+  {
+    id: 'print-painel-detalhes',
+    sectionId: 'glossario-campos',
+    figureNumber: '06',
+    title: 'Painel de Detalhes da Atividade — Campos Principais e Assentamentos',
+    caption:
+      'Painel lateral aberto em uma Tarefa exibindo nível hierárquico, status, prioridade, datas, responsável com sugestão de menor carga, cronômetro e divisão em assentamentos.',
+    imageSrc: '/manual-prints/painel-detalhes-atividade.png',
+    alt: 'Captura de tela do painel lateral de detalhes da atividade com campos de status, prioridade, datas, responsável, timer e divisão em assentamentos',
+    highlights: [
+      'A sugestão em verde abaixo do Responsável recomenda automaticamente o Assistente com menor carga ativa para agilizar a distribuição.',
+      'O bloco Tempo dedicado permite iniciar, pausar, retomar e finalizar o cronômetro sem perder o tempo acumulado entre dias.',
+      'Em Dividir em assentamentos, o indicador Soma: 100% / 100% confirma que os percentuais fecham corretamente e alimentam a barra de progresso.',
+    ],
+  },
+  {
+    id: 'print-painel-checklist',
+    sectionId: 'glossario-campos',
+    figureNumber: '07',
+    title: 'Dependências, Checklist Obrigatório, Anexos e Histórico',
+    caption:
+      'Seção inferior do Painel de Detalhes mostrando vínculos de bloqueio (FS/SS/FF/SF), o alerta do Checklist obrigatório pendente, anexos e histórico cronológico.',
+    imageSrc: '/manual-prints/painel-assentamentos-checklist.png',
+    alt: 'Captura de tela da parte inferior do painel de detalhes exibindo dependências FS, aviso de checklist obrigatório pendente, anexos e histórico de alterações',
+    highlights: [
+      'Em Dependências e Bloqueios, marque Associar predecessor para criar vínculos FS, SS, FF ou SF sem gerar ciclos.',
+      'O Checklist obrigatório exibe aviso destacado e impede a conclusão da atividade enquanto restar qualquer item desmarcado.',
+      'Anexos (até 450 KB por arquivo) e Histórico de Alterações mantêm evidências e movimentações registradas na própria tarefa.',
+    ],
+  },
+  {
+    id: 'print-biblioteca-modelos',
+    sectionId: 'modelos-planilha',
+    figureNumber: '08',
+    title: 'Biblioteca de Modelos e Importação via Planilha',
+    caption:
+      'Tela de Modelos reunindo estruturas padronizadas reutilizáveis, prévia hierárquica com prazos relativos (+Nd) e botões da Planilha Molde (.xlsx) e Importação Excel/CSV.',
+    imageSrc: '/manual-prints/biblioteca-modelos.png',
+    alt: 'Captura de tela da Biblioteca de Modelos com botões de Planilha Molde, Importar Excel/CSV, Novo Modelo e prévia de estrutura hierárquica',
+    highlights: [
+      'Use Planilha Molde (.xlsx) para baixar o arquivo oficial com as 8 colunas e Importar Excel/CSV para criar um modelo a partir da planilha.',
+      'À direita, revise a estrutura completa do modelo (Etapas, Tarefas, Marcos, prioridades e prazos relativos) antes de aplicá-lo.',
+      'Em Instanciar Modelo como Nova Lista, escolha o projeto de destino e crie uma lista pronta em poucos segundos.',
+    ],
+  },
+];
+
+export function getManualScreenshotsBySection(sectionId: string): ManualScreenshot[] {
+  return MANUAL_SCREENSHOTS.filter((shot) => shot.sectionId === sectionId);
+}
+
 export function normalizeManualQuery(raw: string): string {
   return raw
     .normalize('NFD')
@@ -692,6 +830,16 @@ export function filterManualContent(rawQuery: string): FilteredManualResult {
   }
   if (matchedFaqItems.length > 0) {
     sectionIdSet.add('perguntas-frequentes');
+  }
+  for (const shot of MANUAL_SCREENSHOTS) {
+    if (
+      matchesTokens(
+        `${shot.title} ${shot.caption} ${shot.highlights.join(' ')}`,
+        tokens
+      )
+    ) {
+      sectionIdSet.add(shot.sectionId);
+    }
   }
 
   const matchedSectionIds = MANUAL_SECTIONS.filter((s) => sectionIdSet.has(s.id)).map((s) => s.id);

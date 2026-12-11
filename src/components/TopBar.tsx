@@ -5,6 +5,7 @@ import type { MainSection } from './LeftRail';
 import { ProjectFolderIcon } from './ProjectFolderIcon';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import { HelpManualButton } from './HelpManualButton';
+import { HoverTooltip } from './HoverTooltip';
 
 interface TopBarProps {
   activeSection: MainSection;
@@ -177,7 +178,7 @@ export function TopBar({
   };
 
   return (
-    <header className="h-[48px] px-4 sm:px-5 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-3 sm:gap-4 shrink-0 min-w-0">
+    <header className="relative z-30 h-[48px] px-4 sm:px-5 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-3 sm:gap-4 shrink-0 min-w-0">
       <div className="flex items-center gap-2.5 min-w-0 flex-1">
         {onOpenMobileMenu && (
           <button
@@ -194,33 +195,28 @@ export function TopBar({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {currentUser.role === 'superadmin' && activeSection !== 'tenants' && (
-          <>
-            <span className="hidden sm:inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD] border border-[#BFDBFE] dark:border-[#1D4ED8]/50 rounded-[4px]">
-              SuperAdmin
-            </span>
-            {onBackToTenants && (
-              <button
-                type="button"
-                data-testid="topbar-back-to-tenants"
-                onClick={onBackToTenants}
-                className="h-8 px-2.5 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[4px] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Todos Tenants</span>
-                <span className="sm:hidden">Tenants</span>
-              </button>
-            )}
-          </>
+        {currentUser.role === 'superadmin' && activeSection !== 'tenants' && onBackToTenants && (
+          <HoverTooltip label="Todos os Tenants" align="right">
+            <button
+              type="button"
+              data-testid="topbar-back-to-tenants"
+              onClick={onBackToTenants}
+              aria-label="Todos os Tenants"
+              className="h-8 w-8 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </HoverTooltip>
         )}
         {onOpenManual && (
           <HelpManualButton
             testId="topbar-manual-btn"
             isActive={activeSection === 'manual'}
             onClick={onOpenManual}
+            iconOnly
           />
         )}
-        <ThemeToggleButton testId="topbar-theme-toggle" />
+        <ThemeToggleButton testId="topbar-theme-toggle" useHoverTooltip />
       </div>
     </header>
   );

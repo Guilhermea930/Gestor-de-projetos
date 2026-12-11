@@ -18,7 +18,11 @@ import type {
   WorkItem,
 } from '../types/pm';
 import { getDependencySummary } from '../domain/dependencies';
-import { buildTreeMaps, computeBreakdownProgress } from '../domain/hierarchy';
+import {
+  buildTreeMaps,
+  computeBreakdownProgress,
+  getChecklistCompletionBlock,
+} from '../domain/hierarchy';
 import { KANBAN_COLUMNS, groupItemsByKanban } from '../domain/views';
 import {
   canAssumeItem,
@@ -150,6 +154,12 @@ export function TaskKanbanView({
                     ) {
                       return;
                     }
+                    if (
+                      col.status === 'concluido' &&
+                      getChecklistCompletionBlock(targetItem.id, allItems).blocked
+                    ) {
+                      return;
+                    }
                     if (targetItem.completed && !isExecutor) {
                       return;
                     }
@@ -233,12 +243,14 @@ export function TaskKanbanView({
                       allById,
                       progressMap
                     );
+                    const checklistBlock = getChecklistCompletionBlock(item.id, allItems);
                     const isExecutor = canToggleCompletion(
                       currentUser.role,
                       item,
                       currentUser.id
                     );
-                    const allowComplete = isExecutor && !depSummary.isFinishBlocked;
+                    const isFinishBlocked = depSummary.isFinishBlocked || checklistBlock.blocked;
+                    const allowComplete = isExecutor && (prog.isCompleted || !isFinishBlocked);
                     const allowStatusEdit = canEditOperationalFields(
                       currentUser.role,
                       item,
@@ -303,15 +315,17 @@ export function TaskKanbanView({
                               disabled={!allowComplete}
                               onClick={() => onToggleComplete(item.id)}
                               title={
-                                depSummary.isFinishBlocked
+                                !prog.isCompleted && depSummary.isFinishBlocked
                                   ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                                  : !isExecutor
-                                    ? 'Somente o executor atribuído pode finalizar esta atividade.'
-                                    : undefined
+                                  : !prog.isCompleted && checklistBlock.blocked
+                                    ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
+                                    : !isExecutor
+                                      ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                                      : undefined
                               }
                               aria-label={
-                                depSummary.isFinishBlocked
-                                  ? `${item.name} bloqueada por pendências`
+                                !prog.isCompleted && isFinishBlocked
+                                  ? `${item.name} bloqueada para conclusão`
                                   : prog.isCompleted
                                     ? `Desmarcar conclusão de ${item.name}`
                                     : `Concluir ${item.name}`
@@ -319,7 +333,7 @@ export function TaskKanbanView({
                               className={`mt-0.5 w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
                                 prog.isCompleted
                                   ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                                  : depSummary.isFinishBlocked
+                                  : isFinishBlocked
                                     ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
                                     : allowComplete
                                       ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
@@ -328,7 +342,7 @@ export function TaskKanbanView({
                             >
                               {prog.isCompleted ? (
                                 <Check className="w-3 h-3 stroke-[2.5]" />
-                              ) : depSummary.isFinishBlocked ? (
+                              ) : isFinishBlocked ? (
                                 <Lock className="w-2.5 h-2.5" />
                               ) : null}
                             </button>
@@ -459,12 +473,15 @@ export function TaskKanbanView({
                                 onChange={(e) =>
                                   onChangeStatus(item.id, e.target.value as ItemStatus)
                                 }
-                                className="text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] text-[#374151] dark:text-[#CBD5E1] px-1.5 py-0.5 rounded-[2px] cursor-pointer focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
+                                className="min-w-0 max-w-[136px] truncate text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] text-[#374151] dark:text-[#CBD5E1] px-1.5 py-0.5 rounded-[2px] cursor-pointer focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                               >
                                 {KANBAN_COLUMNS.map((opt) => {
+                                  const blockedByChecklist =
+                                    opt.status === 'concluido' && checklistBlock.blocked;
                                   const blockedByFinish =
-                                    (opt.status === 'concluido' || opt.status === 'encerrado') &&
-                                    (depSummary.isFinishBlocked || !isExecutor);
+                                    ((opt.status === 'concluido' || opt.status === 'encerrado') &&
+                                      (depSummary.isFinishBlocked || !isExecutor)) ||
+                                    blockedByChecklist;
                                   const blockedByStart =
                                     (opt.status === 'em_andamento' || opt.status === 'revisao') &&
                                     depSummary.isStartBlocked;
@@ -480,14 +497,16 @@ export function TaskKanbanView({
                                       {depSummary.isFinishBlocked &&
                                       (opt.status === 'concluido' || opt.status === 'encerrado')
                                         ? `${STATUS_LABEL[opt.status]} (bloqueada)`
-                                        : blockedByStart
-                                          ? `${STATUS_LABEL[opt.status]} (aguardando início)`
-                                          : !isExecutor &&
-                                              (opt.status === 'concluido' ||
-                                                opt.status === 'encerrado' ||
-                                                item.completed)
-                                            ? `${STATUS_LABEL[opt.status]} (só executor)`
-                                            : STATUS_LABEL[opt.status]}
+                                        : blockedByChecklist
+                                          ? `${STATUS_LABEL[opt.status]} (checklist obrigatório pendente)`
+                                          : blockedByStart
+                                            ? `${STATUS_LABEL[opt.status]} (aguardando início)`
+                                            : !isExecutor &&
+                                                (opt.status === 'concluido' ||
+                                                  opt.status === 'encerrado' ||
+                                                  item.completed)
+                                              ? `${STATUS_LABEL[opt.status]} (só executor)`
+                                              : STATUS_LABEL[opt.status]}
                                     </option>
                                   );
                                 })}

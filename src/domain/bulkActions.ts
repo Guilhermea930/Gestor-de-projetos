@@ -8,7 +8,12 @@ import type {
   WorkItem,
 } from '../types/pm';
 import { cleanDependenciesOnDelete, getDependencySummary } from './dependencies';
-import { computeAllProgress, toggleWorkItemCompletion } from './hierarchy';
+import {
+  computeAllProgress,
+  getChecklistCompletionBlock,
+  reconcileAncestorCompletion,
+  toggleWorkItemCompletion,
+} from './hierarchy';
 import {
   canDeleteItems,
   canEditOperationalFields,
@@ -110,7 +115,10 @@ export function applyBulkStatusChange(params: {
         const currentProgress = computeAllProgress(working);
         const target = currentById[id];
         if (!target) continue;
-        if (getDependencySummary(id, working, currentById, currentProgress).isFinishBlocked) {
+        if (
+          getDependencySummary(id, working, currentById, currentProgress).isFinishBlocked ||
+          getChecklistCompletionBlock(id, working).blocked
+        ) {
           nextRemaining.push(id);
           continue;
         }
@@ -166,6 +174,13 @@ export function applyBulkStatusChange(params: {
         : it
     );
     updatedSet.add(id);
+  }
+
+  const affectedParentIds = Array.from(updatedSet)
+    .map((id) => initialById[id]?.parentId)
+    .filter((pid): pid is string => Boolean(pid));
+  if (affectedParentIds.length > 0) {
+    working = reconcileAncestorCompletion(working, affectedParentIds, completedDateISO);
   }
 
   return {

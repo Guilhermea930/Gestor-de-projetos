@@ -1,16 +1,22 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, Printer, Search, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Images, Printer, Search, X } from 'lucide-react';
 import {
   ACTIVITY_FIELD_GLOSSARY,
   APP_VERSION,
   LIST_TYPE_RULES,
   MANUAL_FAQ_ITEMS,
   MANUAL_ROLE_PROFILES,
+  MANUAL_SCREENSHOTS,
   MANUAL_SECTIONS,
   PERMISSION_MATRIX_ROWS,
   SPREADSHEET_MOLDE_COLUMNS,
   filterManualContent,
+  getManualScreenshotsBySection,
 } from '../domain/manualData';
+import {
+  ManualScreenshotFigure,
+  ManualScreenshotLightbox,
+} from './ManualScreenshotFigure';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
 interface UserManualViewProps {
@@ -26,6 +32,7 @@ export function UserManualView({
 }: UserManualViewProps) {
   const [query, setQuery] = useState('');
   const [activeNavId, setActiveNavId] = useState<string>(MANUAL_SECTIONS[0].id);
+  const [lightboxScreenshotId, setLightboxScreenshotId] = useState<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const filtered = useMemo(() => filterManualContent(query), [query]);
@@ -119,6 +126,15 @@ export function UserManualView({
               {standalone && <ThemeToggleButton testId="manual-standalone-theme-toggle" />}
               <button
                 type="button"
+                data-testid="manual-gallery-btn"
+                onClick={() => setLightboxScreenshotId(MANUAL_SCREENSHOTS[0]?.id ?? null)}
+                className="h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              >
+                <Images className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Ver prints ({MANUAL_SCREENSHOTS.length})</span>
+              </button>
+              <button
+                type="button"
                 data-testid="manual-print-btn"
                 onClick={() => window.print()}
                 className="h-8 px-3 text-[12px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
@@ -174,7 +190,7 @@ export function UserManualView({
             <div className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
               {filtered.isFiltering
                 ? `${filtered.totalMatches} de ${MANUAL_SECTIONS.length} seções correspondem à busca`
-                : `${MANUAL_SECTIONS.length} seções · ${ACTIVITY_FIELD_GLOSSARY.length} campos documentados`}
+                : `${MANUAL_SECTIONS.length} seções · ${ACTIVITY_FIELD_GLOSSARY.length} campos · ${MANUAL_SCREENSHOTS.length} prints comentados`}
             </div>
           </div>
         </header>
@@ -348,6 +364,14 @@ export function UserManualView({
                     </ul>
                   </div>
                 </div>
+
+                {getManualScreenshotsBySection('visao-geral').map((shot) => (
+                  <ManualScreenshotFigure
+                    key={shot.id}
+                    screenshot={shot}
+                    onExpand={setLightboxScreenshotId}
+                  />
+                ))}
               </section>
             )}
 
@@ -626,6 +650,14 @@ export function UserManualView({
                     confirmado em <em>Marcar relatório como enviado</em>.
                   </p>
                 </div>
+
+                {getManualScreenshotsBySection('planejamento-pmbok').map((shot) => (
+                  <ManualScreenshotFigure
+                    key={shot.id}
+                    screenshot={shot}
+                    onExpand={setLightboxScreenshotId}
+                  />
+                ))}
               </section>
             )}
 
@@ -713,6 +745,14 @@ export function UserManualView({
                     </div>
                   </div>
                 </div>
+
+                {getManualScreenshotsBySection('listas-cronograma').map((shot) => (
+                  <ManualScreenshotFigure
+                    key={shot.id}
+                    screenshot={shot}
+                    onExpand={setLightboxScreenshotId}
+                  />
+                ))}
               </section>
             )}
 
@@ -797,6 +837,16 @@ export function UserManualView({
                     </li>
                   </ol>
                 </div>
+
+                <div className="space-y-4 pt-1">
+                  {getManualScreenshotsBySection('visualizacoes-progresso').map((shot) => (
+                    <ManualScreenshotFigure
+                      key={shot.id}
+                      screenshot={shot}
+                      onExpand={setLightboxScreenshotId}
+                    />
+                  ))}
+                </div>
               </section>
             )}
 
@@ -813,6 +863,16 @@ export function UserManualView({
                   <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-1">
                     Referência detalhada de cada campo exibido no Painel de Detalhes da Atividade.
                   </p>
+                </div>
+
+                <div className="space-y-4">
+                  {getManualScreenshotsBySection('glossario-campos').map((shot) => (
+                    <ManualScreenshotFigure
+                      key={shot.id}
+                      screenshot={shot}
+                      onExpand={setLightboxScreenshotId}
+                    />
+                  ))}
                 </div>
 
                 <div className="overflow-x-auto border border-[#E4E6EB] dark:border-[#252C38] rounded-[4px]">
@@ -946,6 +1006,14 @@ export function UserManualView({
                     </table>
                   </div>
                 </div>
+
+                {getManualScreenshotsBySection('modelos-planilha').map((shot) => (
+                  <ManualScreenshotFigure
+                    key={shot.id}
+                    screenshot={shot}
+                    onExpand={setLightboxScreenshotId}
+                  />
+                ))}
               </section>
             )}
 
@@ -1029,6 +1097,13 @@ export function UserManualView({
           </div>
         </div>
       </div>
+
+      <ManualScreenshotLightbox
+        screenshots={MANUAL_SCREENSHOTS}
+        activeId={lightboxScreenshotId}
+        onSelectId={setLightboxScreenshotId}
+        onClose={() => setLightboxScreenshotId(null)}
+      />
     </div>
   );
 }

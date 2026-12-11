@@ -3,15 +3,20 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  CornerDownRight,
   Diamond,
   Lock,
   Plus,
 } from 'lucide-react';
 import type { ComputedProgress, Project, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
 import { getDependencySummary } from '../domain/dependencies';
-import { buildTreeMaps } from '../domain/hierarchy';
+import { buildTreeMaps, getChecklistCompletionBlock } from '../domain/hierarchy';
 import {
+  buildCollapsedNodesMap,
   buildGanttRows,
+  collectExpandableItemIds,
   computeGanttTimeline,
   diffDaysUTC,
   rescheduleGanttSpan,
@@ -20,6 +25,7 @@ import {
 } from '../domain/views';
 import {
   canCreateItemsInList,
+  canEditBreakdown,
   canEditScheduleStructure,
   canToggleCompletion,
   getAllowedItemTypesForList,
@@ -103,6 +109,13 @@ export function TaskGanttView({
   const displayedLists = selectedListId
     ? lists.filter((l) => l.id === selectedListId)
     : lists;
+
+  const displayedListIds = new Set(displayedLists.map((l) => l.id));
+  const visibleItemsInDisplayedLists = items.filter((i) => displayedListIds.has(i.listId));
+  const expandableIds = collectExpandableItemIds(visibleItemsInDisplayedLists);
+  const hasExpandable = expandableIds.length > 0;
+  const allExpanded = !hasExpandable || expandableIds.every((id) => !collapsedIds[id]);
+  const allCollapsed = hasExpandable && expandableIds.every((id) => Boolean(collapsedIds[id]));
 
   const rows = buildGanttRows({
     lists: displayedLists,
@@ -208,6 +221,10 @@ export function TaskGanttView({
       totalRowsHeight += 34;
       continue;
     }
+    if (row.kind === 'breakdown') {
+      totalRowsHeight += 30;
+      continue;
+    }
     const rowHeight = 38;
     const centerY = totalRowsHeight + rowHeight / 2;
     const effectiveSpan = getEffectiveSpanForRow(row.item, row.span);
@@ -281,6 +298,14 @@ export function TaskGanttView({
     setCollapsedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const handleExpandAll = () => {
+    setCollapsedIds(buildCollapsedNodesMap(expandableIds, false));
+  };
+
+  const handleCollapseAll = () => {
+    setCollapsedIds(buildCollapsedNodesMap(expandableIds, true));
+  };
+
   const handleJumpToday = () => {
     if (!scrollContainerRef.current || timeline.todayOffsetDays === null) return;
     const targetLeft = Math.max(
@@ -343,6 +368,31 @@ export function TaskGanttView({
                   {opt.label}
                 </button>
               ))}
+            </div>
+
+            <div className="flex items-center gap-1 pl-1 border-l border-[#D1D5DB] dark:border-[#303847]">
+              <button
+                type="button"
+                data-testid="gantt-expand-all-btn"
+                disabled={!hasExpandable || allExpanded}
+                onClick={handleExpandAll}
+                title="Expandir todas as etapas, subtarefas e assentamentos"
+                className="px-2 py-1 text-[11px] font-medium bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] disabled:opacity-45 disabled:cursor-not-allowed rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ChevronsUpDown className="w-3 h-3" aria-hidden="true" />
+                <span className="hidden sm:inline">Expandir tudo</span>
+              </button>
+              <button
+                type="button"
+                data-testid="gantt-collapse-all-btn"
+                disabled={!hasExpandable || allCollapsed}
+                onClick={handleCollapseAll}
+                title="Recolher todas as etapas, subtarefas e assentamentos"
+                className="px-2 py-1 text-[11px] font-medium bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] disabled:opacity-45 disabled:cursor-not-allowed rounded-[2px] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ChevronsDownUp className="w-3 h-3" aria-hidden="true" />
+                <span className="hidden sm:inline">Recolher tudo</span>
+              </button>
             </div>
 
             {defaultListId && (
@@ -573,7 +623,193 @@ export function TaskGanttView({
                   );
                 }
 
-                const { item, depth, hasChildren, isCollapsed, span } = row;
+                if (row.kind === 'breakdown') {
+                  const { parentItem, breakdown: sub, depth, parentSpan, segmentStartRatio, segmentWidthRatio } = row;
+                  const effectiveParentSpan = getEffectiveSpanForRow(parentItem, parentSpan);
+                  const subDone = Boolean(sub.completed);
+                  const allowBreakdownToggle = canEditBreakdown(
+                    currentUser.role,
+                    parentItem,
+                    currentUser.id,
+                    project
+                  );
+                  const allBreakdowns = parentItem.breakdownItems ?? [];
+
+                  let segLeftPx = 0;
+                  let segWidthPx = 0;
+                  const hasScheduledBar =
+                    !effectiveParentSpan.unscheduled &&
+                    Boolean(effectiveParentSpan.startISO) &&
+                    Boolean(effectiveParentSpan.endISO);
+
+                  if (hasScheduledBar && effectiveParentSpan.startISO && effectiveParentSpan.endISO) {
+                    const startIdx = diffDaysUTC(timeline.startISO, effectiveParentSpan.startISO);
+                    const durationDays = Math.max(
+                      1,
+                      diffDaysUTC(effectiveParentSpan.startISO, effectiveParentSpan.endISO) + 1
+                    );
+                    const parentBarLeftPx = startIdx * dayWidth + 2;
+                    const parentBarWidthPx = Math.max(18, durationDays * dayWidth - 4);
+                    segLeftPx = parentBarLeftPx + segmentStartRatio * parentBarWidthPx;
+                    segWidthPx = Math.max(10, segmentWidthRatio * parentBarWidthPx);
+                  }
+
+                  const handleToggleBreakdownGantt = () => {
+                    if (!allowBreakdownToggle) return;
+                    const nextList = allBreakdowns.map((b) =>
+                      b.id === sub.id ? { ...b, completed: !b.completed } : b
+                    );
+                    onUpdateItem(
+                      parentItem.id,
+                      { breakdownItems: nextList },
+                      !subDone ? 'Assentamento concluído' : 'Assentamento reaberto',
+                      `${!subDone ? 'Concluiu' : 'Reabriu'} o assentamento "${sub.title}" (${sub.weight}%) em "${parentItem.name}".`
+                    );
+                  };
+
+                  return (
+                    <div
+                      key={`breakdown-${parentItem.id}-${sub.id}`}
+                      data-testid={`gantt-breakdown-row-${parentItem.id}-${sub.id}`}
+                      className="flex h-[30px] border-b border-[#EEF0F3] dark:border-[#1E2430] bg-[#FAFBFC] dark:bg-[#131820] hover:bg-[#F3F4F6]/80 dark:hover:bg-[#1C222E]"
+                    >
+                      {/* Painel esquerdo fixo */}
+                      <div
+                        style={{ width: `${leftPaneWidth}px` }}
+                        className="sticky left-0 z-20 shrink-0 border-r border-[#D1D5DB] dark:border-[#303847] px-2.5 sm:px-3 flex items-center justify-between gap-2 bg-[#FAFBFC] dark:bg-[#131820]"
+                      >
+                        <div
+                          className="flex items-center gap-1.5 min-w-0 flex-1"
+                          style={{ paddingLeft: `${depth * (isMobileViewport ? 10 : 16)}px` }}
+                        >
+                          <CornerDownRight
+                            className="w-3 h-3 text-[#9CA3AF] dark:text-[#64748B] shrink-0"
+                            aria-hidden="true"
+                          />
+                          {currentUser.role !== 'visualizador' ? (
+                            <button
+                              type="button"
+                              disabled={!allowBreakdownToggle}
+                              onClick={handleToggleBreakdownGantt}
+                              title={
+                                allowBreakdownToggle
+                                  ? subDone
+                                    ? 'Desmarcar assentamento'
+                                    : 'Marcar assentamento como concluído'
+                                  : 'Sem permissão para alterar assentamentos desta atividade'
+                              }
+                              aria-label={
+                                subDone
+                                  ? `Desmarcar assentamento ${sub.title}`
+                                  : `Concluir assentamento ${sub.title}`
+                              }
+                              className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
+                                subDone
+                                  ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                                  : allowBreakdownToggle
+                                    ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
+                                    : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
+                              }`}
+                            >
+                              {subDone && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
+                            </button>
+                          ) : (
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                subDone ? 'bg-[#16A34A]' : 'bg-[#CBD5E1] dark:bg-[#475569]'
+                              }`}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="text-[9px] font-mono uppercase text-[#2563EB] dark:text-[#60A5FA] shrink-0">
+                            Assent.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onOpenItem(parentItem.id)}
+                            title={`${sub.title} (${sub.weight}%) — clique para abrir "${parentItem.name}"`}
+                            className={`text-left text-[11px] truncate hover:text-[#2563EB] dark:hover:text-[#93C5FD] cursor-pointer ${
+                              subDone
+                                ? 'line-through text-[#6B7280] dark:text-[#94A3B8]'
+                                : 'text-[#374151] dark:text-[#CBD5E1]'
+                            }`}
+                          >
+                            {sub.title}
+                          </button>
+                        </div>
+
+                        <span
+                          className="text-[10px] font-mono font-medium tabular-nums text-[#4B5563] dark:text-[#94A3B8] shrink-0"
+                          title={`Peso proporcional do assentamento: ${sub.weight}%`}
+                        >
+                          {sub.weight}%
+                        </span>
+                      </div>
+
+                      {/* Faixa de linha do tempo */}
+                      <div
+                        style={{ width: `${timelineWidth}px` }}
+                        className="relative shrink-0 flex items-center"
+                      >
+                        <div className="absolute inset-0 flex pointer-events-none">
+                          {timeline.days.map((d) => (
+                            <div
+                              key={d.iso}
+                              style={{
+                                width: `${dayWidth}px`,
+                                backgroundImage: d.isWeekend
+                                  ? 'repeating-linear-gradient(-45deg, transparent, transparent 4px, rgba(203, 213, 225, 0.35) 4px, rgba(203, 213, 225, 0.35) 8px)'
+                                  : undefined,
+                              }}
+                              className={`shrink-0 h-full border-r border-[#F1F3F5] dark:border-[#1E2430] ${
+                                d.isToday ? 'bg-[#FEF2F2]/50' : ''
+                              }`}
+                            />
+                          ))}
+                        </div>
+
+                        {timeline.todayOffsetDays !== null && (
+                          <div
+                            style={{
+                              left: `${timeline.todayOffsetDays * dayWidth + dayWidth / 2}px`,
+                            }}
+                            className="absolute top-0 bottom-0 w-[1.5px] bg-[#EF4444]/85 pointer-events-none z-10"
+                          />
+                        )}
+
+                        {hasScheduledBar ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenItem(parentItem.id)}
+                            data-testid={`gantt-breakdown-bar-${parentItem.id}-${sub.id}`}
+                            style={{
+                              left: `${segLeftPx}px`,
+                              width: `${segWidthPx}px`,
+                            }}
+                            title={`Assentamento: ${sub.title} (${sub.weight}%) · ${subDone ? 'Concluído' : 'Pendente'}`}
+                            className={`absolute z-10 h-[16px] px-1.5 rounded-[2px] text-[10px] font-medium truncate flex items-center gap-1 text-left transition-opacity hover:opacity-90 cursor-pointer ${
+                              subDone
+                                ? 'bg-[#16A34A]/85 border border-[#15803D] text-white'
+                                : 'bg-[#DBEAFE] dark:bg-[#1E3A8A]/75 border border-[#60A5FA] dark:border-[#3B82F6] text-[#1E3A8A] dark:text-[#DBEAFE]'
+                            }`}
+                          >
+                            <span className="truncate">{sub.title}</span>
+                            <span className="font-mono text-[9px] opacity-85 shrink-0 tabular-nums">
+                              {sub.weight}%
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="relative z-10 ml-3 text-[10px] text-[#9CA3AF] dark:text-[#64748B]">
+                            Assentamento ({sub.weight}%) — defina prazo na atividade
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+                const { item, depth, hasChildren, hasBreakdown, isCollapsed, span } = row;
+                const isExpandable = hasChildren || hasBreakdown;
                 const effectiveSpan = getEffectiveSpanForRow(item, span);
                 const listVersioned = isListVersioned(listsById[item.listId]);
                 const canDragDates =
@@ -598,12 +834,14 @@ export function TaskGanttView({
                   allById,
                   progressMap
                 );
+                const checklistBlock = getChecklistCompletionBlock(item.id, allItems);
                 const isExecutor = canToggleCompletion(
                   currentUser.role,
                   item,
                   currentUser.id
                 );
-                const allowComplete = isExecutor && !depSummary.isFinishBlocked;
+                const isFinishBlocked = depSummary.isFinishBlocked || checklistBlock.blocked;
+                const allowComplete = isExecutor && (prog.isCompleted || !isFinishBlocked);
                 const effectiveEndISO = effectiveSpan.endISO ?? item.dueDate;
                 const dueTone = getDueTone(effectiveEndISO, prog.isCompleted, referenceDateISO);
                 const assignee = item.assigneeId ? usersById[item.assigneeId] : null;
@@ -651,11 +889,15 @@ export function TaskGanttView({
                         className="flex items-center gap-1.5 min-w-0 flex-1"
                         style={{ paddingLeft: `${depth * (isMobileViewport ? 10 : 16)}px` }}
                       >
-                        {hasChildren ? (
+                        {isExpandable ? (
                           <button
                             type="button"
                             onClick={() => toggleCollapse(item.id)}
-                            aria-label={`Alternar filhos de ${item.name} no Gantt`}
+                            aria-label={
+                              hasChildren
+                                ? `Alternar filhos de ${item.name} no Gantt`
+                                : `Alternar assentamentos de ${item.name} no Gantt`
+                            }
                             className="p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] shrink-0 cursor-pointer"
                           >
                             {isCollapsed ? (
@@ -674,15 +916,17 @@ export function TaskGanttView({
                             disabled={!allowComplete}
                             onClick={() => onToggleComplete(item.id)}
                             title={
-                              depSummary.isFinishBlocked
+                              !prog.isCompleted && depSummary.isFinishBlocked
                                 ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                                : !isExecutor
-                                  ? 'Somente o executor atribuído pode finalizar esta atividade.'
-                                  : undefined
+                                : !prog.isCompleted && checklistBlock.blocked
+                                  ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
+                                  : !isExecutor
+                                    ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                                    : undefined
                             }
                             aria-label={
-                              depSummary.isFinishBlocked
-                                ? `${item.name} bloqueada por pendências`
+                              !prog.isCompleted && isFinishBlocked
+                                ? `${item.name} bloqueada para conclusão`
                                 : prog.isCompleted
                                   ? `Desmarcar conclusão de ${item.name}`
                                   : `Concluir ${item.name}`
@@ -690,7 +934,7 @@ export function TaskGanttView({
                             className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
                               prog.isCompleted
                                 ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                                : depSummary.isFinishBlocked
+                                : isFinishBlocked
                                   ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
                                   : allowComplete
                                     ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
@@ -699,7 +943,7 @@ export function TaskGanttView({
                           >
                             {prog.isCompleted ? (
                               <Check className="w-2.5 h-2.5 stroke-[2.5]" />
-                            ) : depSummary.isFinishBlocked ? (
+                            ) : isFinishBlocked ? (
                               <Lock className="w-2 h-2" />
                             ) : null}
                           </button>
@@ -846,7 +1090,7 @@ export function TaskGanttView({
                                   : 'bg-[#2563EB] border border-[#1D4ED8]'
                           }`}
                         >
-                          {item.itemType === 'etapa' && (
+                          {(item.itemType === 'etapa' || (hasBreakdown && !prog.isCompleted && prog.percent > 0)) && (
                             <span
                               className="absolute inset-y-0 left-0 bg-[#16A34A]/85 pointer-events-none"
                               style={{ width: `${prog.percent}%` }}
@@ -883,7 +1127,7 @@ export function TaskGanttView({
                             }`}
                           >
                             <span className="truncate">{item.name}</span>
-                            {(hasChildren || item.itemType === 'etapa') && (
+                            {(hasChildren || hasBreakdown || item.itemType === 'etapa') && (
                               <span className="font-mono text-[10px] opacity-90 shrink-0 tabular-nums">
                                 {prog.percent}%
                               </span>

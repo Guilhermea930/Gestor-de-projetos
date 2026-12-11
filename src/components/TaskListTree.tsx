@@ -5,6 +5,9 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  CornerDownRight,
   Diamond,
   FileDown,
   GripVertical,
@@ -21,11 +24,17 @@ import {
 } from 'lucide-react';
 import type { ComputedProgress, ItemType, ListViewMode, Project, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
 import { getDependencySummary } from '../domain/dependencies';
-import { getEffectiveItemStatus } from '../domain/views';
+import {
+  collectExpandableItemIds,
+  getEffectiveItemStatus,
+  getVisibleBreakdownItems,
+  updateCollapsedNodesMap,
+} from '../domain/views';
 import {
   buildTreeMaps,
   computeBreakdownProgress,
   computeCollectionProgress,
+  getChecklistCompletionBlock,
   type MovePosition,
 } from '../domain/hierarchy';
 import { formatDurationCompact, getTotalDedicatedSeconds } from '../domain/timeTracking';
@@ -35,6 +44,7 @@ import {
   canCreateItems,
   canCreateItemsInList,
   canDeleteItems,
+  canEditBreakdown,
   canEditScheduleStructure,
   canManageProjectLists,
   canReassignTask,
@@ -47,6 +57,7 @@ import {
 import { RECURRENCE_SHORT_LABEL, canItemUseRecurrence } from '../domain/recurrence';
 import { computeAssistantRecommendation } from '../domain/workload';
 import { AssigneePicker } from './AssigneePicker';
+import { HoverTooltip } from './HoverTooltip';
 import { ViewModeMenuButton } from './ViewModeMenuButton';
 import {
   ITEM_TYPE_LABEL,
@@ -213,7 +224,8 @@ export function TaskListTree({
   }
 
   return (
-    <div className="w-full p-4 sm:p-5 space-y-5">
+    <div className="w-full p-4 sm:p-5 space-y-4">
+
       {displayedLists.map((list) => {
         const listType = getListType(list);
         const listVersioned = isListVersioned(list);
@@ -243,6 +255,20 @@ export function TaskListTree({
         const listItems = items.filter((i) => i.listId === list.id);
         const visibleIds = new Set(listItems.map((i) => i.id));
         const { childrenMap } = buildTreeMaps(listItems);
+        const listExpandableIds = collectExpandableItemIds(listItems);
+        const hasListExpandable = listExpandableIds.length > 0;
+        const isListAllExpanded =
+          !hasListExpandable || listExpandableIds.every((id) => !collapsedNodes[id]);
+        const isListAllCollapsed =
+          hasListExpandable && listExpandableIds.every((id) => Boolean(collapsedNodes[id]));
+
+        const handleExpandList = () => {
+          setCollapsedNodes((prev) => updateCollapsedNodesMap(prev, listExpandableIds, false));
+        };
+
+        const handleCollapseList = () => {
+          setCollapsedNodes((prev) => updateCollapsedNodesMap(prev, listExpandableIds, true));
+        };
 
         // Roots in visible set: either parentId === null OR parentId is not in visibleIds (e.g. Assistente view)
         const roots = listItems
@@ -268,13 +294,24 @@ export function TaskListTree({
           const assignee = item.assigneeId ? usersById[item.assigneeId] : null;
           const dueTone = getDueTone(item.dueDate, prog.isCompleted, referenceDateISO);
           const depSummary = getDependencySummary(item.id, allItems, allById, progressMap);
+          const checklistBlock = getChecklistCompletionBlock(item.id, allItems);
           const isExecutor = canToggleCompletion(currentUser.role, item, currentUser.id);
-          const allowComplete = isExecutor && !depSummary.isFinishBlocked;
+          const isFinishBlocked = depSummary.isFinishBlocked || checklistBlock.blocked;
+          const allowComplete = isExecutor && (prog.isCompleted || !isFinishBlocked);
           const allowAssume =
             canAssumeItem(currentUser.role, project, currentUser) &&
             item.assigneeId !== currentUser.id;
           const breakdown =
             !hasChildren && item.itemType !== 'etapa' ? computeBreakdownProgress(item) : null;
+          const visibleBreakdowns = getVisibleBreakdownItems(item, hasChildren);
+          const hasBreakdownItems = visibleBreakdowns.length > 0;
+          const isExpandable = hasChildren || hasBreakdownItems;
+          const allowBreakdownToggle = canEditBreakdown(
+            currentUser.role,
+            item,
+            currentUser.id,
+            project
+          );
           const parentContext =
             item.parentId && !visibleIds.has(item.parentId) ? allById[item.parentId] : null;
 
@@ -391,11 +428,15 @@ export function TaskListTree({
                     className="flex items-center gap-1.5 min-w-0 flex-1"
                     style={{ paddingLeft: `${indentPx}px` }}
                   >
-                  {hasChildren ? (
+                  {isExpandable ? (
                     <button
                       type="button"
                       onClick={() => toggleCollapse(item.id)}
-                      aria-label={`Alternar filhos de ${item.name}`}
+                      aria-label={
+                        hasChildren
+                          ? `Alternar filhos de ${item.name}`
+                          : `Alternar assentamentos de ${item.name}`
+                      }
                       className="p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] shrink-0 cursor-pointer"
                     >
                       {isCollapsed ? (
@@ -415,15 +456,17 @@ export function TaskListTree({
                       disabled={!allowComplete}
                       onClick={() => onToggleComplete(item.id)}
                       title={
-                        depSummary.isFinishBlocked
+                        !prog.isCompleted && depSummary.isFinishBlocked
                           ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                          : !isExecutor
-                            ? 'Somente o executor atribuído pode finalizar esta atividade.'
-                            : undefined
+                          : !prog.isCompleted && checklistBlock.blocked
+                            ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
+                            : !isExecutor
+                              ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                              : undefined
                       }
                       aria-label={
-                        depSummary.isFinishBlocked
-                          ? `${item.name} bloqueada por pendências`
+                        !prog.isCompleted && isFinishBlocked
+                          ? `${item.name} bloqueada para conclusão`
                           : prog.isCompleted
                             ? `Desmarcar conclusão de ${item.name}`
                             : `Concluir ${item.name}`
@@ -431,7 +474,7 @@ export function TaskListTree({
                       className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
                         prog.isCompleted
                           ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                          : depSummary.isFinishBlocked
+                          : isFinishBlocked
                             ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
                             : allowComplete
                               ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
@@ -440,7 +483,7 @@ export function TaskListTree({
                     >
                       {prog.isCompleted ? (
                         <Check className="w-3 h-3 stroke-[2.5]" />
-                      ) : depSummary.isFinishBlocked ? (
+                      ) : isFinishBlocked ? (
                         <Lock className="w-2.5 h-2.5" />
                       ) : null}
                     </button>
@@ -520,6 +563,18 @@ export function TaskListTree({
                       >
                         <Repeat className="w-2.5 h-2.5" />
                         <span>{RECURRENCE_SHORT_LABEL[item.recurrence.frequency]}</span>
+                      </span>
+                    )}
+                    {!prog.isCompleted && checklistBlock.ownRemaining > 0 && (
+                      <span
+                        data-testid={`checklist-pending-badge-${item.id}`}
+                        title={checklistBlock.message ?? 'Checklist obrigatório pendente'}
+                        className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#B45309] dark:text-[#FCD34D] shrink-0"
+                      >
+                        <CheckSquare className="w-2.5 h-2.5" />
+                        <span>
+                          Checklist {checklistBlock.ownCompleted}/{checklistBlock.ownTotal}
+                        </span>
                       </span>
                     )}
                     {item.attachments.length > 0 && (
@@ -728,6 +783,144 @@ export function TaskListTree({
 
               {!isCollapsed && children.map((child) => renderRow(child, depth + 1))}
 
+              {!isCollapsed &&
+                hasBreakdownItems &&
+                visibleBreakdowns.map((sub) => {
+                  const subDone = Boolean(sub.completed);
+                  const handleToggleBreakdownRow = () => {
+                    if (!allowBreakdownToggle) return;
+                    const nextList = visibleBreakdowns.map((b) =>
+                      b.id === sub.id ? { ...b, completed: !b.completed } : b
+                    );
+                    onUpdateItem(
+                      item.id,
+                      { breakdownItems: nextList },
+                      !subDone ? 'Assentamento concluído' : 'Assentamento reaberto',
+                      `${!subDone ? 'Concluiu' : 'Reabriu'} o assentamento "${sub.title}" (${sub.weight}%) em "${item.name}".`
+                    );
+                  };
+
+                  return (
+                    <div
+                      key={sub.id}
+                      data-testid={`breakdown-row-${item.id}-${sub.id}`}
+                      className="grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-1.5 border-b border-[#EEF0F3] dark:border-[#1E2430] bg-[#FAFBFC] dark:bg-[#131820] hover:bg-[#F3F4F6]/80 dark:hover:bg-[#1C222E] text-[12px] transition-colors"
+                    >
+                      {/* Col 1: Assentamento indentado sob a atividade */}
+                      <div className="flex items-center min-w-0 pr-3">
+                        {canReorderForList && <span className="w-4 mr-1 shrink-0" />}
+                        {canSelectForBulk && <span className="w-3.5 mr-2 shrink-0" />}
+                        <div
+                          className="flex items-center gap-1.5 min-w-0 flex-1"
+                          style={{ paddingLeft: `${(depth + 1) * 22}px` }}
+                        >
+                          <CornerDownRight
+                            className="w-3 h-3 text-[#9CA3AF] dark:text-[#64748B] shrink-0"
+                            aria-hidden="true"
+                          />
+                          {!isVisualizador ? (
+                            <button
+                              type="button"
+                              disabled={!allowBreakdownToggle}
+                              onClick={handleToggleBreakdownRow}
+                              title={
+                                allowBreakdownToggle
+                                  ? subDone
+                                    ? 'Desmarcar assentamento'
+                                    : 'Marcar assentamento como concluído'
+                                  : 'Sem permissão para alterar assentamentos desta atividade'
+                              }
+                              aria-label={
+                                subDone
+                                  ? `Desmarcar assentamento ${sub.title}`
+                                  : `Concluir assentamento ${sub.title}`
+                              }
+                              className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
+                                subDone
+                                  ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                                  : allowBreakdownToggle
+                                    ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
+                                    : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
+                              }`}
+                            >
+                              {subDone && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
+                            </button>
+                          ) : (
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                subDone ? 'bg-[#16A34A]' : 'bg-[#CBD5E1] dark:bg-[#475569]'
+                              }`}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="text-[9px] font-mono uppercase text-[#2563EB] dark:text-[#60A5FA] shrink-0">
+                            Assent.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onOpenItem(item.id)}
+                            title={`Abrir atividade "${item.name}" para editar assentamentos`}
+                            className={`text-left truncate hover:text-[#2563EB] dark:hover:text-[#93C5FD] cursor-pointer ${
+                              subDone
+                                ? 'line-through text-[#6B7280] dark:text-[#94A3B8]'
+                                : 'text-[#374151] dark:text-[#CBD5E1]'
+                            }`}
+                          >
+                            {sub.title}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Col 2: Peso percentual do assentamento */}
+                      <div
+                        className="flex items-center gap-1.5 pr-3"
+                        title={`Peso proporcional do assentamento: ${sub.weight}%`}
+                      >
+                        <div className="w-12 h-1 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden shrink-0">
+                          <div
+                            className={`h-full transition-all ${
+                              subDone ? 'bg-[#16A34A]' : 'bg-[#93C5FD] dark:bg-[#3B82F6]/60'
+                            }`}
+                            style={{ width: subDone ? '100%' : `${Math.min(100, sub.weight)}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] font-mono font-medium text-[#4B5563] dark:text-[#94A3B8] tabular-nums whitespace-nowrap">
+                          {sub.weight}%
+                        </span>
+                      </div>
+
+                      {/* Col 3: Status do assentamento */}
+                      <div className="pr-2">
+                        <span
+                          className={`inline-block px-1.5 py-0.5 text-[10px] font-medium border rounded-[2px] whitespace-nowrap ${
+                            subDone
+                              ? STATUS_STYLE.concluido
+                              : STATUS_STYLE.pendente
+                          }`}
+                        >
+                          {subDone ? 'Concluído' : 'Pendente'}
+                        </span>
+                      </div>
+
+                      {/* Col 4: Prioridade */}
+                      <div className="pr-2 text-[11px] text-[#9CA3AF] dark:text-[#64748B]">—</div>
+
+                      {/* Col 5: Responsável */}
+                      <div className="pr-2 text-[11px] text-[#9CA3AF] dark:text-[#64748B] truncate">
+                        —
+                      </div>
+
+                      {/* Col 6: Vencimento */}
+                      <div className="flex items-center justify-end gap-1.5">
+                        <span className="w-[116px] text-right text-[11px] font-mono text-[#9CA3AF] dark:text-[#64748B]">
+                          —
+                        </span>
+                        <span className="w-[46px] shrink-0" />
+                      </div>
+                    </div>
+                  );
+                })}
+
               {!isCollapsed && canCreateForList && inlineChildParentId === item.id && (
                 <div
                   data-testid={`child-quick-add-${item.id}`}
@@ -817,7 +1010,7 @@ export function TaskListTree({
             className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px]"
           >
             {/* Cabeçalho da Lista */}
-            <div className="px-3 py-2.5 bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] rounded-t-[4px] flex flex-wrap items-center justify-between gap-2">
+            <div className="relative z-10 px-3 py-2.5 bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] rounded-t-[4px] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                 <h3 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] truncate">
                   {list.name}
@@ -878,23 +1071,43 @@ export function TaskListTree({
                 </div>
               </div>
 
-              {(canCreateForList ||
-                (listViewMode && onChangeListViewMode) ||
-                onExportTasksPDF ||
-                onSaveListAsTemplate) && (
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {onSaveListAsTemplate && (
-                    <button
-                      type="button"
-                      data-testid={`save-list-as-template-btn-${list.id}`}
-                      onClick={() => onSaveListAsTemplate(list)}
-                      title="Salvar esta lista/cronograma como modelo reutilizável"
-                      aria-label={`Salvar lista ${list.name} como modelo`}
-                      className="h-7 w-7 inline-flex items-center justify-center bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:text-[#2563EB] dark:hover:text-[#60A5FA] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] transition-colors cursor-pointer shrink-0"
-                    >
-                      <LayoutTemplate className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <HoverTooltip label="Expandir tudo" align="right">
+                  <button
+                    type="button"
+                    data-testid={`list-expand-all-btn-${list.id}`}
+                    disabled={!hasListExpandable || isListAllExpanded}
+                    onClick={handleExpandList}
+                    aria-label={`Expandir tudo em ${list.name}`}
+                    className="h-7 w-7 inline-flex items-center justify-center bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] disabled:opacity-45 disabled:cursor-not-allowed border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA]"
+                  >
+                    <ChevronsUpDown className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </HoverTooltip>
+                <HoverTooltip label="Recolher tudo" align="right">
+                  <button
+                    type="button"
+                    data-testid={`list-collapse-all-btn-${list.id}`}
+                    disabled={!hasListExpandable || isListAllCollapsed}
+                    onClick={handleCollapseList}
+                    aria-label={`Recolher tudo em ${list.name}`}
+                    className="h-7 w-7 inline-flex items-center justify-center bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] disabled:opacity-45 disabled:cursor-not-allowed border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA]"
+                  >
+                    <ChevronsDownUp className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </HoverTooltip>
+                {onSaveListAsTemplate && (
+                  <button
+                    type="button"
+                    data-testid={`save-list-as-template-btn-${list.id}`}
+                    onClick={() => onSaveListAsTemplate(list)}
+                    title="Salvar esta lista/cronograma como modelo reutilizável"
+                    aria-label={`Salvar lista ${list.name} como modelo`}
+                    className="h-7 w-7 inline-flex items-center justify-center bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:text-[#2563EB] dark:hover:text-[#60A5FA] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] transition-colors cursor-pointer shrink-0"
+                  >
+                    <LayoutTemplate className="w-3.5 h-3.5" />
+                  </button>
+                )}
                   {onExportTasksPDF && (
                     <button
                       type="button"
@@ -1002,8 +1215,7 @@ export function TaskListTree({
                       )}
                     </div>
                   )}
-                </div>
-              )}
+              </div>
             </div>
 
             <div className="overflow-x-auto rounded-b-[4px]">

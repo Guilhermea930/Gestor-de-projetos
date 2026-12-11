@@ -105,6 +105,227 @@ export function getNextBreakdownDefaultWeight(
 }
 
 /**
+ * Resolves automatic activity completion/reopen when assentamentos (breakdownItems) change:
+ * - When all assentamentos are marked completed (on an active leaf activity that is not
+ *   encerrado and not finish-blocked), automatically finalizes the parent activity.
+ * - When an already-completed activity has an assentamento unchecked or an incomplete
+ *   assentamento added, reopens the activity to em_andamento/pendente.
+ */
+export function resolveBreakdownCompletionTransition(params: {
+  target: WorkItem;
+  patch: Partial<WorkItem>;
+  hasChildren: boolean;
+  isFinishBlocked: boolean;
+  todayISO: string;
+}): {
+  patch: Partial<WorkItem>;
+  autoCompleted: boolean;
+  autoReopened: boolean;
+} {
+  const { target, patch, hasChildren, isFinishBlocked, todayISO } = params;
+  const nextPatch: Partial<WorkItem> = { ...patch };
+
+  const touchesBreakdown =
+    patch.breakdownItems !== undefined || patch.breakdownEnabled !== undefined;
+  const explicitCompletionOrStatus =
+    patch.completed !== undefined || patch.status !== undefined;
+  const resultingItemType = patch.itemType ?? target.itemType;
+
+  if (
+    !touchesBreakdown ||
+    explicitCompletionOrStatus ||
+    hasChildren ||
+    resultingItemType === 'etapa' ||
+    target.status === 'encerrado'
+  ) {
+    return { patch: nextPatch, autoCompleted: false, autoReopened: false };
+  }
+
+  const nextEnabled =
+    patch.breakdownEnabled !== undefined
+      ? Boolean(patch.breakdownEnabled)
+      : Boolean(target.breakdownEnabled);
+  const nextList =
+    patch.breakdownItems !== undefined
+      ? patch.breakdownItems
+      : (target.breakdownItems ?? []);
+
+  if (!nextEnabled || nextList.length === 0) {
+    return { patch: nextPatch, autoCompleted: false, autoReopened: false };
+  }
+
+  const allCompleted = nextList.every((sub) => Boolean(sub.completed));
+  if (allCompleted && !target.completed && !isFinishBlocked) {
+    nextPatch.completed = true;
+    nextPatch.status = 'concluido';
+    nextPatch.completedDate = target.completedDate ?? todayISO;
+    return { patch: nextPatch, autoCompleted: true, autoReopened: false };
+  }
+
+  if (!allCompleted && target.completed) {
+    nextPatch.completed = false;
+    nextPatch.status = nextList.some((sub) => Boolean(sub.completed))
+      ? 'em_andamento'
+      : 'pendente';
+    nextPatch.completedDate = null;
+    return { patch: nextPatch, autoCompleted: false, autoReopened: true };
+  }
+
+  return { patch: nextPatch, autoCompleted: false, autoReopened: false };
+}
+
+export interface MandatoryChecklistSummary {
+  total: number;
+  completed: number;
+  remaining: number;
+  hasPending: boolean;
+}
+
+export function getMandatoryChecklistSummary(
+  item: Pick<WorkItem, 'checklist'>
+): MandatoryChecklistSummary {
+  const list = Array.isArray(item.checklist) ? item.checklist : [];
+  const total = list.length;
+  const completed = list.filter((c) => Boolean(c.completed)).length;
+  const remaining = total - completed;
+  return {
+    total,
+    completed,
+    remaining,
+    hasPending: total > 0 && remaining > 0,
+  };
+}
+
+export interface ChecklistCompletionBlock {
+  blocked: boolean;
+  ownTotal: number;
+  ownCompleted: number;
+  ownRemaining: number;
+  descendantBlockedNames: string[];
+  message: string | null;
+}
+
+/**
+ * Checks whether finalizing `itemId` is blocked by an unfilled mandatory checklist
+ * (either on the item itself or on any uncompleted descendant in its subtree).
+ */
+export function getChecklistCompletionBlock(
+  itemId: string,
+  items: WorkItem[]
+): ChecklistCompletionBlock {
+  const { itemsById, childrenMap } = buildTreeMaps(items);
+  const target = itemsById[itemId];
+  if (!target) {
+    return {
+      blocked: false,
+      ownTotal: 0,
+      ownCompleted: 0,
+      ownRemaining: 0,
+      descendantBlockedNames: [],
+      message: null,
+    };
+  }
+
+  const own = getMandatoryChecklistSummary(target);
+  const descendantBlockedNames: string[] = [];
+
+  const visitDescendants = (parentId: string, seen: Set<string>) => {
+    const kids = childrenMap[parentId] ?? [];
+    for (const kid of kids) {
+      if (seen.has(kid.id)) continue;
+      seen.add(kid.id);
+      if (!kid.completed && kid.status !== 'encerrado') {
+        const kidChk = getMandatoryChecklistSummary(kid);
+        if (kidChk.hasPending) {
+          descendantBlockedNames.push(kid.name);
+        }
+      }
+      visitDescendants(kid.id, seen);
+    }
+  };
+  visitDescendants(itemId, new Set<string>([itemId]));
+
+  const blocked = own.hasPending || descendantBlockedNames.length > 0;
+  let message: string | null = null;
+  if (own.hasPending) {
+    message = `Preencha o checklist obrigatório (${own.completed}/${own.total}) antes de finalizar esta atividade.`;
+  } else if (descendantBlockedNames.length > 0) {
+    message = `Há checklist obrigatório pendente em: ${descendantBlockedNames.join(', ')}.`;
+  }
+
+  return {
+    blocked,
+    ownTotal: own.total,
+    ownCompleted: own.completed,
+    ownRemaining: own.remaining,
+    descendantBlockedNames,
+    message,
+  };
+}
+
+/**
+ * Reconciles completion state after an item's mandatory checklist is edited:
+ * - If the item was completed and now has pending checklist items -> reopens it.
+ * - If the item was open and its checklist is now 100% filled (or cleared):
+ *   - If it has children and all children are already completed -> auto-completes via reconcileAncestorCompletion.
+ *   - If it is a leaf with breakdownEnabled and all assentamentos completed (and not dependency-blocked) -> auto-completes.
+ */
+export function reconcileChecklistMutation(params: {
+  items: WorkItem[];
+  itemId: string;
+  isFinishBlocked: boolean;
+  todayISO: string;
+}): {
+  nextItems: WorkItem[];
+  autoCompleted: boolean;
+  autoReopened: boolean;
+} {
+  const { items, itemId, isFinishBlocked, todayISO } = params;
+  const { itemsById, childrenMap } = buildTreeMaps(items);
+  const target = itemsById[itemId];
+  if (!target || target.status === 'encerrado') {
+    return { nextItems: items, autoCompleted: false, autoReopened: false };
+  }
+
+  const chk = getMandatoryChecklistSummary(target);
+  if (target.completed && chk.hasPending) {
+    const reopened = toggleWorkItemCompletion(items, itemId, false, todayISO, {
+      syncBreakdownItems: false,
+    });
+    return { nextItems: reopened, autoCompleted: false, autoReopened: true };
+  }
+
+  if (!target.completed && !chk.hasPending && !isFinishBlocked) {
+    const kids = childrenMap[itemId] ?? [];
+    if (kids.length > 0) {
+      const reconciled = reconcileAncestorCompletion(items, [itemId], todayISO);
+      const updatedTarget = reconciled.find((i) => i.id === itemId);
+      return {
+        nextItems: reconciled,
+        autoCompleted: Boolean(updatedTarget?.completed && !target.completed),
+        autoReopened: false,
+      };
+    }
+
+    const hasAllBreakdownsDone =
+      target.itemType !== 'etapa' &&
+      Boolean(target.breakdownEnabled) &&
+      Array.isArray(target.breakdownItems) &&
+      target.breakdownItems.length > 0 &&
+      target.breakdownItems.every((b) => Boolean(b.completed));
+
+    if (hasAllBreakdownsDone) {
+      const completed = toggleWorkItemCompletion(items, itemId, true, todayISO, {
+        syncBreakdownItems: false,
+      });
+      return { nextItems: completed, autoCompleted: true, autoReopened: false };
+    }
+  }
+
+  return { nextItems: items, autoCompleted: false, autoReopened: false };
+}
+
+/**
  * Computes weighted proportional completion for any WorkItem in the hierarchy:
  * Etapa -> Tarefa -> Marco.
  *
@@ -240,8 +461,102 @@ export function computeCollectionProgress(
 }
 
 /**
+ * Reconciles completion/status of ancestor items (e.g. Etapas) based on their direct children.
+ * Walks bottom-up from affected parent IDs up to root ancestors:
+ * - If all direct children are completed -> marks ancestor completed ('concluido') with completedDate.
+ * - If any direct child is not completed -> reopens ancestor ('em_andamento' if any child has progress,
+ *   else 'pendente' if previously 'concluido') and clears completedDate.
+ * - Preserves explicitly 'encerrado' ancestors and never auto-completes childless parents.
+ */
+export function reconcileAncestorCompletion(
+  items: WorkItem[],
+  affectedParentIds: Iterable<string | null | undefined>,
+  completedDateISO?: string
+): WorkItem[] {
+  const { itemsById, childrenMap } = buildTreeMaps(items);
+  const effectiveDoneDate =
+    completedDateISO && /^\d{4}-\d{2}-\d{2}$/.test(completedDateISO) ? completedDateISO : null;
+
+  // Collect all ancestor chains and sort deepest-first so nested Etapas reconcile bottom-up.
+  const depthOf = (id: string): number => {
+    let d = 0;
+    let cursor = itemsById[id]?.parentId ?? null;
+    const seen = new Set<string>([id]);
+    while (cursor && itemsById[cursor] && !seen.has(cursor)) {
+      seen.add(cursor);
+      d += 1;
+      cursor = itemsById[cursor].parentId;
+    }
+    return d;
+  };
+
+  const ancestorSet = new Set<string>();
+  for (const rawParentId of affectedParentIds) {
+    let cursor = rawParentId ?? null;
+    while (cursor && itemsById[cursor] && !ancestorSet.has(cursor)) {
+      ancestorSet.add(cursor);
+      cursor = itemsById[cursor].parentId;
+    }
+  }
+
+  if (ancestorSet.size === 0) return items;
+
+  const sortedAncestors = Array.from(ancestorSet).sort((a, b) => depthOf(b) - depthOf(a));
+  const updatedMap: Record<string, WorkItem> = {};
+  for (const item of items) {
+    updatedMap[item.id] = item;
+  }
+
+  let changed = false;
+  for (const ancestorId of sortedAncestors) {
+    const parent = updatedMap[ancestorId];
+    if (!parent || parent.status === 'encerrado') continue;
+    const directChildren = (childrenMap[ancestorId] ?? []).map((c) => updatedMap[c.id]);
+    if (directChildren.length === 0) continue;
+
+    const allDone = directChildren.every((s) => s.completed);
+    const parentHasPendingChecklist = getMandatoryChecklistSummary(parent).hasPending;
+    const canCompleteParent = allDone && !parentHasPendingChecklist;
+    const anyProgress = directChildren.some(
+      (s) =>
+        s.completed ||
+        s.status === 'em_andamento' ||
+        s.status === 'revisao' ||
+        (Boolean(s.breakdownEnabled) && (s.breakdownItems ?? []).some((b) => Boolean(b.completed)))
+    );
+
+    const nextCompleted = canCompleteParent;
+    const nextStatus: ItemStatus = canCompleteParent
+      ? 'concluido'
+      : anyProgress
+        ? 'em_andamento'
+        : parent.status === 'concluido'
+          ? 'pendente'
+          : parent.status;
+    const nextCompletedDate = canCompleteParent ? (parent.completedDate ?? effectiveDoneDate) : null;
+
+    if (
+      parent.completed !== nextCompleted ||
+      parent.status !== nextStatus ||
+      (parent.completedDate ?? null) !== nextCompletedDate
+    ) {
+      updatedMap[ancestorId] = {
+        ...parent,
+        completed: nextCompleted,
+        status: nextStatus,
+        completedDate: nextCompletedDate,
+      };
+      changed = true;
+    }
+  }
+
+  return changed ? items.map((item) => updatedMap[item.id]) : items;
+}
+
+/**
  * Toggles completion of an item and propagates state consistently:
- * - Downward: if parent is manually marked completed/uncompleted, all descendants align.
+ * - Downward: if parent is manually marked completed/uncompleted, all descendants align
+ *   (including leaf assentamentos when completing or reopening a 100%-checked breakdown).
  * - Upward: parent recalculates whether all its direct children are completed;
  *   if all children are completed -> parent.completed = true & status = 'concluido'.
  *   if any child is not completed -> parent.completed = false (unless it has no children).
@@ -250,13 +565,15 @@ export function toggleWorkItemCompletion(
   items: WorkItem[],
   targetId: string,
   nextCompleted?: boolean,
-  completedDateISO?: string
+  completedDateISO?: string,
+  options?: { syncBreakdownItems?: boolean }
 ): WorkItem[] {
   const { itemsById, childrenMap } = buildTreeMaps(items);
   const target = itemsById[targetId];
   if (!target) return items;
 
   const desired = nextCompleted !== undefined ? nextCompleted : !target.completed;
+  const syncBreakdownItems = options?.syncBreakdownItems !== false;
   const effectiveDoneDate =
     completedDateISO && /^\d{4}-\d{2}-\d{2}$/.test(completedDateISO) ? completedDateISO : null;
   const updatedMap: Record<string, WorkItem> = {};
@@ -268,13 +585,33 @@ export function toggleWorkItemCompletion(
   const applyDownward = (id: string, value: boolean) => {
     const current = updatedMap[id];
     if (!current) return;
+    const kids = childrenMap[id] ?? [];
+    let nextBreakdownItems = current.breakdownItems;
+    if (
+      syncBreakdownItems &&
+      kids.length === 0 &&
+      current.breakdownEnabled &&
+      Array.isArray(current.breakdownItems) &&
+      current.breakdownItems.length > 0
+    ) {
+      if (value) {
+        nextBreakdownItems = current.breakdownItems.map((b) =>
+          b.completed ? b : { ...b, completed: true }
+        );
+      } else if (current.breakdownItems.every((b) => b.completed)) {
+        nextBreakdownItems = current.breakdownItems.map((b) => ({ ...b, completed: false }));
+      }
+    }
+
     updatedMap[id] = {
       ...current,
       completed: value,
       status: value ? 'concluido' : current.status === 'concluido' ? 'em_andamento' : current.status,
       completedDate: value ? (current.completedDate ?? effectiveDoneDate) : null,
+      ...(nextBreakdownItems !== current.breakdownItems
+        ? { breakdownItems: nextBreakdownItems }
+        : {}),
     };
-    const kids = childrenMap[id] ?? [];
     for (const kid of kids) {
       applyDownward(kid.id, value);
     }
@@ -283,28 +620,8 @@ export function toggleWorkItemCompletion(
   applyDownward(targetId, desired);
 
   // 2. Propagate upward to ancestors
-  let cursorParentId = target.parentId;
-  while (cursorParentId && updatedMap[cursorParentId]) {
-    const siblings = (childrenMap[cursorParentId] ?? []).map((c) => updatedMap[c.id]);
-    const allDone = siblings.length > 0 && siblings.every((s) => s.completed);
-    const anyDone = siblings.some((s) => s.completed || s.status === 'em_andamento');
-    const parent = updatedMap[cursorParentId];
-    updatedMap[cursorParentId] = {
-      ...parent,
-      completed: allDone,
-      status: allDone
-        ? 'concluido'
-        : anyDone
-          ? 'em_andamento'
-          : parent.status === 'concluido'
-            ? 'pendente'
-            : parent.status,
-      completedDate: allDone ? (parent.completedDate ?? effectiveDoneDate) : null,
-    };
-    cursorParentId = parent.parentId;
-  }
-
-  return items.map((item) => updatedMap[item.id]);
+  const afterDownward = items.map((item) => updatedMap[item.id]);
+  return reconcileAncestorCompletion(afterDownward, [target.parentId], completedDateISO);
 }
 
 /**

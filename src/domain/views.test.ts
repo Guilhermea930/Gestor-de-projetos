@@ -3,14 +3,19 @@ import assert from 'node:assert/strict';
 import { INITIAL_ITEMS, INITIAL_LISTS, TODAY_ISO } from '../data/seed';
 import { buildTreeMaps, computeAllProgress } from './hierarchy';
 import {
+  buildCollapsedNodesMap,
   buildGanttRows,
+  collectExpandableItemIds,
+  computeBreakdownGanttSegments,
   computeGanttItemSpan,
   computeGanttTimeline,
   countOverviewDeadlines,
   filterOverviewDemands,
   getEffectiveItemStatus,
+  getVisibleBreakdownItems,
   groupItemsByKanban,
   rescheduleGanttSpan,
+  updateCollapsedNodesMap,
 } from './views';
 
 test('getEffectiveItemStatus treats completed items as concluido and preserves encerrado', () => {
@@ -188,4 +193,112 @@ test('rescheduleGanttSpan moves bars preserving duration, clamps start/end resiz
     }),
     { startDate: '2026-11-25', dueDate: '2026-11-25' }
   );
+});
+
+test('getVisibleBreakdownItems, collectExpandableItemIds, and buildCollapsedNodesMap handle nested assentamentos and children', () => {
+  const cronogramaItems = INITIAL_ITEMS.filter((i) => i.listId === 'list-cronograma');
+  const withBreakdowns = cronogramaItems.map((it, idx) =>
+    idx === 1
+      ? {
+          ...it,
+          breakdownEnabled: true,
+          breakdownItems: [
+            { id: 'b-1', title: 'Levantamento', weight: 30, completed: true },
+            { id: 'b-2', title: 'Execução', weight: 50, completed: false },
+            { id: 'b-3', title: 'Validação', weight: 20, completed: false },
+          ],
+        }
+      : it
+  );
+
+  const taskWithBreakdown = withBreakdowns[1];
+  const etapa = withBreakdowns[0];
+
+  assert.equal(getVisibleBreakdownItems(taskWithBreakdown, false).length, 3);
+  assert.equal(getVisibleBreakdownItems(taskWithBreakdown, true).length, 0);
+  assert.equal(
+    getVisibleBreakdownItems({ ...etapa, breakdownEnabled: true, breakdownItems: taskWithBreakdown.breakdownItems }, false).length,
+    0
+  );
+
+  const expandableIds = collectExpandableItemIds(withBreakdowns);
+  assert.deepEqual(expandableIds, [etapa.id, taskWithBreakdown.id]);
+
+  const collapsedAll = buildCollapsedNodesMap(expandableIds, true);
+  assert.deepEqual(collapsedAll, { [etapa.id]: true, [taskWithBreakdown.id]: true });
+  assert.deepEqual(buildCollapsedNodesMap(expandableIds, false), {});
+
+  const collapsedWithOtherList = updateCollapsedNodesMap(
+    { 'other-list-item': true },
+    expandableIds,
+    true
+  );
+  assert.deepEqual(collapsedWithOtherList, {
+    'other-list-item': true,
+    [etapa.id]: true,
+    [taskWithBreakdown.id]: true,
+  });
+
+  const expandedTargetListOnly = updateCollapsedNodesMap(
+    collapsedWithOtherList,
+    expandableIds,
+    false
+  );
+  assert.deepEqual(expandedTargetListOnly, {
+    'other-list-item': true,
+  });
+});
+
+test('computeBreakdownGanttSegments and buildGanttRows render proportional nested assentamentos and respect collapse state', () => {
+  const cronogramaList = INITIAL_LISTS.filter((l) => l.id === 'list-cronograma');
+  const cronogramaItems = INITIAL_ITEMS.filter((i) => i.listId === 'list-cronograma');
+  const targetTask = cronogramaItems.find((i) => i.itemType === 'tarefa')!;
+
+  const breakdowns = [
+    { id: 'b-1', title: 'Levantamento', weight: 30, completed: true },
+    { id: 'b-2', title: 'Execução', weight: 50, completed: false },
+    { id: 'b-3', title: 'Validação', weight: 20, completed: false },
+  ];
+
+  const segments = computeBreakdownGanttSegments(breakdowns);
+  assert.equal(segments.length, 3);
+  assert.ok(Math.abs(segments[0].startRatio - 0) < 1e-6);
+  assert.ok(Math.abs(segments[0].widthRatio - 0.3) < 1e-6);
+  assert.ok(Math.abs(segments[1].startRatio - 0.3) < 1e-6);
+  assert.ok(Math.abs(segments[1].widthRatio - 0.5) < 1e-6);
+  assert.ok(Math.abs(segments[2].startRatio - 0.8) < 1e-6);
+  assert.ok(Math.abs(segments[2].widthRatio - 0.2) < 1e-6);
+
+  const itemsWithBreakdowns = cronogramaItems.map((it) =>
+    it.id === targetTask.id
+      ? { ...it, breakdownEnabled: true, breakdownItems: breakdowns }
+      : it
+  );
+  const allWithBreakdowns = INITIAL_ITEMS.map((it) =>
+    it.id === targetTask.id
+      ? { ...it, breakdownEnabled: true, breakdownItems: breakdowns }
+      : it
+  );
+
+  const expandedRows = buildGanttRows({
+    lists: cronogramaList,
+    items: itemsWithBreakdowns,
+    allItems: allWithBreakdowns,
+    collapsedIds: {},
+  });
+  const breakdownRows = expandedRows.filter((r) => r.kind === 'breakdown');
+  assert.equal(breakdownRows.length, 3);
+  assert.equal(expandedRows.length, 7); // 1 list + 1 etapa + 2 tarefas + 3 assentamentos
+
+  const taskRow = expandedRows.find((r) => r.kind === 'item' && r.item.id === targetTask.id);
+  assert.ok(taskRow && taskRow.kind === 'item' && taskRow.hasBreakdown === true && taskRow.hasChildren === false);
+
+  const collapsedTaskRows = buildGanttRows({
+    lists: cronogramaList,
+    items: itemsWithBreakdowns,
+    allItems: allWithBreakdowns,
+    collapsedIds: { [targetTask.id]: true },
+  });
+  assert.equal(collapsedTaskRows.filter((r) => r.kind === 'breakdown').length, 0);
+  assert.equal(collapsedTaskRows.length, 4);
 });

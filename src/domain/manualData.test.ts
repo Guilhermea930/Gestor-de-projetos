@@ -1,15 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   ACTIVITY_FIELD_GLOSSARY,
   APP_VERSION,
   LIST_TYPE_RULES,
   MANUAL_FAQ_ITEMS,
   MANUAL_ROLE_PROFILES,
+  MANUAL_SCREENSHOTS,
   MANUAL_SECTIONS,
   PERMISSION_MATRIX_ROWS,
   SPREADSHEET_MOLDE_COLUMNS,
   filterManualContent,
+  getManualScreenshotsBySection,
   normalizeManualQuery,
 } from './manualData';
 
@@ -58,3 +62,26 @@ test('filterManualContent matches multi-word queries and returns empty state for
   assert.equal(miss.matchedGlossaryItems.length, 0);
   assert.equal(miss.matchedFaqItems.length, 0);
 });
+
+test('MANUAL_SCREENSHOTS maps valid sections, existing public assets, and integrates with search', () => {
+  const validSectionIds = new Set(MANUAL_SECTIONS.map((s) => s.id));
+  const seenIds = new Set<string>();
+  assert.equal(MANUAL_SCREENSHOTS.length, 8);
+
+  for (const shot of MANUAL_SCREENSHOTS) {
+    assert.ok(!seenIds.has(shot.id), `Duplicate screenshot id: ${shot.id}`);
+    seenIds.add(shot.id);
+    assert.ok(validSectionIds.has(shot.sectionId), `Invalid sectionId: ${shot.sectionId}`);
+    assert.ok(shot.highlights.length >= 2);
+    assert.ok(shot.imageSrc.startsWith('/manual-prints/'));
+    const diskPath = path.resolve(process.cwd(), 'public', shot.imageSrc.replace(/^\//, ''));
+    assert.equal(fs.existsSync(diskPath), true, `Missing screenshot asset on disk: ${diskPath}`);
+  }
+
+  assert.equal(getManualScreenshotsBySection('visualizacoes-progresso').length, 2);
+  assert.equal(getManualScreenshotsBySection('glossario-campos').length, 2);
+
+  const ganttSearch = filterManualContent('sub-barras proporcionais');
+  assert.ok(ganttSearch.matchedSectionIds.includes('visualizacoes-progresso'));
+});
+

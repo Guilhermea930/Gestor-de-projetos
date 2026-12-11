@@ -45,6 +45,7 @@ import {
 import { FocalPointsView, type FocalPointRow } from './FocalPointsView';
 import { OverviewDemandsFilterBar } from './OverviewDemandsFilterBar';
 import { OverviewReportModal } from './OverviewReportModal';
+import { HoverTooltip } from './HoverTooltip';
 import { ProjectFolderIcon } from './ProjectFolderIcon';
 import {
   ITEM_TYPE_LABEL,
@@ -190,11 +191,16 @@ export function TeamView({
   });
 
   const tabClass = (isActive: boolean) =>
-    `px-3 py-2.5 text-[12px] flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+    `px-3 py-2.5 flex items-center justify-center border-b-2 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA] ${
       isActive
-        ? 'border-[#18191C] dark:border-[#2563EB] text-[#111827] dark:text-[#F1F5F9] font-semibold'
-        : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] font-medium'
+        ? 'border-[#18191C] dark:border-[#2563EB] text-[#111827] dark:text-[#F1F5F9]'
+        : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
     }`;
+
+  const projectsTabLabel = `${isAssistente ? 'Minhas Demandas' : 'Projetos e Demandas'} (${
+    isAssistente ? stats.visibleItems.length : stats.totalProjects
+  })`;
+  const focalPointsTabLabel = `Pontos Focais (${teamFocalPoints.length})`;
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
@@ -202,88 +208,93 @@ export function TeamView({
       <div
         role="tablist"
         aria-label="Abas da equipe"
-        className="px-3 sm:px-4 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-3 shrink-0 overflow-x-auto"
+        className="relative z-20 px-3 sm:px-4 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] flex flex-wrap items-center justify-between gap-3 shrink-0"
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {showOverview && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveTab === 'overview'}
-              onClick={() => onChangeTab('overview')}
-              className={tabClass(effectiveTab === 'overview')}
-            >
-              <Info className="w-3.5 h-3.5" />
-              <span>Overview</span>
-            </button>
+            <HoverTooltip label="Overview" align="left">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'overview'}
+                aria-label="Overview"
+                onClick={() => onChangeTab('overview')}
+                className={tabClass(effectiveTab === 'overview')}
+              >
+                <Info className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </HoverTooltip>
           )}
 
           {isGestor && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveTab === 'painel'}
-              onClick={() => onChangeTab('painel')}
-              data-testid="team-panel-tab"
-              className={tabClass(effectiveTab === 'painel')}
-            >
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>Painel da Equipe</span>
-            </button>
+            <HoverTooltip label="Painel da Equipe" align="left">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'painel'}
+                aria-label="Painel da Equipe"
+                onClick={() => onChangeTab('painel')}
+                data-testid="team-panel-tab"
+                className={tabClass(effectiveTab === 'painel')}
+              >
+                <BarChart3 className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </HoverTooltip>
           )}
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={effectiveTab === 'projetos'}
-            onClick={() => onChangeTab('projetos')}
-            className={tabClass(effectiveTab === 'projetos')}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>{isAssistente ? 'Minhas Demandas' : 'Projetos e Demandas'}</span>
-            <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-              ({isAssistente ? stats.visibleItems.length : stats.totalProjects})
-            </span>
-          </button>
-
-          {isAssistente && (
+          <HoverTooltip label={projectsTabLabel} align="left">
             <button
               type="button"
               role="tab"
-              aria-selected={effectiveTab === 'pontos_focais'}
-              onClick={() => onChangeTab('pontos_focais')}
-              className={tabClass(effectiveTab === 'pontos_focais')}
+              aria-selected={effectiveTab === 'projetos'}
+              aria-label={projectsTabLabel}
+              onClick={() => onChangeTab('projetos')}
+              className={tabClass(effectiveTab === 'projetos')}
             >
-              <Users className="w-3.5 h-3.5" />
-              <span>Pontos Focais</span>
-              <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-                ({teamFocalPoints.length})
-              </span>
+              <Layers className="w-4 h-4" aria-hidden="true" />
             </button>
+          </HoverTooltip>
+
+          {isAssistente && (
+            <HoverTooltip label={focalPointsTabLabel} align="left">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'pontos_focais'}
+                aria-label={focalPointsTabLabel}
+                onClick={() => onChangeTab('pontos_focais')}
+                className={tabClass(effectiveTab === 'pontos_focais')}
+              >
+                <Users className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </HoverTooltip>
           )}
         </div>
 
         {isGestor && (
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 py-1.5">
             {onOpenEditTeam && (
+              <HoverTooltip label="Editar Equipe" align="right">
+                <button
+                  type="button"
+                  onClick={() => onOpenEditTeam(team.id)}
+                  aria-label={`Editar equipe ${team.name}`}
+                  className="h-7 w-7 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA]"
+                >
+                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </HoverTooltip>
+            )}
+            <HoverTooltip label="Novo Projeto" align="right">
               <button
                 type="button"
-                onClick={() => onOpenEditTeam(team.id)}
-                aria-label={`Editar equipe ${team.name}`}
-                className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                onClick={() => onOpenCreateProject(team.id)}
+                aria-label="Novo Projeto"
+                className="h-7 w-7 inline-flex items-center justify-center border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] hover:text-[#111827] dark:hover:text-[#F8FAFC] rounded-[4px] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:focus-visible:ring-[#60A5FA]"
               >
-                <Pencil className="w-3 h-3" />
-                <span>Editar Equipe</span>
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onOpenCreateProject(team.id)}
-              className="px-2.5 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="w-3 h-3" />
-              <span>Novo Projeto</span>
-            </button>
+            </HoverTooltip>
           </div>
         )}
       </div>

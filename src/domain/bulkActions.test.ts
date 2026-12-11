@@ -31,11 +31,22 @@ test('applyBulkStatusChange updates multiple items, enforces executor-only compl
     (i) => i.id !== 't-4' && getDependencySummary(i.id, INITIAL_ITEMS, initialById, initialProgress).isBlocked
   );
   assert.ok(rawBlocked, 'Expected a genuinely blocked item in INITIAL_ITEMS');
-  const itemsWithExecutor = INITIAL_ITEMS.map((it) =>
-    it.id === 't-3' || it.id === 't-4' || it.id === rawBlocked.id
-      ? { ...it, assigneeId: gestor.id }
-      : it
-  );
+  const itemsWithExecutor = INITIAL_ITEMS.map((it) => {
+    if (it.id === 'et-1') {
+      return { ...it, checklist: it.checklist.map((c) => ({ ...c, completed: true })) };
+    }
+    if (it.id === 't-3') {
+      return {
+        ...it,
+        assigneeId: gestor.id,
+        checklist: it.checklist.map((c) => ({ ...c, completed: true })),
+      };
+    }
+    if (it.id === 't-4' || it.id === rawBlocked.id) {
+      return { ...it, assigneeId: gestor.id };
+    }
+    return it;
+  });
   const progressMap = computeAllProgress(itemsWithExecutor);
   const itemsById = Object.fromEntries(itemsWithExecutor.map((i) => [i.id, i]));
   const externallyBlockedItem = itemsById[rawBlocked.id];
@@ -315,3 +326,48 @@ test('applyBulkDelete deletes selected items with descendants and cleans danglin
   });
   assert.equal(deniedAssist.deletedIds.size, 0);
 });
+
+test('applyBulkStatusChange blocks bulk completion when mandatory checklist is pending while allowing non-completion transitions', () => {
+  // In INITIAL_ITEMS, t-3 has 1 unchecked checklist item (chk-t3-2)
+  const itemsForGestor = INITIAL_ITEMS.map((it) =>
+    it.id === 't-3' ? { ...it, assigneeId: gestor.id } : it
+  );
+  const progressMap = computeAllProgress(itemsForGestor);
+
+  const blockedRes = applyBulkStatusChange({
+    items: itemsForGestor,
+    selectedIds: ['t-3'],
+    nextStatus: 'concluido',
+    user: gestor,
+    projectsById,
+    progressMap,
+    completedDateISO: '2026-12-09',
+  });
+  assert.equal(blockedRes.updatedIds.length, 0);
+  assert.deepEqual(blockedRes.skippedBlockedIds, ['t-3']);
+  assert.equal(blockedRes.nextItems.find((i) => i.id === 't-3')?.completed, false);
+
+  // Moving to 'revisao' or 'encerrado' is still permitted even with pending checklist items
+  const reviewRes = applyBulkStatusChange({
+    items: itemsForGestor,
+    selectedIds: ['t-3'],
+    nextStatus: 'revisao',
+    user: gestor,
+    projectsById,
+    progressMap,
+  });
+  assert.deepEqual(reviewRes.updatedIds, ['t-3']);
+  assert.equal(reviewRes.nextItems.find((i) => i.id === 't-3')?.status, 'revisao');
+
+  const closedRes = applyBulkStatusChange({
+    items: itemsForGestor,
+    selectedIds: ['t-3'],
+    nextStatus: 'encerrado',
+    user: gestor,
+    projectsById,
+    progressMap,
+  });
+  assert.deepEqual(closedRes.updatedIds, ['t-3']);
+  assert.equal(closedRes.nextItems.find((i) => i.id === 't-3')?.status, 'encerrado');
+});
+

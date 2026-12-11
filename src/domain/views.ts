@@ -1,4 +1,5 @@
 import type {
+  BreakdownItem,
   ComputedProgress,
   DueFilter,
   ItemStatus,
@@ -383,6 +384,92 @@ export function computeGanttTimeline(params: {
   };
 }
 
+export function getVisibleBreakdownItems(
+  item: Pick<WorkItem, 'itemType' | 'breakdownEnabled' | 'breakdownItems'>,
+  hasChildren: boolean
+): BreakdownItem[] {
+  if (
+    hasChildren ||
+    item.itemType === 'etapa' ||
+    !item.breakdownEnabled ||
+    !Array.isArray(item.breakdownItems) ||
+    item.breakdownItems.length === 0
+  ) {
+    return [];
+  }
+  return item.breakdownItems;
+}
+
+export function collectExpandableItemIds(items: WorkItem[]): string[] {
+  const { childrenMap } = buildTreeMaps(items);
+  const expandableIds: string[] = [];
+  for (const item of items) {
+    const hasChildren = (childrenMap[item.id]?.length ?? 0) > 0;
+    const hasBreakdown = getVisibleBreakdownItems(item, hasChildren).length > 0;
+    if (hasChildren || hasBreakdown) {
+      expandableIds.push(item.id);
+    }
+  }
+  return expandableIds;
+}
+
+export function buildCollapsedNodesMap(
+  expandableIds: string[],
+  collapsed: boolean
+): Record<string, boolean> {
+  if (!collapsed) return {};
+  const next: Record<string, boolean> = {};
+  for (const id of expandableIds) {
+    next[id] = true;
+  }
+  return next;
+}
+
+export function updateCollapsedNodesMap(
+  prev: Record<string, boolean>,
+  targetIds: string[],
+  collapsed: boolean
+): Record<string, boolean> {
+  const next: Record<string, boolean> = { ...prev };
+  for (const id of targetIds) {
+    if (collapsed) {
+      next[id] = true;
+    } else {
+      delete next[id];
+    }
+  }
+  return next;
+}
+
+export interface BreakdownGanttSegment {
+  item: BreakdownItem;
+  startRatio: number;
+  widthRatio: number;
+}
+
+export function computeBreakdownGanttSegments(
+  breakdownItems: BreakdownItem[]
+): BreakdownGanttSegment[] {
+  if (breakdownItems.length === 0) return [];
+  const weights = breakdownItems.map((b) =>
+    typeof b.weight === 'number' && Number.isFinite(b.weight) && b.weight > 0 ? b.weight : 1
+  );
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+  if (totalWeight <= 0) return [];
+
+  let cursor = 0;
+  return breakdownItems.map((item, idx) => {
+    const widthRatio = weights[idx] / totalWeight;
+    const startRatio = cursor;
+    cursor += widthRatio;
+    return {
+      item,
+      startRatio,
+      widthRatio,
+    };
+  });
+}
+
 export type GanttRow =
   | {
       kind: 'list';
@@ -394,8 +481,20 @@ export type GanttRow =
       item: WorkItem;
       depth: number;
       hasChildren: boolean;
+      hasBreakdown: boolean;
       isCollapsed: boolean;
       span: GanttSpan;
+    }
+  | {
+      kind: 'breakdown';
+      parentItem: WorkItem;
+      breakdown: BreakdownItem;
+      index: number;
+      totalCount: number;
+      depth: number;
+      parentSpan: GanttSpan;
+      segmentStartRatio: number;
+      segmentWidthRatio: number;
     };
 
 export function buildGanttRows(params: {
@@ -426,6 +525,8 @@ export function buildGanttRows(params: {
     const visit = (item: WorkItem, depth: number) => {
       const children = childrenMap[item.id] ?? [];
       const hasChildren = children.length > 0;
+      const visibleBreakdowns = getVisibleBreakdownItems(item, hasChildren);
+      const hasBreakdown = visibleBreakdowns.length > 0;
       const isCollapsed = Boolean(collapsedIds[item.id]);
       const span = computeGanttItemSpan(item.id, allById, allChildrenMap);
 
@@ -434,13 +535,31 @@ export function buildGanttRows(params: {
         item,
         depth,
         hasChildren,
+        hasBreakdown,
         isCollapsed,
         span,
       });
 
       if (!isCollapsed) {
-        for (const child of children) {
-          visit(child, depth + 1);
+        if (hasChildren) {
+          for (const child of children) {
+            visit(child, depth + 1);
+          }
+        } else if (hasBreakdown) {
+          const segments = computeBreakdownGanttSegments(visibleBreakdowns);
+          segments.forEach((seg, idx) => {
+            rows.push({
+              kind: 'breakdown',
+              parentItem: item,
+              breakdown: seg.item,
+              index: idx,
+              totalCount: segments.length,
+              depth: depth + 1,
+              parentSpan: span,
+              segmentStartRatio: seg.startRatio,
+              segmentWidthRatio: seg.widthRatio,
+            });
+          });
         }
       }
     };
