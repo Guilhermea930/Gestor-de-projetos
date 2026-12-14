@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isoToBR } from '../utils/dateInput';
+import { DateInputBR } from './DateInputBR';
 import {
   AlertTriangle,
   ArrowRight,
@@ -82,7 +84,7 @@ import {
   MAX_PERSISTED_ATTACHMENT_BYTES,
   downloadResourceUrl,
   isSafeResourceUrl,
-  readFileAsDataUrl,
+  prepareSafeAttachmentUpload,
   validateAttachmentFile,
 } from '../domain/security';
 import {
@@ -407,14 +409,15 @@ export function ActionDrawer({
     setAttachError('');
     setIsUploadingAttach(true);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      const kb = Math.max(1, Math.round(file.size / 1024));
-      const sizeLabel = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+      const prepared = await prepareSafeAttachmentUpload(file, {
+        maxBytes: MAX_PERSISTED_ATTACHMENT_BYTES,
+        maxLabel: '450 KB',
+      });
       onAddAttachment(item.id, {
-        name: file.name,
-        fileType: check.ext,
-        sizeLabel,
-        url: dataUrl,
+        name: prepared.safeName,
+        fileType: prepared.fileType,
+        sizeLabel: prepared.sizeLabel,
+        url: prepared.dataUrl,
       });
     } catch (err) {
       setAttachError(
@@ -984,13 +987,13 @@ export function ActionDrawer({
               <label htmlFor="drawer-startdate" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
                 Data de início
               </label>
-              <input
+              <DateInputBR
                 id="drawer-startdate"
-                type="date"
                 disabled={!allowScheduleEdit}
                 value={item.startDate ?? ''}
-                onChange={(e) => {
-                  const nextStart = e.target.value || null;
+                ariaLabel="Data de início"
+                onChange={(val) => {
+                  const nextStart = val || null;
                   const patch: Partial<WorkItem> = { startDate: nextStart };
                   if (nextStart && item.dueDate && nextStart > item.dueDate) {
                     patch.dueDate = nextStart;
@@ -999,7 +1002,9 @@ export function ActionDrawer({
                     item.id,
                     patch,
                     'Início atualizado',
-                    nextStart ? `Data de início definida para ${nextStart}.` : 'Data de início removida.'
+                    nextStart
+                      ? `Data de início definida para ${isoToBR(nextStart)}.`
+                      : 'Data de início removida.'
                   );
                 }}
                 className="w-full px-2 py-1.5 text-[12px] font-mono bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
@@ -1012,13 +1017,13 @@ export function ActionDrawer({
             <label htmlFor="drawer-duedate" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
               {item.itemType === 'marco' ? 'Data do marco' : 'Vencimento / Término'}
             </label>
-            <input
+            <DateInputBR
               id="drawer-duedate"
-              type="date"
               disabled={!allowScheduleEdit}
               value={item.dueDate ?? ''}
-              onChange={(e) => {
-                const nextDate = e.target.value || null;
+              ariaLabel={item.itemType === 'marco' ? 'Data do marco' : 'Vencimento / Término'}
+              onChange={(val) => {
+                const nextDate = val || null;
                 const patch: Partial<WorkItem> = { dueDate: nextDate };
                 if (nextDate && item.startDate && item.startDate > nextDate) {
                   patch.startDate = nextDate;
@@ -1027,7 +1032,9 @@ export function ActionDrawer({
                   item.id,
                   patch,
                   'Prazo atualizado',
-                  nextDate ? `Vencimento definido para ${nextDate}.` : 'Data de vencimento removida.'
+                  nextDate
+                    ? `Vencimento definido para ${isoToBR(nextDate)}.`
+                    : 'Data de vencimento removida.'
                 );
               }}
               className="w-full px-2 py-1.5 text-[12px] font-mono bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
@@ -1040,12 +1047,12 @@ export function ActionDrawer({
               <label htmlFor="drawer-completeddate" className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1">
                 Data de finalização
               </label>
-              <input
+              <DateInputBR
                 id="drawer-completeddate"
-                type="date"
                 disabled={!allowOperational}
                 value={draftCompletedDate}
-                onChange={(e) => handleCompletedDateChange(e.target.value)}
+                ariaLabel="Data de finalização"
+                onChange={(val) => handleCompletedDateChange(val)}
                 onBlur={() => {
                   if (draftCompletedDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(draftCompletedDate)) {
                     setDraftCompletedDate(item.completedDate ?? '');

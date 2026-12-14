@@ -46,6 +46,7 @@ import { FocalPointsView, type FocalPointRow } from './FocalPointsView';
 import { OverviewDemandsFilterBar } from './OverviewDemandsFilterBar';
 import { OverviewReportModal } from './OverviewReportModal';
 import { HoverTooltip } from './HoverTooltip';
+import { DateInputBR } from './DateInputBR';
 import { ProjectFolderIcon } from './ProjectFolderIcon';
 import {
   ITEM_TYPE_LABEL,
@@ -744,15 +745,17 @@ export function TeamView({
                 </div>
 
                 {panelPreset !== 'desde_sempre' && (
-                  <input
-                    type="date"
-                    aria-label="Data de referência do painel"
-                    value={panelRefDate}
-                    onChange={(e) => {
-                      if (e.target.value) setPanelRefDate(e.target.value);
-                    }}
-                    className="px-2.5 py-1.5 text-[11px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]"
-                  />
+                  <div className="w-[132px]">
+                    <DateInputBR
+                      ariaLabel="Data de referência do painel"
+                      value={panelRefDate}
+                      allowClear={false}
+                      onChange={(val) => {
+                        if (val) setPanelRefDate(val);
+                      }}
+                      className="w-full px-2.5 py-1.5 text-[11px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]"
+                    />
+                  </div>
                 )}
               </div>
             </div>

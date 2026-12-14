@@ -94,11 +94,243 @@ const MAX_SPREADSHEET_ITEMS = 100;
 
 function normalizeHeaderKey(raw: string): string {
   return raw
+    .replace(/[\uFEFF\u200B-\u200D\u2060]/g, '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .toUpperCase()
-    .replace(/[\s\-]+/g, '_');
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function isBreakdownHeaderKey(normKey: string): boolean {
+  return (
+    normKey === 'ASSENTAMENTOS' ||
+    normKey === 'ASSENTAMENTO' ||
+    normKey.includes('ASSENTAMENT') ||
+    normKey === 'DESDOBRAMENTOS' ||
+    normKey === 'DESDOBRAMENTO' ||
+    normKey === 'BREAKDOWNS' ||
+    normKey === 'BREAKDOWN' ||
+    normKey === 'SUBITENS' ||
+    normKey === 'SUB_ITENS'
+  );
+}
+
+function extractBreakdownCellFromRow(byNormKey: Record<string, unknown>): unknown {
+  if (byNormKey.ASSENTAMENTOS !== undefined) return byNormKey.ASSENTAMENTOS;
+  if (byNormKey.ASSENTAMENTO !== undefined) return byNormKey.ASSENTAMENTO;
+  for (const [key, val] of Object.entries(byNormKey)) {
+    if (isBreakdownHeaderKey(key) && String(val ?? '').trim() !== '') {
+      return val;
+    }
+  }
+  return '';
+}
+
+function countDelimiterOutsideQuotes(line: string, delim: string): number {
+  let count = 0;
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (!inQuotes && ch === delim) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function parseCsvMatrix(text: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"' && field.length === 0) {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field);
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows;
+}
+
+/**
+ * Converte conteúdo textual CSV (UTF-8 com ou sem BOM, separador ';', ',' ou '\t',
+ * diretiva 'sep=;' do Excel, linhas vazias no topo e colunas extras na última coluna ASSENTAMENTOS)
+ * em objetos indexados pelos cabeçalhos do molde.
+ */
+export function parseCsvTextToRows(rawText: string): Record<string, unknown>[] {
+  const cleaned = rawText
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+
+  const rawLines = cleaned.split('\n');
+  let startLineIdx = 0;
+  let forcedDelimiter: string | null = null;
+
+  // Ignorar linhas iniciais vazias e detectar diretiva Excel "sep=;"
+  while (startLineIdx < rawLines.length) {
+    const trimmed = rawLines[startLineIdx].trim();
+    if (!trimmed) {
+      startLineIdx += 1;
+      continue;
+    }
+    const sepMatch = /^sep\s*=\s*([;,\t|])$/i.exec(trimmed);
+    if (sepMatch) {
+      forcedDelimiter = sepMatch[1];
+      startLineIdx += 1;
+      continue;
+    }
+    break;
+  }
+
+  const effectiveText = rawLines.slice(startLineIdx).join('\n');
+  if (!effectiveText.trim()) return [];
+
+  const knownHeaderSet = new Set<string>([...SPREADSHEET_MOLDE_HEADERS, 'CHECKLIST']);
+
+  const scoreDelimiterOnHeaders = (delim: string): number => {
+    const sampleLines = rawLines
+      .slice(startLineIdx)
+      .filter((line) => line.trim().length > 0)
+      .slice(0, 10);
+    let best = 0;
+    for (const line of sampleLines) {
+      const parsedRow = parseCsvMatrix(line, delim)[0] ?? [];
+      const matches = parsedRow
+        .map((cell) => normalizeHeaderKey(cell))
+        .filter((cell) => knownHeaderSet.has(cell) || isBreakdownHeaderKey(cell)).length;
+      if (matches > best) best = matches;
+    }
+    return best;
+  };
+
+  // Escolher delimitador priorizando o que reconhece mais cabeçalhos oficiais do molde
+  // (evita que muitas vírgulas dentro da coluna ASSENTAMENTOS confundam um CSV separado por ';')
+  let delimiter = forcedDelimiter;
+  if (!delimiter) {
+    const candidates: Array<{ delim: string; headerMatches: number }> = [
+      { delim: ';', headerMatches: scoreDelimiterOnHeaders(';') },
+      { delim: ',', headerMatches: scoreDelimiterOnHeaders(',') },
+      { delim: '\t', headerMatches: scoreDelimiterOnHeaders('\t') },
+    ];
+    candidates.sort((a, b) => b.headerMatches - a.headerMatches);
+
+    if (candidates[0].headerMatches >= 2) {
+      delimiter = candidates[0].delim;
+    } else {
+      const firstNonEmpty =
+        rawLines.slice(startLineIdx).find((line) => line.trim().length > 0) ?? '';
+      const semiCount = countDelimiterOutsideQuotes(firstNonEmpty, ';');
+      const commaCount = countDelimiterOutsideQuotes(firstNonEmpty, ',');
+      const tabCount = countDelimiterOutsideQuotes(firstNonEmpty, '\t');
+      if (tabCount > semiCount && tabCount > commaCount) {
+        delimiter = '\t';
+      } else if (semiCount > 0 && semiCount >= commaCount) {
+        delimiter = ';';
+      } else {
+        delimiter = ',';
+      }
+    }
+  }
+
+  const matrix = parseCsvMatrix(effectiveText, delimiter);
+  if (matrix.length === 0) return [];
+
+  let headerRowIdx = -1;
+  for (let i = 0; i < Math.min(matrix.length, 10); i += 1) {
+    const normalizedCells = matrix[i].map((cell) => normalizeHeaderKey(cell));
+    const matches = normalizedCells.filter(
+      (cell) => knownHeaderSet.has(cell) || isBreakdownHeaderKey(cell)
+    ).length;
+    if (matches >= 2) {
+      headerRowIdx = i;
+      break;
+    }
+  }
+  if (headerRowIdx === -1) {
+    headerRowIdx = matrix.findIndex((r) => r.some((cell) => cell.trim().length > 0));
+  }
+  if (headerRowIdx === -1) return [];
+
+  const rawHeaders = matrix[headerRowIdx].map((h) => h.replace(/^\uFEFF/, '').trim());
+  // Remover colunas vazias sobressalentes no final do cabeçalho (ex.: "ASSENTAMENTOS;;;")
+  let lastNonEmptyHeaderIdx = rawHeaders.length - 1;
+  while (lastNonEmptyHeaderIdx >= 0 && !rawHeaders[lastNonEmptyHeaderIdx]) {
+    lastNonEmptyHeaderIdx -= 1;
+  }
+  if (lastNonEmptyHeaderIdx < 0) return [];
+
+  const headers = rawHeaders.slice(0, lastNonEmptyHeaderIdx + 1);
+  const lastHeaderKey = headers[headers.length - 1];
+  const lastHeaderNorm = normalizeHeaderKey(lastHeaderKey);
+  const lastIsBreakdown = isBreakdownHeaderKey(lastHeaderNorm);
+  const lastIsChecklist = lastHeaderNorm === 'CHECKLIST';
+
+  const result: Record<string, unknown>[] = [];
+  for (let r = headerRowIdx + 1; r < matrix.length; r += 1) {
+    const cells = matrix[r];
+    if (!cells.some((c) => c.trim().length > 0)) continue;
+
+    const obj: Record<string, unknown> = {};
+    for (let c = 0; c < headers.length; c += 1) {
+      const key = headers[c] || `__EMPTY_${c}`;
+      obj[key] = cells[c] ?? '';
+    }
+
+    // Se o usuário separou itens em ASSENTAMENTOS ou CHECKLIST usando o próprio delimitador ';'
+    // sem aspas em um CSV separado por ';', recuperar as células extras que transbordaram
+    if (cells.length > headers.length && (lastIsBreakdown || lastIsChecklist)) {
+      const overflowParts = cells
+        .slice(headers.length)
+        .map((part) => part.trim())
+        .filter(Boolean);
+      if (overflowParts.length > 0) {
+        const baseVal = String(obj[lastHeaderKey] ?? '').trim();
+        const joiner = lastIsBreakdown ? ', ' : '; ';
+        obj[lastHeaderKey] = [baseVal, ...overflowParts].filter(Boolean).join(joiner);
+      }
+    }
+
+    result.push(obj);
+  }
+
+  return result;
 }
 
 function normalizeToken(raw: string): string {
@@ -244,7 +476,7 @@ function parseBreakdownCell(raw: unknown): string[] {
   const str = String(raw ?? '').trim();
   if (!str) return [];
   return str
-    .split(/[,\n]+/)
+    .split(/[,;\n|]+/)
     .map((part) => part.trim().slice(0, 200))
     .filter(Boolean)
     .slice(0, 50);
@@ -280,9 +512,12 @@ export function parseSpreadsheetRowsToBlueprints(
   }
 
   // Verificação estrita do molde oficial: exige no mínimo TIPO e NOME + pelo menos 2 colunas canônicas do molde
-  // (também aceita a coluna legada CHECKLIST para compatibilidade com planilhas já baixadas)
+  // (também aceita a coluna legada CHECKLIST e variações de cabeçalho para ASSENTAMENTOS)
   const recognizedHeaders = new Set<string>([...SPREADSHEET_MOLDE_HEADERS, 'CHECKLIST']);
-  const canonicalMatches = Array.from(recognizedHeaders).filter((h) => normalizedHeaders.has(h));
+  const hasBreakdownColumn = Array.from(normalizedHeaders).some((h) => isBreakdownHeaderKey(h));
+  const canonicalMatches = Array.from(recognizedHeaders).filter((h) =>
+    h === 'ASSENTAMENTOS' ? hasBreakdownColumn : normalizedHeaders.has(h)
+  );
   const hasRequiredCore = normalizedHeaders.has('TIPO') && normalizedHeaders.has('NOME');
   if (!hasRequiredCore || canonicalMatches.length < 4) {
     return {
@@ -328,7 +563,7 @@ export function parseSpreadsheetRowsToBlueprints(
     const rawDueCell = byNormKey.PRAZO_DIAS_OU_DATA;
     const description = String(byNormKey.DESCRICAO ?? '').trim().slice(0, 4000);
     const checklistTitles = parseChecklistCell(byNormKey.CHECKLIST);
-    const breakdownTitles = parseBreakdownCell(byNormKey.ASSENTAMENTOS ?? byNormKey.ASSENTAMENTO);
+    const breakdownTitles = parseBreakdownCell(extractBreakdownCellFromRow(byNormKey));
 
     // Ignorar linhas completamente em branco
     const hasAnyValue =
@@ -349,9 +584,16 @@ export function parseSpreadsheetRowsToBlueprints(
 
     const itemType = parseItemTypeCell(rawType);
     if (!itemType) {
-      errors.push(
-        `Linha ${rowNumber} ("${name}"): TIPO inválido ("${rawType || 'vazio'}"). Use Etapa, Tarefa ou Marco.`
-      );
+      const normalizedRawType = normalizeToken(rawType);
+      if (normalizedRawType.includes('assentament')) {
+        errors.push(
+          `Linha ${rowNumber} ("${name}"): Assentamentos não devem ser inseridos como linhas em TIPO. Preencha-os na coluna ASSENTAMENTOS da Tarefa/Marco correspondente, separados por vírgula.`
+        );
+      } else {
+        errors.push(
+          `Linha ${rowNumber} ("${name}"): TIPO inválido ("${rawType || 'vazio'}"). Use Etapa, Tarefa ou Marco.`
+        );
+      }
       return;
     }
 
@@ -531,6 +773,12 @@ export function parseSpreadsheetRowsToBlueprints(
     ),
     checklists: normalizedBlueprints.reduce((acc, i) => acc + i.checklistTitles.length, 0),
   };
+
+  if (!hasBreakdownColumn && summary.checklists > 0) {
+    warnings.push(
+      'Coluna legada CHECKLIST detectada: os itens foram importados como checklist. Para importar como assentamentos com ponderação automática (100%), renomeie a coluna para ASSENTAMENTOS.'
+    );
+  }
 
   return {
     ok: true,

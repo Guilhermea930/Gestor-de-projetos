@@ -48,7 +48,7 @@ O acesso ao MainProject é controlado por **5 perfis de usuário**, além da des
 1. **SuperAdmin (Administrador da Plataforma)**
    - Gerencia as **empresas (organizações)** cadastradas na plataforma.
    - Define a **data de validade do contrato**, o **limite de licenças operacionais** (Gestores, Operadores e Assistentes) e o **limite de licenças de Visualizadores**, além de poder ativar/desativar empresas e cadastrar o **Gestor inicial**.
-   - Atua na administração da plataforma, não na execução operacional interna dos projetos.
+   - Atua na administração da plataforma e pode entrar em qualquer empresa com privilégios plenos de gestão (incluindo exclusão de listas).
 
 2. **Gestor (Administrador da Empresa)**
    - Possui controle completo dentro da sua empresa.
@@ -58,12 +58,12 @@ O acesso ao MainProject é controlado por **5 perfis de usuário**, além da des
    - Gera **Status Report Executivo**, acompanha relatórios gerais/mensais, visualiza o **tempo total dedicado** em tarefas concluídas e gerencia os envios de **Relatório Diário por E-mail** da equipe.
 
 3. **Operador**
-   - Visualiza os projetos aos quais está vinculado.
+   - Visualiza os projetos aos quais está vinculado e pode **excluir listas** desses projetos mediante confirmação.
    - Pode atualizar campos operacionais (status, prioridade, descrição, checklist, assentamentos, timer, anexos, histórico manual) e **concluir ou reabrir** as atividades atribuídas a ele.
    - Pode criar, editar, duplicar e importar **Modelos de Cronograma** na Biblioteca de Modelos (não pode excluir modelos).
    - Pode usar a área de **Demandas Pessoais** e configurar seu próprio **Relatório Diário por E-mail**.
 
-   > **Operador Responsável de Projeto**: Um Gestor pode marcar um ou mais Operadores como **Responsáveis** de um projeto específico. Nesse projeto, o Operador Responsável recebe autonomia ampliada: pode editar todo o **Planejamento PMBOK**, criar/editar listas, gerenciar o ciclo de vida do cronograma (`Finalizar` / `Modificar`), editar estrutura/prazos/pesos/dependências, criar/excluir atividades, reatribuir responsáveis, clicar em **Assumir** e gerenciar pontos focais. Mesmo como Responsável de um projeto, continua sem permissão para criar/excluir equipes, criar/excluir projetos ou convidar usuários.
+   > **Operador Responsável de Projeto**: Um Gestor pode marcar um ou mais Operadores como **Responsáveis** de um projeto específico. Nesse projeto, o Operador Responsável recebe autonomia ampliada: pode editar todo o **Planejamento PMBOK**, criar/editar/excluir listas, gerenciar o ciclo de vida do cronograma (`Finalizar` / `Modificar`), editar estrutura/prazos/pesos/dependências, criar/excluir atividades, reatribuir responsáveis, clicar em **Assumir** e gerenciar pontos focais. Mesmo como Responsável de um projeto, continua sem permissão para criar/excluir equipes, criar/excluir projetos ou convidar usuários.
 
 4. **Assistente**
    - Perfil focado em execução direcionada.
@@ -112,6 +112,7 @@ Na tela **Usuários** (acessível ao **Gestor**):
 | Editar Planejamento (PMBOK) e confirmar Relatório Mensal | Sim | Sim | Não | Não | Não |
 | Gerenciar Pontos Focais do Projeto | Sim | Sim | Consulta | Consulta | Consulta |
 | Criar e renomear Listas do Projeto | Sim | Sim | Não | Não | Não |
+| Excluir Listas do Projeto (com confirmação) | Sim | Sim | Sim (projetos vinculados) | Não | Não |
 | Gerenciar Ciclo do Cronograma (`Finalizar` / `Modificar`) | Sim | Sim | Não | Não | Não |
 | Criar/excluir atividades e editar estrutura/prazos/dependências | Sim* | Sim* | Não | Não | Não |
 | Reatribuir responsável / clicar em **Assumir** | Sim | Sim | Não | Não | Não |
@@ -218,6 +219,17 @@ As listas do tipo **Lista Cronograma** seguem um fluxo rigoroso de controle de v
    - O sistema salva automaticamente um **retrato (snapshot)** da versão anterior e destrava a edição estrutural.
    - **Finalizar Modificação**: exige o preenchimento de uma **justificativa obrigatória** explicando o motivo da alteração. Ao confirmar, o cronograma avança para a próxima versão (`v2`, `v3`, etc.), registra no **Histórico de Revisões** quem alterou, quando e por quê, e volta ao estado **Em vigor**.
    - **Cancelar Modificação**: descarta todas as mudanças feitas durante a edição e restaura integralmente o cronograma para o estado anterior sem incrementar a versão.
+
+---
+
+### 5.2 Exclusão de Listas
+
+- **Quem pode excluir**: **Operadores** vinculados ao projeto, **Gestores** e **SuperAdmin**. Perfis **Assistente** e **Visualizador** não têm permissão para excluir listas.
+- **Onde acionar**:
+  1. No ícone de lixeira exibido no cabeçalho da lista na aba **Listas do Projeto**;
+  2. Ao passar o mouse sobre a lista na **barra lateral esquerda**; ou
+  3. Pelo botão **Excluir Lista** dentro do modal **Editar Lista**.
+- **Confirmação e impacto**: antes de concluir, o sistema exibe uma janela de confirmação informando quantas atividades serão removidas (com aviso extra caso a lista seja uma **Lista Cronograma** em vigor). Ao confirmar, a lista e todas as suas etapas, tarefas e marcos são excluídos permanentemente.
 
 ---
 
@@ -374,3 +386,6 @@ Confirme se você utilizou a **Planilha Molde oficial** (`planilha_molde_cronogr
 
 **6. Qual o limite de tamanho para anexos?**  
 Cada arquivo anexado a uma atividade ou ao planejamento do projeto pode ter até **450 KB**. Para arquivos muito grandes (como vídeos ou pacotes pesados), recomenda-se subir o arquivo em um drive corporativo e colar o link na **Descrição** ou em uma **Movimentação** da atividade.
+
+**7. Quem pode excluir uma lista de tarefas e o que acontece com as atividades dela?**  
+**Operadores** (nos projetos aos quais estão vinculados), **Gestores** e **SuperAdmin** podem excluir listas pelo ícone de lixeira no cabeçalho da lista, no menu lateral ou em **Editar Lista**. **Assistentes** e **Visualizadores** não possuem essa permissão. Ao confirmar a exclusão, a lista e todas as etapas, tarefas e marcos vinculados a ela são removidos permanentemente.

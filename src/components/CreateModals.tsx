@@ -17,6 +17,7 @@ import type {
   ListType,
   Priority,
   Project,
+  ProjectScheduleGovernance,
   RecurrenceFrequency,
   TaskList,
   Team,
@@ -51,6 +52,7 @@ import {
 } from '../utils/spreadsheetFile';
 import { ITEM_TYPE_LABEL, todayISOString } from '../utils/format';
 import { AssigneePicker, AssistantWorkloadHint } from './AssigneePicker';
+import { DateInputBR } from './DateInputBR';
 import { MentionTextarea } from './MentionTextarea';
 
 export type ModalState =
@@ -62,6 +64,7 @@ export type ModalState =
   | { kind: 'delete-project'; projectId: string }
   | { kind: 'create-list'; projectId: string }
   | { kind: 'edit-list'; listId: string }
+  | { kind: 'delete-list'; listId: string }
   | {
       kind: 'create-item';
       projectId: string;
@@ -123,6 +126,10 @@ interface CreateModalsProps {
     listType: ListType;
     versioned: boolean;
   }) => void;
+  onDeleteList?: (listId: string) => void;
+  onRequestDeleteList?: (listId: string) => void;
+  canDeleteList?: (list: TaskList) => boolean;
+  scheduleGovernances?: Record<string, ProjectScheduleGovernance>;
   onCreateItem: (data: {
     projectId: string;
     listId: string;
@@ -158,6 +165,10 @@ export function CreateModals({
   onDeleteProject,
   onCreateList,
   onUpdateList,
+  onDeleteList,
+  onRequestDeleteList,
+  canDeleteList,
+  scheduleGovernances,
   onCreateItem,
 }: CreateModalsProps) {
   if (modal.kind === 'none') return null;
@@ -169,11 +180,14 @@ export function CreateModals({
     modal.kind === 'delete-project' ? projects.find((p) => p.id === modal.projectId) : undefined;
   const editingList =
     modal.kind === 'edit-list' ? lists.find((l) => l.id === modal.listId) : undefined;
+  const deletingList =
+    modal.kind === 'delete-list' ? lists.find((l) => l.id === modal.listId) : undefined;
 
   if (modal.kind === 'edit-team' && !editingTeam) return null;
   if (modal.kind === 'edit-project' && !editingProject) return null;
   if (modal.kind === 'delete-project' && !deletingProject) return null;
   if (modal.kind === 'edit-list' && !editingList) return null;
+  if (modal.kind === 'delete-list' && !deletingList) return null;
 
   return (
     <div
@@ -238,8 +252,25 @@ export function CreateModals({
           <EditListForm
             key={editingList.id}
             list={editingList}
+            canDelete={Boolean(canDeleteList?.(editingList) && onRequestDeleteList)}
+            onRequestDelete={
+              onRequestDeleteList ? () => onRequestDeleteList(editingList.id) : undefined
+            }
             onClose={onClose}
             onSubmit={(data) => onUpdateList?.(data)}
+          />
+        )}
+        {modal.kind === 'delete-list' && deletingList && (
+          <DeleteListConfirm
+            list={deletingList}
+            project={projects.find((p) => p.id === deletingList.projectId)}
+            itemCount={items.filter((i) => i.listId === deletingList.id).length}
+            isActiveScheduleList={
+              getListType(deletingList) === 'cronograma' &&
+              scheduleGovernances?.[deletingList.projectId]?.status === 'em_vigor'
+            }
+            onClose={onClose}
+            onConfirm={() => onDeleteList?.(deletingList.id)}
           />
         )}
         {modal.kind === 'create-item' && (
@@ -977,6 +1008,63 @@ function DeleteProjectConfirm({
   );
 }
 
+function DeleteListConfirm({
+  list,
+  project,
+  itemCount,
+  isActiveScheduleList,
+  onClose,
+  onConfirm,
+}: {
+  list: TaskList;
+  project: Project | undefined;
+  itemCount: number;
+  isActiveScheduleList: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div>
+      <ModalHeader title="Excluir Lista" onClose={onClose} />
+      <div className="p-4 space-y-2.5 text-[12px] text-[#374151] dark:text-[#CBD5E1]">
+        <p>
+          Tem certeza que deseja excluir a lista{' '}
+          <strong className="text-[#111827] dark:text-[#F1F5F9]">{list.name}</strong>
+          {project ? ` do projeto ${project.name}` : ''}?
+        </p>
+        <p className="p-2.5 bg-[#FEF2F2] dark:bg-[#450A0A]/55 border border-[#FECACA] dark:border-[#B91C1C]/50 text-[#991B1B] dark:text-[#FCA5A5] rounded-[2px]">
+          Esta ação é irreversível e remove permanentemente esta lista e{' '}
+          <strong>{itemCount}</strong> atividade(s) (etapas, tarefas e marcos) vinculadas a ela.
+        </p>
+        {isActiveScheduleList && (
+          <p className="p-2.5 bg-[#FFFBEB] dark:bg-[#451A03]/45 border border-[#FDE68A] dark:border-[#B45309]/60 text-[#92400E] dark:text-[#FCD34D] rounded-[2px]">
+            Atenção: esta é uma <strong>Lista Cronograma</strong> de um projeto com cronograma{' '}
+            <strong>em vigor</strong>. Confirme apenas se deseja remover esta estrutura do projeto.
+          </p>
+        )}
+      </div>
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          data-testid="confirm-delete-list-btn"
+          onClick={onConfirm}
+          className="px-3 py-1.5 text-[12px] font-medium bg-[#DC2626] text-white hover:bg-[#B91C1C] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>Confirmar Exclusão</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const LIST_TYPE_OPTIONS: Array<{
   value: ListType;
   label: string;
@@ -1322,6 +1410,13 @@ function CreateListForm({
                       {parsedOk.summary.checklists > 0 ? ` · ${parsedOk.summary.checklists} chk` : ''}
                     </span>
                   </div>
+                  {parsedOk.warnings.length > 0 && (
+                    <div className="px-2 py-1.5 bg-[#FFFBEB] dark:bg-[#451A03]/45 border border-[#FDE68A] dark:border-[#B45309]/50 text-[#92400E] dark:text-[#FCD34D] rounded-[2px] text-[10px] space-y-0.5">
+                      {parsedOk.warnings.map((w, idx) => (
+                        <div key={idx}>{w}</div>
+                      ))}
+                    </div>
+                  )}
                   <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] rounded-[2px] max-h-32 overflow-y-auto divide-y divide-[#F1F3F5] dark:divide-[#1E2430]">
                     {parsedOk.items.map((it) => {
                       const depth = getTemplateItemDepth(parsedOk.items, it);
@@ -1399,10 +1494,14 @@ function CreateListForm({
 
 function EditListForm({
   list,
+  canDelete = false,
+  onRequestDelete,
   onClose,
   onSubmit,
 }: {
   list: TaskList;
+  canDelete?: boolean;
+  onRequestDelete?: () => void;
   onClose: () => void;
   onSubmit: (data: {
     listId: string;
@@ -1457,20 +1556,35 @@ function EditListForm({
         </div>
         <ListTypeSelector value={listType} onChange={setListType} idPrefix="edit-list" />
       </div>
-      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
-        >
-          Cancelar
-        </button>
-        <button
-          type="submit"
-          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white rounded-[2px] cursor-pointer"
-        >
-          Salvar Lista
-        </button>
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-2 shrink-0">
+        <div>
+          {canDelete && onRequestDelete && (
+            <button
+              type="button"
+              data-testid="edit-list-delete-btn"
+              onClick={onRequestDelete}
+              className="px-2.5 py-1.5 text-[12px] font-medium text-[#DC2626] dark:text-[#F87171] hover:bg-[#FEF2F2] dark:hover:bg-[#450A0A]/50 border border-[#FECACA] dark:border-[#B91C1C]/50 rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Excluir Lista</span>
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white rounded-[2px] cursor-pointer"
+          >
+            Salvar Lista
+          </button>
+        </div>
       </div>
     </form>
   );
@@ -1656,12 +1770,11 @@ function CreateItemForm({
               <label htmlFor="item-start" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
                 Data de início
               </label>
-              <input
+              <DateInputBR
                 id="item-start"
-                type="date"
                 value={startDate}
-                onChange={(e) => {
-                  const val = e.target.value;
+                ariaLabel="Data de início"
+                onChange={(val) => {
                   setStartDate(val);
                   if (val && dueDate && val > dueDate) {
                     setDueDate(val);
@@ -1675,12 +1788,11 @@ function CreateItemForm({
             <label htmlFor="item-due" className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1">
               {itemType === 'marco' ? 'Data do marco' : 'Vencimento'}
             </label>
-            <input
+            <DateInputBR
               id="item-due"
-              type="date"
               value={dueDate}
-              onChange={(e) => {
-                const val = e.target.value;
+              ariaLabel={itemType === 'marco' ? 'Data do marco' : 'Vencimento'}
+              onChange={(val) => {
                 setDueDate(val);
                 if (val && startDate && startDate > val) {
                   setStartDate(val);

@@ -6,10 +6,12 @@ import {
   Layers,
   ListTodo,
   Plus,
+  Trash2,
   UserCheck,
 } from 'lucide-react';
 import type { Project, ScopeMode, TaskList, Team, Tenant, User } from '../types/pm';
 import {
+  canDeleteProjectLists,
   canManageProjectLists,
   canManageStructure,
   canManageTenants,
@@ -40,6 +42,7 @@ interface SidebarProps {
   onOpenCreateTeam: () => void;
   onOpenCreateProject: (teamId: string) => void;
   onOpenCreateList: (projectId: string) => void;
+  onOpenDeleteList?: (list: TaskList) => void;
   onEnterTenant?: (tenantId: string) => void;
   onExitTenant?: () => void;
   assignedProjectIds?: string[];
@@ -67,6 +70,7 @@ export function Sidebar({
   onOpenCreateTeam,
   onOpenCreateProject,
   onOpenCreateList,
+  onOpenDeleteList,
   onEnterTenant,
   onExitTenant,
   assignedProjectIds = [],
@@ -407,6 +411,9 @@ export function Sidebar({
                           const canEditListsForProject =
                             isSuperAdmin ||
                             canManageProjectLists(currentUser.role, project, currentUser);
+                          const canDeleteListsForProject =
+                            isSuperAdmin ||
+                            canDeleteProjectLists(currentUser.role, project, currentUser);
 
                           return (
                             <div key={project.id} className="space-y-0.5">
@@ -462,19 +469,38 @@ export function Sidebar({
                                       selectedProjectId === project.id &&
                                       selectedListId === list.id;
                                     return (
-                                      <button
+                                      <div
                                         key={list.id}
-                                        type="button"
-                                        onClick={() => handleSelectProject(project.id, list.id)}
-                                        className={`w-full flex items-center gap-1.5 px-2 py-1 text-[12px] rounded-[2px] text-left cursor-pointer ${
+                                        className={`group flex items-center justify-between gap-1 px-2 py-1 text-[12px] rounded-[2px] ${
                                           isListActive
                                             ? 'bg-[#E8EEF8] dark:bg-[#1E2D4A] text-[#1D4ED8] dark:text-[#93C5FD] font-medium'
                                             : 'text-[#4B5563] dark:text-[#94A3B8] hover:bg-[#ECEEF2] dark:hover:bg-[#1E2532]'
                                         }`}
                                       >
-                                        <ListTodo className="w-3 h-3 shrink-0" />
-                                        <span className="truncate">{list.name}</span>
-                                      </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleSelectProject(project.id, list.id)}
+                                          className="flex items-center gap-1.5 flex-1 min-w-0 text-left cursor-pointer"
+                                        >
+                                          <ListTodo className="w-3 h-3 shrink-0" />
+                                          <span className="truncate">{list.name}</span>
+                                        </button>
+                                        {canDeleteListsForProject && onOpenDeleteList && (
+                                          <button
+                                            type="button"
+                                            data-testid={`sidebar-delete-list-btn-${list.id}`}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              onOpenDeleteList(list);
+                                            }}
+                                            aria-label={`Excluir lista ${list.name}`}
+                                            title={`Excluir lista ${list.name}`}
+                                            className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] hover:bg-[#FEE2E2] dark:hover:bg-[#450A0A]/60 rounded-[2px] cursor-pointer shrink-0"
+                                          >
+                                            <Trash2 className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                      </div>
                                     );
                                   })}
                                 </div>

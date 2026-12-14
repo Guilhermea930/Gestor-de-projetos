@@ -4,6 +4,7 @@ import {
   SPREADSHEET_MOLDE_HEADERS,
   SPREADSHEET_TEMPLATE_SAMPLE_ROWS,
   buildWorkItemsFromSpreadsheetImport,
+  parseCsvTextToRows,
   parseSpreadsheetRowsToBlueprints,
 } from './spreadsheetImport';
 import {
@@ -245,5 +246,85 @@ test('supports explicit ISO and DD/MM/YYYY dates, legacy CHECKLIST column, and r
   assert.equal(errRes.ok, false);
   if (!errRes.ok) {
     assert.ok(errRes.errors.some((e) => e.includes('Marco')));
+  }
+});
+
+test('parseCsvTextToRows handles UTF-8 BOM, semicolon delimiter, and comma-heavy ASSENTAMENTOS', () => {
+  const csv = [
+    '\uFEFFID;ID_PAI;TIPO;NOME;PRIORIDADE;PRAZO_DIAS_OU_DATA;DESCRICAO;ASSENTAMENTOS',
+    '1;;Etapa;Fase 1;Alta;10;Etapa inicial;',
+    '2;1;Tarefa;Implantação completa;Alta;5;Descrição, com, várias, vírgulas;A1, A2, A3, A4, A5, A6, A7, A8, A9, A10',
+    '3;1;Marco;Entrega final;Urgente;10;;Validar termo, Assinar aceite',
+  ].join('\r\n');
+
+  const rows = parseCsvTextToRows(csv);
+  const res = parseSpreadsheetRowsToBlueprints(rows, {
+    mode: 'template',
+    referenceDateISO: '2026-12-09',
+  });
+
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.equal(res.summary.etapas, 1);
+  assert.equal(res.summary.tarefas, 1);
+  assert.equal(res.summary.marcos, 1);
+  assert.equal(res.summary.breakdowns, 12);
+  assert.equal(res.items[1].breakdownTitles?.length, 10);
+  assert.deepEqual(res.items[2].breakdownTitles, ['Validar termo', 'Assinar aceite']);
+});
+
+test('parseCsvTextToRows handles Excel sep=; directive, leading blank lines, trailing semicolons, and overflow semicolons in ASSENTAMENTOS', () => {
+  const csv = [
+    '',
+    'sep=;',
+    ';;;;;;;',
+    'ID;ID_PAI;TIPO;NOME;PRIORIDADE;PRAZO_DIAS_OU_DATA;DESCRICAO;Assentamentos (separados por vírgula);;',
+    '1;;Etapa;Fase 1;Normal;7;;;',
+    '2;1;Tarefa;Tarefa com overflow;Alta;3;Desc;Item 1; Item 2; Item 3',
+  ].join('\n');
+
+  const rows = parseCsvTextToRows(csv);
+  const res = parseSpreadsheetRowsToBlueprints(rows, {
+    mode: 'template',
+    referenceDateISO: '2026-12-09',
+  });
+
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.equal(res.summary.breakdowns, 3);
+  assert.deepEqual(res.items[1].breakdownTitles, ['Item 1', 'Item 2', 'Item 3']);
+});
+
+test('rejects TIPO=Assentamento with clear guidance and warns on legacy CHECKLIST without ASSENTAMENTOS', () => {
+  const wrongTypeRows = parseCsvTextToRows(
+    [
+      'ID;ID_PAI;TIPO;NOME;PRIORIDADE;PRAZO_DIAS_OU_DATA;DESCRICAO;ASSENTAMENTOS',
+      '1;;Tarefa;Tarefa 1;Normal;5;;',
+      '2;1;Assentamento;Subitem A;Normal;5;;',
+    ].join('\n')
+  );
+  const wrongTypeRes = parseSpreadsheetRowsToBlueprints(wrongTypeRows, {
+    mode: 'template',
+    referenceDateISO: '2026-12-09',
+  });
+  assert.equal(wrongTypeRes.ok, false);
+  if (!wrongTypeRes.ok) {
+    assert.ok(wrongTypeRes.errors[0].includes('coluna ASSENTAMENTOS'));
+  }
+
+  const legacyRows = parseCsvTextToRows(
+    [
+      'ID;ID_PAI;TIPO;NOME;PRIORIDADE;PRAZO_DIAS_OU_DATA;DESCRICAO;CHECKLIST',
+      '1;;Tarefa;Tarefa Legada;Normal;5;;"Item A; Item B"',
+    ].join('\n')
+  );
+  const legacyRes = parseSpreadsheetRowsToBlueprints(legacyRows, {
+    mode: 'template',
+    referenceDateISO: '2026-12-09',
+  });
+  assert.equal(legacyRes.ok, true);
+  if (legacyRes.ok) {
+    assert.deepEqual(legacyRes.items[0].checklistTitles, ['Item A', 'Item B']);
+    assert.ok(legacyRes.warnings.some((w) => w.includes('ASSENTAMENTOS')));
   }
 });

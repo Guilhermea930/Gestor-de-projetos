@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  removeListCascadeFromState,
   removeProjectCascadeFromState,
   updateProjectRecord,
   updateTeamRecord,
@@ -170,4 +171,64 @@ test('removeProjectCascadeFromState cleanly strips project, lists, items, planni
   assert.equal(out.nextGovernances.p1, undefined);
   assert.equal(out.nextSnapshots.p1, undefined);
   assert.equal(out.nextSelectedProjectId, 'p2');
+});
+
+test('removeListCascadeFromState removes list, its items, linked activities, and cleans dangling dependencies on surviving items', () => {
+  const lists: TaskList[] = [
+    { id: 'l1', tenantId: 't1', projectId: 'p1', name: 'Cronograma', description: '', order: 1 },
+    { id: 'l2', tenantId: 't1', projectId: 'p1', name: 'Adicionais', description: '', order: 2 },
+  ];
+  const makeItem = (
+    id: string,
+    listId: string,
+    overrides: Partial<WorkItem> = {}
+  ): WorkItem => ({
+    id,
+    tenantId: 't1',
+    projectId: 'p1',
+    listId,
+    parentId: null,
+    itemType: 'tarefa',
+    name: id,
+    dueDate: null,
+    assigneeId: null,
+    description: '',
+    checklist: [],
+    priority: 'normal',
+    status: 'pendente',
+    completed: false,
+    attachments: [],
+    history: [],
+    order: 1,
+    blockedByIds: [],
+    ...overrides,
+  });
+
+  const items: WorkItem[] = [
+    makeItem('i1', 'l1'),
+    makeItem('i2', 'l1', { parentId: 'i1' }),
+    makeItem('i3', 'l2', {
+      blockedByIds: ['i1', 'i4'],
+      dependencies: [
+        { itemId: 'i1', type: 'FS' },
+        { itemId: 'i4', type: 'SS' },
+      ],
+    }),
+    makeItem('i4', 'l2'),
+  ];
+  const activities: ActivityEntry[] = [
+    { id: 'a1', tenantId: 't1', timestamp: '2026-12-01', actorId: 'u1', actorName: 'G', action: 'X', detail: 'D', projectId: 'p1', itemId: 'i1' },
+    { id: 'a2', tenantId: 't1', timestamp: '2026-12-01', actorId: 'u1', actorName: 'G', action: 'Y', detail: 'D', projectId: 'p1', itemId: 'i3' },
+  ];
+
+  const res = removeListCascadeFromState({ listId: 'l1', lists, items, activities });
+  assert.equal(res.deletedList?.id, 'l1');
+  assert.deepEqual(res.nextLists.map((l) => l.id), ['l2']);
+  assert.deepEqual(res.deletedItemIds, ['i1', 'i2']);
+  assert.deepEqual(res.nextItems.map((i) => i.id), ['i3', 'i4']);
+  assert.deepEqual(res.cleanedSurvivingItemIds, ['i3']);
+  assert.deepEqual(res.nextItems[0].blockedByIds, ['i4']);
+  assert.deepEqual(res.nextItems[0].dependencies, [{ itemId: 'i4', type: 'SS' }]);
+  assert.deepEqual(res.deletedActivityIds, ['a1']);
+  assert.deepEqual(res.nextActivities.map((a) => a.id), ['a2']);
 });

@@ -2349,6 +2349,66 @@ export async function updateTaskListInFirestore(
   }
 }
 
+export async function deleteTaskListCascadeInFirestore(params: {
+  tenantId: string;
+  listId: string;
+  actorUid?: string | null;
+  isSuperAdmin?: boolean;
+  knownItemIds?: string[];
+}): Promise<void> {
+  const cleanTenantId = sanitizeId(params.tenantId);
+  const cleanListId = sanitizeId(params.listId);
+  const path = `tenants/${cleanTenantId}/lists/${cleanListId}`;
+  const actorUid = params.actorUid ?? auth.currentUser?.uid ?? null;
+  const isSuperAdmin = Boolean(params.isSuperAdmin);
+
+  try {
+    const itemIdSet = new Set(
+      (params.knownItemIds ?? []).map((id) => sanitizeId(id)).filter(Boolean)
+    );
+
+    if (isSuperAdmin || actorUid) {
+      const itemsQuery = isSuperAdmin
+        ? query(collection(db, 'tenants', cleanTenantId, 'items'))
+        : query(
+            collection(db, 'tenants', cleanTenantId, 'items'),
+            where('memberUids', 'array-contains', actorUid!)
+          );
+      const snap = await getDocs(itemsQuery);
+      for (const d of snap.docs) {
+        const data = d.data() as Record<string, unknown>;
+        if (data.listId === cleanListId) {
+          itemIdSet.add(d.id);
+        }
+      }
+    }
+
+    const allItemIds = Array.from(itemIdSet);
+    const listRef = doc(db, 'tenants', cleanTenantId, 'lists', cleanListId);
+
+    // Batch 0 deletes the list doc atomically alongside up to 399 items so
+    // Firestore rules can verify !existsAfter(.../lists/{listId}) for linked operators.
+    const firstChunk = allItemIds.slice(0, 399);
+    const firstBatch = writeBatch(db);
+    firstBatch.delete(listRef);
+    for (const itemId of firstChunk) {
+      firstBatch.delete(doc(db, 'tenants', cleanTenantId, 'items', itemId));
+    }
+    await firstBatch.commit();
+
+    // Delete any remaining items in subsequent batches (list doc is already removed).
+    for (let i = 399; i < allItemIds.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const itemId of allItemIds.slice(i, i + 400)) {
+        batch.delete(doc(db, 'tenants', cleanTenantId, 'items', itemId));
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 const inFlightItemCreates = new Map<string, Promise<void>>();
 
 async function safeInspectDoc(
@@ -2407,7 +2467,6 @@ export async function createWorkItemInFirestore(
     pathVars,
     authContext: {
       uid: authUid,
-      email: auth.currentUser?.email ?? null,
       emailVerified: auth.currentUser?.emailVerified ?? false,
     },
     payloadSummary: {
@@ -2685,7 +2744,6 @@ export async function updateWorkItemsBatchInFirestore(
     updatesCount: preparedUpdates.length,
     authContext: {
       uid: authUid,
-      email: auth.currentUser?.email ?? null,
       emailVerified: auth.currentUser?.emailVerified ?? false,
     },
     items: preparedUpdates.map((u) => ({

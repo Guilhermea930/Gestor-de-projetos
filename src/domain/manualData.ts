@@ -105,32 +105,32 @@ export const MANUAL_SECTIONS: ReadonlyArray<ManualNavSection> = [
     number: '05',
     title: 'Tipos de Lista e Governança de Cronograma',
     shortTitle: 'Listas e Cronograma',
-    summary: 'Diferença entre Lista Cronograma, Tarefas adicionais e Ações extras, e o ciclo Em planejamento → Em vigor → Modificando.',
-    keywords: ['lista', 'cronograma', 'tarefas adicionais', 'acoes extras', 'versionamento', 'em planejamento', 'em vigor', 'modificando', 'justificativa', 'revisao', 'snapshot', 'cancelar'],
+    summary: 'Diferença entre Lista Cronograma, Tarefas adicionais e Ações extras, exclusão de listas e o ciclo Em planejamento → Em vigor → Modificando.',
+    keywords: ['lista', 'cronograma', 'tarefas adicionais', 'acoes extras', 'excluir lista', 'remover lista', 'apagar lista', 'versionamento', 'em planejamento', 'em vigor', 'modificando', 'justificativa', 'revisao', 'snapshot', 'cancelar'],
   },
   {
     id: 'visualizacoes-progresso',
     number: '06',
     title: 'Visualizações, Hierarquia e Cálculo de Progresso',
     shortTitle: 'Visualizações e Progresso',
-    summary: 'Lista em árvore com drag-and-drop e ações em lote, Kanban, Gantt interativo e regras de cálculo percentual.',
-    keywords: ['visualizacao', 'arvore', 'drag and drop', 'arrastar', 'lote', 'kanban', 'gantt', 'progresso', 'percentual', 'peso', 'etapa'],
+    summary: 'Lista em árvore com drag-and-drop, conclusão automática em cascata, ações em lote, Kanban, Gantt interativo e regras de cálculo percentual.',
+    keywords: ['visualizacao', 'arvore', 'drag and drop', 'arrastar', 'lote', 'kanban', 'gantt', 'progresso', 'percentual', 'peso', 'etapa', 'conclusao automatica', 'cascata', 'encerrado'],
   },
   {
     id: 'glossario-campos',
     number: '07',
     title: 'Glossário Completo dos Campos de uma Atividade',
     shortTitle: 'Campos de Atividade',
-    summary: 'Significado e regras de todos os campos: tipo, peso, status, prioridade, datas, recorrência, responsável, timer, assentamentos, checklist, bloqueios e anexos.',
-    keywords: ['campo', 'campos', 'atividade', 'etapa', 'tarefa', 'marco', 'peso', 'status', 'prioridade', 'data', 'inicio', 'vencimento', 'finalizacao', 'recorrencia', 'semanal', 'quinzenal', 'mensal', 'responsavel', 'timer', 'tempo', 'descricao', 'assentamentos', '100%', 'checklist', 'dependencia', 'bloqueio', 'fs', 'ss', 'ff', 'sf', 'anexo', '450 kb', 'historico'],
+    summary: 'Significado e regras de todos os campos: tipo, peso, status, prioridade, datas, recorrência, responsável, timer, assentamentos, checklist obrigatório, bloqueios, anexos e Histórico e Comentários com @menções.',
+    keywords: ['campo', 'campos', 'atividade', 'etapa', 'tarefa', 'marco', 'peso', 'status', 'prioridade', 'data', 'inicio', 'vencimento', 'finalizacao', 'recorrencia', 'semanal', 'quinzenal', 'mensal', 'responsavel', 'timer', 'tempo', 'descricao', 'assentamentos', '100%', 'checklist', 'checklist obrigatorio', 'dependencia', 'bloqueio', 'fs', 'ss', 'ff', 'sf', 'anexo', '450 kb', 'historico', 'historico e comentarios', 'comentarios', 'mencoes', '@usuario'],
   },
   {
     id: 'modelos-planilha',
     number: '08',
     title: 'Biblioteca de Modelos e Importação via Planilha',
     shortTitle: 'Modelos e Planilha',
-    summary: 'Criação, edição e duplicação de modelos, Salvar lista como modelo, Planilha Molde Excel/CSV e regras de importação.',
-    keywords: ['modelo', 'modelos', 'template', 'planilha', 'excel', 'xlsx', 'csv', 'molde', 'importar', 'importacao', 'colunas', 'id_pai'],
+    summary: 'Criação, edição e duplicação de modelos, Salvar lista como modelo, Planilha Molde Excel/CSV com coluna ASSENTAMENTOS (ponderação igualitária 100%) e regras de importação.',
+    keywords: ['modelo', 'modelos', 'template', 'planilha', 'excel', 'xlsx', 'csv', 'ponto e virgula', 'molde', 'importar', 'importacao', 'colunas', 'id_pai', 'assentamentos', 'ponderacao'],
   },
   {
     id: 'relatorios-email',
@@ -158,7 +158,7 @@ export const MANUAL_ROLE_PROFILES: ReadonlyArray<ManualRoleProfile> = [
     bullets: [
       'Gerencia todas as empresas (ambientes) cadastradas na plataforma.',
       'Define validade contratual, limite de licenças operacionais, limite de visualizadores e status ativo/desativado de cada empresa.',
-      'Cadastra o Gestor inicial de cada empresa e acompanha a operação global da plataforma.',
+      'Cadastra o Gestor inicial de cada empresa e acompanha a operação global da plataforma, podendo entrar em qualquer ambiente com privilégios plenos de gestão (incluindo excluir listas).',
     ],
   },
   {
@@ -177,13 +177,13 @@ export const MANUAL_ROLE_PROFILES: ReadonlyArray<ManualRoleProfile> = [
     name: 'Operador',
     scope: 'Execução e Modelos (+ autonomia total se for Responsável de Projeto)',
     bullets: [
-      'Visualiza todos os projetos aos quais está vinculado.',
+      'Visualiza todos os projetos aos quais está vinculado e pode excluir listas desses projetos mediante confirmação.',
       'Edita campos operacionais (status, prioridade, descrição, checklist, assentamentos, timer, anexos e histórico) e conclui ou reabre suas tarefas.',
       'Cria, edita, duplica e importa Modelos de Cronograma (não pode excluir modelos).',
       'Possui acesso às Demandas Próprias e ao próprio Relatório Diário por E-mail.',
     ],
     highlight:
-      'Operador Responsável de Projeto: quando designado pelo Gestor em um projeto específico, ganha autonomia completa naquele projeto para editar Planejamento PMBOK, criar/editar listas, finalizar/modificar cronograma, criar/excluir tarefas, ajustar datas/pesos/dependências, reatribuir responsáveis e usar o botão Assumir.',
+      'Operador Responsável de Projeto: quando designado pelo Gestor em um projeto específico, ganha autonomia completa naquele projeto para editar Planejamento PMBOK, criar/editar/excluir listas, finalizar/modificar cronograma, criar/excluir tarefas, ajustar datas/pesos/dependências, reatribuir responsáveis e usar o botão Assumir.',
   },
   {
     id: 'assistente',
@@ -254,6 +254,14 @@ export const PERMISSION_MATRIX_ROWS: ReadonlyArray<PermissionMatrixRow> = [
     gestor: 'Sim',
     operadorResponsavel: 'Sim',
     operador: 'Não',
+    assistente: 'Não',
+    visualizador: 'Não',
+  },
+  {
+    action: 'Excluir Listas do Projeto (com confirmação)',
+    gestor: 'Sim',
+    operadorResponsavel: 'Sim',
+    operador: 'Sim (vinculados)',
     assistente: 'Não',
     visualizador: 'Não',
   },
@@ -336,6 +344,14 @@ export const PERMISSION_MATRIX_ROWS: ReadonlyArray<PermissionMatrixRow> = [
     operador: 'Próprio',
     assistente: 'Próprio',
     visualizador: 'Não',
+  },
+  {
+    action: 'Receber notificações e responder em @Menções (inclusive projetos externos)',
+    gestor: 'Sim',
+    operadorResponsavel: 'Sim',
+    operador: 'Sim',
+    assistente: 'Sim',
+    visualizador: 'Leitura',
   },
 ];
 
@@ -470,17 +486,17 @@ export const ACTIVITY_FIELD_GLOSSARY: ReadonlyArray<ActivityFieldGlossaryItem> =
     id: 'descricao',
     field: 'Descrição',
     meaning:
-      'Texto livre para instruções detalhadas, escopo operacional, links externos e orientações da tarefa.',
-    rules: 'Campo operacional. Salva automaticamente ao sair do campo.',
+      'Texto livre para instruções detalhadas, escopo operacional, links externos e orientações da tarefa. Aceita @menções com autocompletar para chamar qualquer colaborador ativo da empresa.',
+    rules: 'Campo operacional. Salva automaticamente ao sair do campo e dispara notificação na aba Menções para novos colaboradores mencionados com @usuário.',
   },
   {
     id: 'assentamentos',
     field: 'Divisão em Assentamentos',
     context: 'Atividades sem filhos que não sejam Etapa',
     meaning:
-      'Fraciona o progresso da tarefa em sub-entregas com peso percentual (ex.: Levantamento 30%, Execução 50%, Validação 20%). Marcar assentamentos atualiza o percentual da tarefa automaticamente.',
+      'Fraciona o progresso da tarefa em sub-entregas com peso percentual (ex.: Levantamento 30%, Execução 50%, Validação 20%). Marcar assentamentos atualiza o percentual da tarefa automaticamente e, ao concluir todos, finaliza a atividade automaticamente. Também pode ser importada em lote pela coluna ASSENTAMENTOS da Planilha Molde com ponderação igualitária fechando 100%.',
     rules:
-      'Campo operacional. Quando ativada, a soma dos percentuais cadastrados deve totalizar exatamente 100% — o painel bloqueia o fechamento até fechar 100% ou desativar a opção.',
+      'Campo operacional. Quando ativada, a soma dos percentuais cadastrados deve totalizar exatamente 100% — o painel bloqueia o fechamento até fechar 100% ou desativar a opção. A conclusão automática respeita travas de dependência e itens pendentes no Checklist obrigatório.',
   },
   {
     id: 'checklist',
@@ -508,11 +524,11 @@ export const ACTIVITY_FIELD_GLOSSARY: ReadonlyArray<ActivityFieldGlossaryItem> =
   },
   {
     id: 'historico',
-    field: 'Histórico / Movimentações',
+    field: 'Histórico e Comentários',
     meaning:
-      'Linha do tempo cronológica com registros automáticos de alterações (criação, status, prazo, responsável, tempo registrado, recorrência) e notas manuais da equipe.',
+      'Linha do tempo cronológica com registros automáticos de alterações (criação, status, prazo, responsável, tempo registrado, recorrência) e comentários/movimentações da equipe com suporte a @menções.',
     rules:
-      'Qualquer colaborador com permissão operacional na atividade pode registrar movimentações manuais para documentar retornos e decisões.',
+      'Qualquer colaborador com permissão operacional na atividade — ou que tenha sido mencionado com @usuário mesmo sem acesso ao projeto — pode registrar comentários, chamar colegas com @ e documentar retornos e decisões.',
   },
 ];
 
@@ -573,7 +589,13 @@ export const MANUAL_FAQ_ITEMS: ReadonlyArray<ManualFaqItem> = [
     id: 'faq-concluir',
     question: 'Por que não consigo clicar no botão de concluir uma tarefa?',
     answer:
-      'Verifique duas regras: (1) Regra do Executor Único — somente o responsável atribuído pode concluir ou encerrar a atividade (Gestores e Operadores Responsáveis devem clicar em "Assumir" primeiro); (2) Dependência ativa — se aparecer um cadeado, abra a seção Dependências / Bloqueios para ver qual atividade predecessora precisa ser concluída ou iniciada antes.',
+      'Verifique três regras: (1) Regra do Executor Único — somente o responsável atribuído pode concluir ou encerrar a atividade (Gestores e Operadores Responsáveis devem clicar em "Assumir" primeiro); (2) Dependência ativa — se aparecer um cadeado, abra Dependências / Bloqueios para ver qual predecessora precisa concluir ou iniciar antes; (3) Checklist obrigatório — todos os itens do checklist precisam estar marcados antes de finalizar.',
+  },
+  {
+    id: 'faq-encerrado-voltar',
+    question: 'Qual a diferença entre Concluído e Encerrado — e consigo voltar atrás se encerrei sem querer?',
+    answer:
+      'Concluído indica que a entrega foi realizada (conta como 100% no progresso). Encerrado indica cancelamento ou arquivamento administrativo sem entrega (fica oculto por padrão no filtro "Sem encerrados"). Para voltar atrás, troque o filtro de status para "Todos" ou "Encerrado", abra a atividade e altere o status de volta para Pendente ou Em andamento (pelo responsável ou após clicar em Assumir).',
   },
   {
     id: 'faq-editar-cronograma',
@@ -600,10 +622,16 @@ export const MANUAL_FAQ_ITEMS: ReadonlyArray<ManualFaqItem> = [
       'Use sempre a Planilha Molde oficial (planilha_molde_cronograma.xlsx) preservando os nomes das colunas na primeira linha, sem ultrapassar 100 itens nem 5 MB, sem IDs duplicados ou ciclos em ID_PAI. Em listas "Ações extras", todas as linhas devem ter TIPO = Tarefa.',
   },
   {
+    id: 'faq-planilha-assentamentos',
+    question: 'Como funciona a coluna ASSENTAMENTOS e posso importar CSV separado por ponto e vírgula (;)?',
+    answer:
+      'Na coluna ASSENTAMENTOS da Planilha Molde, informe os assentamentos separados por vírgula (ex.: Levantamento, Execução, Validação). O sistema ativa a divisão automaticamente e divide os pesos de forma igualitária arredondando para fechar exatamente 100% (ex.: 3 itens = 33,33%, 33,33% e 33,34%). Arquivos .csv separados por ponto e vírgula (;) em UTF-8 são detectados automaticamente e combinam perfeitamente com as vírgulas internas dos assentamentos.',
+  },
+  {
     id: 'faq-anexos',
     question: 'Qual é o limite de tamanho para anexos?',
     answer:
-      'Cada arquivo anexado em atividades ou no planejamento pode ter até 450 KB. Para arquivos maiores (como vídeos ou pastas compactadas), recomenda-se hospedar no drive corporativo e colar o link na Descrição ou em uma Movimentação.',
+      'Cada arquivo anexado em atividades ou no planejamento pode ter até 450 KB. Para arquivos maiores (como vídeos ou pastas compactadas), recomenda-se hospedar no drive corporativo e colar o link na Descrição ou em Histórico e Comentários.',
   },
   {
     id: 'faq-notificacoes',
@@ -615,7 +643,13 @@ export const MANUAL_FAQ_ITEMS: ReadonlyArray<ManualFaqItem> = [
     id: 'faq-mencoes',
     question: 'Posso mencionar alguém que não tem acesso ao projeto da atividade?',
     answer:
-      'Sim! Ao digitar @ seguido do nome ou usuário na Descrição ou em uma Movimentação da atividade, você pode mencionar qualquer colaborador ativo do ambiente. A pessoa mencionada recebe um alerta na aba "Menções" do Painel de Notificações e também visualiza a atividade na aba "Menções" da tela de Tarefas, podendo abri-la e responder no histórico mesmo sem pertencer ao projeto.',
+      'Sim! Ao digitar @ seguido do nome ou usuário na Descrição ou em Histórico e Comentários da atividade, você pode mencionar qualquer colaborador ativo do ambiente. A pessoa mencionada recebe um alerta na aba "Menções" do Painel de Notificações e também visualiza a atividade na aba "Menções" da tela de Tarefas, podendo abri-la e responder no histórico mesmo sem pertencer ao projeto.',
+  },
+  {
+    id: 'faq-excluir-lista',
+    question: 'Quem pode excluir uma lista de tarefas e o que acontece com as atividades dela?',
+    answer:
+      'A exclusão de listas é permitida para Operadores (nos projetos aos quais estão vinculados), Gestores e SuperAdmin. Assistentes e Visualizadores não têm permissão para excluir listas. Para excluir, clique no ícone de lixeira no cabeçalho da lista, no menu lateral (ao passar o mouse sobre a lista) ou no botão "Excluir Lista" dentro de Editar Lista. Após confirmar, a lista e todas as suas etapas, tarefas e marcos são removidos permanentemente.',
   },
 ];
 
@@ -626,19 +660,49 @@ export const MANUAL_SCREENSHOTS: ReadonlyArray<ManualScreenshot> = [
     figureNumber: '01',
     title: 'Navegação principal e Visão Geral do Projeto',
     caption:
-      'Layout completo do MainProject com barra lateral de navegação, árvore de equipes/projetos, cabeçalho com acesso ao Manual e painel de indicadores do projeto.',
+      'Layout completo do MainProject com barra lateral de navegação, árvore de equipes/projetos, cabeçalho com acesso às Notificações, Manual e Tema, e painel de indicadores do projeto.',
     imageSrc: '/manual-prints/visao-geral-navegacao.png',
     alt: 'Captura de tela da navegação principal e aba Visão Geral do projeto Neoconsig no MainProject',
     highlights: [
       'À esquerda, a barra escura alterna entre Projetos, Tarefas, Demandas Próprias, Equipes, Modelos e Usuários; ao lado, a árvore navega por Equipes, Projetos e Listas.',
-      'No topo direito ficam os botões do Manual (?) e de alternância de tema Claro/Escuro/Automático, além das ações rápidas do projeto.',
+      'No topo direito ficam os botões de Notificações (sino), Manual (?) e alternância de tema Claro/Escuro/Automático, além das ações rápidas do projeto.',
       'O corpo da Visão Geral resume progresso percentual, contagem de Etapas/Tarefas/Marcos, alertas de prazo e andamento por lista.',
+    ],
+  },
+  {
+    id: 'print-painel-notificacoes',
+    sectionId: 'visao-geral',
+    figureNumber: '02',
+    title: 'Painel de Notificações (Atribuições e Menções)',
+    caption:
+      'Gaveta lateral aberta pelo ícone de sino na barra superior, separando alertas de atividades atribuídas a você e menções com @usuário — com clique direto para a atividade e exclusão individual.',
+    imageSrc: '/manual-prints/painel-notificacoes.jpg',
+    alt: 'Captura de tela do Painel de Notificações aberto com abas Atribuições e Menções, indicador de projeto externo e botão de lixeira para excluir alertas',
+    highlights: [
+      'O sino no topo exibe o contador de alertas não lidos e abre o painel lateral com as abas Atribuições e Menções.',
+      'Clique em qualquer notificação para marcar como lida e abrir diretamente o Painel de Detalhes da atividade (mesmo em projetos externos).',
+      'Use o ícone de lixeira em cada cartão para excluir alertas individuais, "Marcar como lidas" no topo ou o atalho inferior para a aba Menções em Tarefas.',
+    ],
+  },
+  {
+    id: 'print-tarefas-aba-mencoes',
+    sectionId: 'estrutura-trabalho',
+    figureNumber: '03',
+    title: 'Visão Consolidada de Tarefas — Aba Menções (Cross-Project)',
+    caption:
+      'Tela de Tarefas com abas Atividades e Menções, concentrando todas as atividades em que você foi citado com @usuário — inclusive de projetos aos quais você não possui acesso direto.',
+    imageSrc: '/manual-prints/tarefas-aba-mencoes.jpg',
+    alt: 'Captura de tela da tela Tarefas na aba Menções listando atividades com @usuário e selo Externo para projetos fora do acesso do colaborador',
+    highlights: [
+      'Alterne entre Atividades (suas tarefas dos projetos acessíveis) e Menções (todas as atividades em que você foi mencionado com @).',
+      'Atividades originadas em projetos fora do seu vínculo recebem o marcador Externo e mostram o trecho mais recente da menção.',
+      'Clique em qualquer linha para abrir a atividade completa e responder em Histórico e Comentários.',
     ],
   },
   {
     id: 'print-planejamento-pmbok',
     sectionId: 'planejamento-pmbok',
-    figureNumber: '02',
+    figureNumber: '04',
     title: 'Planejamento do Projeto (PMBOK) e Lembrete Mensal',
     caption:
       'Aba Planejamento com seções estruturadas de Escopo, Pessoas, Premissas, Comunicação, Qualidade e Riscos, além da régua de lembrete de relatório mensal.',
@@ -653,7 +717,7 @@ export const MANUAL_SCREENSHOTS: ReadonlyArray<ManualScreenshot> = [
   {
     id: 'print-lista-cronograma',
     sectionId: 'listas-cronograma',
-    figureNumber: '03',
+    figureNumber: '05',
     title: 'Lista em Árvore, Governança de Cronograma e Assentamentos',
     caption:
       'Tela de Listas de Tarefas exibindo filtros combinados, faixa de governança do cronograma, botões de expandir/recolher tudo, assentamentos pendurados na tarefa e bloqueio por checklist obrigatório.',
@@ -662,13 +726,13 @@ export const MANUAL_SCREENSHOTS: ReadonlyArray<ManualScreenshot> = [
     highlights: [
       'A faixa azul acima das listas indica o estado da governança (Em planejamento, Em vigor ou Modificando) e controla o botão Finalizar / Modificar Planejamento.',
       'No canto direito do cabeçalho de cada lista ficam os ícones de Expandir tudo, Recolher tudo, Salvar como modelo, Exportar PDF, Modo de visualização e Novo item.',
-      'Atividades com Divisão em Assentamentos exibem suas sub-entregas (40%, 40%, 20%) penduradas logo abaixo, enquanto itens com Checklist obrigatório pendente mostram cadeado e contador.',
+      'Atividades com Divisão em Assentamentos exibem suas sub-entregas penduradas logo abaixo e finalizam automaticamente ao concluir 100% — respeitando o Checklist obrigatório.',
     ],
   },
   {
     id: 'print-kanban',
     sectionId: 'visualizacoes-progresso',
-    figureNumber: '04',
+    figureNumber: '06',
     title: 'Quadro Kanban por Status',
     caption:
       'Visualização Kanban distribuindo as atividades em Pendente, Em andamento, Em revisão, Concluído e Encerrado com sinalização de bloqueios e regra do executor.',
@@ -677,13 +741,13 @@ export const MANUAL_SCREENSHOTS: ReadonlyArray<ManualScreenshot> = [
     highlights: [
       'Arraste cartões entre colunas ou altere o seletor de status na base de cada cartão para mover atividades rapidamente.',
       'Cartões bloqueados por dependência ou por checklist obrigatório exibem cadeado vermelho e impedem conclusão antecipada.',
-      'A barra de filtros no topo atua em tempo real sobre todas as colunas — inclusive para exibir itens em Encerrado quando necessário.',
+      'A barra de filtros no topo atua em tempo real sobre todas as colunas — inclusive para exibir e restaurar itens em Encerrado quando necessário.',
     ],
   },
   {
     id: 'print-gantt',
     sectionId: 'visualizacoes-progresso',
-    figureNumber: '05',
+    figureNumber: '07',
     title: 'Linha do Tempo Gantt com Assentamentos e Dependências',
     caption:
       'Cronograma visual em escala de Dia, Semana ou Mês exibindo barras proporcionais das Etapas, Tarefas, Assentamentos pendurados, losangos de Marcos e setas de bloqueio.',
@@ -698,7 +762,7 @@ export const MANUAL_SCREENSHOTS: ReadonlyArray<ManualScreenshot> = [
   {
     id: 'print-painel-detalhes',
     sectionId: 'glossario-campos',
-    figureNumber: '06',
+    figureNumber: '08',
     title: 'Painel de Detalhes da Atividade — Campos Principais e Assentamentos',
     caption:
       'Painel lateral aberto em uma Tarefa exibindo nível hierárquico, status, prioridade, datas, responsável com sugestão de menor carga, cronômetro e divisão em assentamentos.',
@@ -707,37 +771,67 @@ export const MANUAL_SCREENSHOTS: ReadonlyArray<ManualScreenshot> = [
     highlights: [
       'A sugestão em verde abaixo do Responsável recomenda automaticamente o Assistente com menor carga ativa para agilizar a distribuição.',
       'O bloco Tempo dedicado permite iniciar, pausar, retomar e finalizar o cronômetro sem perder o tempo acumulado entre dias.',
-      'Em Dividir em assentamentos, o indicador Soma: 100% / 100% confirma que os percentuais fecham corretamente e alimentam a barra de progresso.',
+      'Em Dividir em assentamentos, o indicador Soma: 100% / 100% confirma que os percentuais fecham corretamente e alimentam a conclusão automática.',
     ],
   },
   {
     id: 'print-painel-checklist',
     sectionId: 'glossario-campos',
-    figureNumber: '07',
-    title: 'Dependências, Checklist Obrigatório, Anexos e Histórico',
+    figureNumber: '09',
+    title: 'Dependências, Checklist Obrigatório e Anexos',
     caption:
-      'Seção inferior do Painel de Detalhes mostrando vínculos de bloqueio (FS/SS/FF/SF), o alerta do Checklist obrigatório pendente, anexos e histórico cronológico.',
+      'Seção inferior do Painel de Detalhes mostrando vínculos de bloqueio (FS/SS/FF/SF), o alerta do Checklist obrigatório pendente e anexos da tarefa.',
     imageSrc: '/manual-prints/painel-assentamentos-checklist.png',
-    alt: 'Captura de tela da parte inferior do painel de detalhes exibindo dependências FS, aviso de checklist obrigatório pendente, anexos e histórico de alterações',
+    alt: 'Captura de tela da parte inferior do painel de detalhes exibindo dependências FS, aviso de checklist obrigatório pendente e anexos',
     highlights: [
       'Em Dependências e Bloqueios, marque Associar predecessor para criar vínculos FS, SS, FF ou SF sem gerar ciclos.',
       'O Checklist obrigatório exibe aviso destacado e impede a conclusão da atividade enquanto restar qualquer item desmarcado.',
-      'Anexos (até 450 KB por arquivo) e Histórico de Alterações mantêm evidências e movimentações registradas na própria tarefa.',
+      'Anexos (até 450 KB por arquivo) mantêm documentos e evidências vinculados diretamente à atividade.',
+    ],
+  },
+  {
+    id: 'print-historico-comentarios-mencoes',
+    sectionId: 'glossario-campos',
+    figureNumber: '10',
+    title: 'Histórico e Comentários com @Menções e Autocompletar',
+    caption:
+      'Seção Histórico e Comentários do Painel de Detalhes exibindo o seletor automático ao digitar @usuário e o aviso de visualização por menção externa.',
+    imageSrc: '/manual-prints/historico-comentarios-mencoes.jpg',
+    alt: 'Captura de tela da seção Histórico e Comentários mostrando o autocompletar de @usuário e o aviso de acesso por menção',
+    highlights: [
+      'Digite @ seguido de parte do nome ou usuário na Descrição ou em Histórico e Comentários para escolher qualquer colaborador ativo da lista.',
+      'A pessoa mencionada recebe alerta imediato na aba Menções do Painel de Notificações e pode acompanhar a tarefa na aba Menções de Tarefas.',
+      'Quando aberta por alguém sem acesso ao projeto, o aviso superior informa o acesso por menção e libera respostas no histórico para perfis operacionais.',
     ],
   },
   {
     id: 'print-biblioteca-modelos',
     sectionId: 'modelos-planilha',
-    figureNumber: '08',
-    title: 'Biblioteca de Modelos e Importação via Planilha',
+    figureNumber: '11',
+    title: 'Biblioteca de Modelos e Instanciação Rápida',
     caption:
       'Tela de Modelos reunindo estruturas padronizadas reutilizáveis, prévia hierárquica com prazos relativos (+Nd) e botões da Planilha Molde (.xlsx) e Importação Excel/CSV.',
     imageSrc: '/manual-prints/biblioteca-modelos.png',
     alt: 'Captura de tela da Biblioteca de Modelos com botões de Planilha Molde, Importar Excel/CSV, Novo Modelo e prévia de estrutura hierárquica',
     highlights: [
-      'Use Planilha Molde (.xlsx) para baixar o arquivo oficial com as 8 colunas e Importar Excel/CSV para criar um modelo a partir da planilha.',
-      'À direita, revise a estrutura completa do modelo (Etapas, Tarefas, Marcos, prioridades e prazos relativos) antes de aplicá-lo.',
+      'Use Planilha Molde (.xlsx) para baixar o arquivo oficial com as 8 colunas (incluindo ASSENTAMENTOS) e Importar Excel/CSV para criar um modelo a partir da planilha.',
+      'À direita, revise a estrutura completa do modelo (Etapas, Tarefas, Marcos, assentamentos, prioridades e prazos relativos) antes de aplicá-lo.',
       'Em Instanciar Modelo como Nova Lista, escolha o projeto de destino e crie uma lista pronta em poucos segundos.',
+    ],
+  },
+  {
+    id: 'print-importacao-planilha-assentamentos',
+    sectionId: 'modelos-planilha',
+    figureNumber: '12',
+    title: 'Importação via Planilha Molde com Coluna ASSENTAMENTOS (100%)',
+    caption:
+      'Modal de importação Excel/CSV validando a Planilha Molde oficial com a coluna ASSENTAMENTOS separada por vírgula e distribuição automática igualitária dos pesos fechando 100%.',
+    imageSrc: '/manual-prints/importacao-planilha-assentamentos.jpg',
+    alt: 'Captura de tela do modal de Importação via Planilha mostrando validação das 8 colunas com ASSENTAMENTOS e prévia da ponderação igualitária fechando 100%',
+    highlights: [
+      'Informe os assentamentos separados por vírgula na coluna ASSENTAMENTOS (aceita .xlsx, .xls e .csv separado por ponto e vírgula em UTF-8).',
+      'O sistema valida a hierarquia e exibe a prévia com a quantidade de etapas, tarefas, marcos e assentamentos antes de confirmar.',
+      'Os pesos percentuais são distribuídos automaticamente de forma igualitária com ajuste no último item para fechar exatamente 100% (ex.: 33,33% / 33,33% / 33,34%).',
     ],
   },
 ];

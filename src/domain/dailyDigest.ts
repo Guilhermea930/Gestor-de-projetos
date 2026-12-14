@@ -7,7 +7,8 @@ import type {
   TaskList,
   Team,
   WorkItem,
-} from '../types/pm';
+} from '../types/pm.ts';
+import { isSafePublicHttpUrl } from './fileSecurity.ts';
 
 export type DigestDueUrgency = 'overdue' | 'today' | 'soon' | 'normal' | 'none';
 
@@ -328,16 +329,12 @@ function getUrgencyBadgeStyle(urgency: DigestDueUrgency): string {
 }
 
 function sanitizeSafeHttpUrl(rawUrl?: string): string | null {
-  if (!rawUrl) return null;
+  if (!rawUrl || !isSafePublicHttpUrl(rawUrl, { allowHttp: false })) return null;
   try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return parsed.origin;
-    }
+    return new URL(rawUrl.trim()).origin;
   } catch {
     return null;
   }
-  return null;
 }
 
 export function renderDailyDigestEmail(params: {

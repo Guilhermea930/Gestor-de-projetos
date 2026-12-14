@@ -191,6 +191,44 @@ service cloud.firestore {
       return isBootstrappedAdmin() || (isAuthed() && hasGestorOrResponsibleMember(tenantId, projectId)) || isAdmin();
     }
 
+    function matchesProjectOperatorLink(m, p) {
+      return ('associatedUids' in p && request.auth.uid in p.associatedUids) ||
+        ('responsibleUids' in p && request.auth.uid in p.responsibleUids) ||
+        (
+          'profileId' in m &&
+          m.profileId is string &&
+          'memberIds' in p &&
+          m.profileId in p.memberIds
+        );
+    }
+
+    function isProjectLinkedOperatorForMember(m, tenantId, projectId) {
+      let projectPath = /databases/$(database)/documents/tenants/$(tenantId)/projects/$(projectId);
+      return exists(projectPath) && matchesProjectOperatorLink(m, get(projectPath).data);
+    }
+
+    function isProjectLinkedOperatorData(m, tenantId, projectId) {
+      return m.status == 'ativo'
+        && m.role == 'operador'
+        && isProjectLinkedOperatorForMember(m, tenantId, projectId);
+    }
+
+    function checkGestorOrProjectOperator(m, tenantId, projectId) {
+      return m.status == 'ativo' && (
+        m.role == 'gestor' ||
+        isProjectLinkedOperatorData(m, tenantId, projectId)
+      );
+    }
+
+    function hasGestorOrProjectOperatorMember(tenantId, projectId) {
+      let memberPath = /databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid);
+      return exists(memberPath) && checkGestorOrProjectOperator(get(memberPath).data, tenantId, projectId);
+    }
+
+    function isGestorOrProjectOperator(tenantId, projectId) {
+      return isBootstrappedAdmin() || (isAuthed() && hasGestorOrProjectOperatorMember(tenantId, projectId)) || isAdmin();
+    }
+
     function isActiveProfileRoleMatch(profData, roleVal) {
       return profData.status != 'inativo' && profData.role == roleVal;
     }
@@ -1121,7 +1159,7 @@ service cloud.firestore {
             'name', 'description', 'order', 'listType', 'versioned', 'memberUids', 'updatedAt'
           ])
           && isGestorOrResponsibleOperator(tenantId, existing().projectId);
-        allow delete: if isValidId(tenantId) && isValidId(listId) && isTenantGestor(tenantId);
+        allow delete: if isValidId(tenantId) && isValidId(listId) && isGestorOrProjectOperator(tenantId, existing().projectId);
       }
 
       // Work Items (Tiered Identity Logic + Action-Based Updates)
@@ -1156,7 +1194,16 @@ service cloud.firestore {
             canUpdateWorkItem(tenantId, incoming(), existing()) ||
             exists(/databases/$(database)/documents/admins/$(request.auth.uid))
           );
-        allow delete: if isValidId(tenantId) && isValidId(itemId) && isGestorOrResponsibleOperator(tenantId, existing().projectId);
+        allow delete: if isValidId(tenantId)
+          && isValidId(itemId)
+          && (
+            isGestorOrResponsibleOperator(tenantId, existing().projectId) ||
+            (
+              isValidId(existing().listId) &&
+              isGestorOrProjectOperator(tenantId, existing().projectId) &&
+              !existsAfter(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(existing().listId))
+            )
+          );
       }
 
       // List Templates
@@ -1294,7 +1341,11 @@ service cloud.firestore {
           && isValidDailyDigestConfig(incoming(), tenantId, configId)
           && (
             isTenantGestor(tenantId) ||
-            (isTenantOperationalWriter(tenantId) && incoming().recipientUid == request.auth.uid)
+            (
+              isTenantOperationalWriter(tenantId) &&
+              incoming().recipientUid == request.auth.uid &&
+              canSelfBindProfileUid(tenantId, incoming().profileId)
+            )
           )
           && exists(/databases/$(database)/documents/tenants/$(tenantId))
           && incoming().createdAt == request.time
@@ -1318,7 +1369,14 @@ service cloud.firestore {
             isTenantGestor(tenantId) ||
             (
               isTenantOperationalWriter(tenantId) &&
-              (existing().recipientUid == request.auth.uid || incoming().recipientUid == request.auth.uid)
+              incoming().recipientUid == request.auth.uid &&
+              (
+                existing().recipientUid == request.auth.uid ||
+                (
+                  (!('recipientUid' in existing()) || existing().recipientUid == null) &&
+                  canSelfBindProfileUid(tenantId, existing().profileId)
+                )
+              )
             )
           );
         allow delete: if isValidId(tenantId) && isValidId(configId) && isTenantGestor(tenantId);

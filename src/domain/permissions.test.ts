@@ -6,6 +6,7 @@ import {
   canCreateItems,
   canCreateItemsInList,
   canDeleteItems,
+  canDeleteProjectLists,
   canDeleteTemplates,
   canEditBreakdown,
   canEditOperationalFields,
@@ -291,4 +292,50 @@ test('operadores can access and insert templates in Biblioteca de Modelos but on
   assert.equal(canDeleteTemplates('assistente'), false);
   assert.equal(canDeleteTemplates('visualizador'), false);
   assert.equal(canDeleteTemplates('superadmin'), false);
+});
+
+test('canDeleteProjectLists allows superadmin, gestor, and project-linked operadores while blocking assistente, visualizador, and unlinked/cross-tenant operadores', () => {
+  const superAdmin: User = {
+    id: 'u-sa',
+    tenantId: 'platform',
+    name: 'Super Admin',
+    email: 'sa@platform.com',
+    initials: 'SA',
+    role: 'superadmin',
+    title: 'SuperAdmin',
+    status: 'ativo',
+  };
+  const assistente: User = {
+    id: 'u-assist',
+    tenantId: 'tenant-1',
+    name: 'Ana Assistente',
+    email: 'ana@empresa.com',
+    initials: 'AA',
+    role: 'assistente',
+    title: 'Assistente',
+    status: 'ativo',
+  };
+  const unlinkedOp: User = {
+    id: 'u-op-unlinked',
+    tenantId: 'tenant-1',
+    name: 'Carlos Externo',
+    email: 'carlos@empresa.com',
+    initials: 'CE',
+    role: 'operador',
+    title: 'Analista',
+    status: 'ativo',
+  };
+  const projectWithAssistente: Project = {
+    ...projectAlpha,
+    memberIds: [...projectAlpha.memberIds, assistente.id],
+  };
+
+  assert.equal(canDeleteProjectLists('superadmin', projectWithAssistente, superAdmin), true);
+  assert.equal(canDeleteProjectLists('gestor', projectWithAssistente, gestor), true);
+  assert.equal(canDeleteProjectLists('operador', projectWithAssistente, opResponsible), true);
+  assert.equal(canDeleteProjectLists('operador', projectWithAssistente, opLinkedOnly), true);
+  assert.equal(canDeleteProjectLists('operador', projectWithAssistente, unlinkedOp), false);
+  assert.equal(canDeleteProjectLists('operador', projectWithAssistente, otherTenantOp), false);
+  assert.equal(canDeleteProjectLists('assistente', projectWithAssistente, assistente), false);
+  assert.equal(canDeleteProjectLists('visualizador', projectWithAssistente, viewer), false);
 });

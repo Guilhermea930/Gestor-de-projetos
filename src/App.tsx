@@ -79,6 +79,7 @@ import {
   canCreateItems,
   canCreateItemsInList,
   canDeleteItems,
+  canDeleteProjectLists,
   canDeleteTemplates,
   canEditBreakdown,
   canEditOperationalFields,
@@ -131,6 +132,7 @@ import {
   isTenantActive,
 } from './domain/tenants';
 import {
+  removeListCascadeFromState,
   removeProjectCascadeFromState,
   updateProjectRecord,
   updateTeamRecord,
@@ -193,6 +195,7 @@ import {
   deleteTemplateInFirestore,
   deleteTenantCascadeInFirestore,
   deleteProjectCascadeInFirestore,
+  deleteTaskListCascadeInFirestore,
   deleteWorkItemsBatchInFirestore,
   ensureOwnTenantMembership,
   tryRepairOwnMembershipForTenant,
@@ -3669,6 +3672,74 @@ export default function App() {
     setModal({ kind: 'none' });
   };
 
+  const handleDeleteList = (listId: string) => {
+    if (isTenantBlocked || !activeWorkspaceTenantId) {
+      return;
+    }
+    const existingList = listsById[listId];
+    if (!existingList) return;
+    const existingProject = projectsById[existingList.projectId];
+    if (
+      !canDeleteProjectLists(workspaceActor.role, existingProject, workspaceActor) ||
+      !canMutateTenantProject(workspaceActor, existingProject, isTenantBlocked)
+    ) {
+      return;
+    }
+
+    const prevLists = lists;
+    const prevItems = itemsRef.current;
+
+    const result = removeListCascadeFromState({
+      listId,
+      lists,
+      items: prevItems,
+      activities: projectActivity,
+    });
+    if (!result.deletedList) return;
+
+    itemsPersisterRef.current?.cancelIds(activeWorkspaceTenantId, result.deletedItemIds);
+    setLists(result.nextLists);
+    itemsRef.current = result.nextItems;
+    setItems(result.nextItems, 'handleDeleteList');
+
+    if (drawerItemId && result.deletedItemIds.includes(drawerItemId)) {
+      setDrawerItemId(null);
+    }
+    if (selectedListId === listId) {
+      setSelectedListId(null);
+    }
+    setModal({ kind: 'none' });
+
+    const canCleanCrossListDeps = canManageProjectLists(
+      workspaceActor.role,
+      existingProject,
+      workspaceActor
+    );
+    if (result.cleanedSurvivingItemIds.length > 0 && canCleanCrossListDeps) {
+      const survivingPrev = prevItems.filter((it) => it.listId !== listId);
+      persistItemsDiff(survivingPrev, result.nextItems, activeWorkspaceTenantId);
+    }
+
+    logActivity(
+      'Lista excluída',
+      `Excluiu a lista "${existingList.name}" e ${result.deletedItemIds.length} atividade(s) vinculada(s).`,
+      existingList.projectId
+    );
+
+    void deleteTaskListCascadeInFirestore({
+      tenantId: activeWorkspaceTenantId,
+      listId,
+      actorUid: firebaseUser?.uid ?? null,
+      isSuperAdmin: isBootstrappedSuperAdmin,
+      knownItemIds: result.deletedItemIds,
+    }).catch((err) => {
+      setLists(prevLists);
+      itemsRef.current = prevItems;
+      setItems(prevItems, 'handleDeleteList:rollback');
+      setSyncError(formatActionError(err, 'Falha ao excluir lista no servidor.'));
+    });
+  };
+
   const handleInstantiateTemplate = (
     templateId: string,
     projectId: string,
@@ -5247,6 +5318,9 @@ export default function App() {
         onOpenCreateList={(projectId) =>
           setModal({ kind: 'create-list', projectId })
         }
+        onOpenDeleteList={(list) =>
+          setModal({ kind: 'delete-list', listId: list.id })
+        }
       />
 
       {/* Coluna 3: Workspace Principal */}
@@ -5510,6 +5584,9 @@ export default function App() {
                   }
                   onOpenEditList={(list) =>
                     setModal({ kind: 'edit-list', listId: list.id })
+                  }
+                  onOpenDeleteList={(list) =>
+                    setModal({ kind: 'delete-list', listId: list.id })
                   }
                   onMarkReportSent={handleMarkMonthlyReportSent}
                   onMoveWorkItem={handleMoveWorkItem}
@@ -6044,6 +6121,10 @@ export default function App() {
                 setMobileNavOpen(false);
                 setModal({ kind: 'create-list', projectId });
               }}
+              onOpenDeleteList={(list) => {
+                setMobileNavOpen(false);
+                setModal({ kind: 'delete-list', listId: list.id });
+              }}
             />
 
             <div className="px-3 py-2 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-2 shrink-0">
@@ -6144,6 +6225,13 @@ export default function App() {
         onUpdateProject={handleUpdateProject}
         onDeleteProject={handleDeleteProject}
         onUpdateList={handleUpdateList}
+        onDeleteList={handleDeleteList}
+        onRequestDeleteList={(listId) => setModal({ kind: 'delete-list', listId })}
+        canDeleteList={(list) =>
+          !isTenantBlocked &&
+          canDeleteProjectLists(workspaceActor.role, projectsById[list.projectId], workspaceActor)
+        }
+        scheduleGovernances={scheduleGovernances}
         onCreateTeam={({ name, code, color, memberIds }) => {
           if (isTenantBlocked || !canManageStructure(workspaceActor.role) || !activeWorkspaceTenantId) return;
           const newTeam: Team = {

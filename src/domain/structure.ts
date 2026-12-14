@@ -195,3 +195,72 @@ export function removeProjectCascadeFromState(params: {
     nextSelectedProjectId,
   };
 }
+
+export function removeListCascadeFromState(params: {
+  listId: string;
+  lists: TaskList[];
+  items: WorkItem[];
+  activities: ActivityEntry[];
+}): {
+  deletedList: TaskList | null;
+  nextLists: TaskList[];
+  nextItems: WorkItem[];
+  nextActivities: ActivityEntry[];
+  deletedItemIds: string[];
+  deletedActivityIds: string[];
+  cleanedSurvivingItemIds: string[];
+} {
+  const deletedList = params.lists.find((l) => l.id === params.listId) ?? null;
+  if (!deletedList) {
+    return {
+      deletedList: null,
+      nextLists: params.lists,
+      nextItems: params.items,
+      nextActivities: params.activities,
+      deletedItemIds: [],
+      deletedActivityIds: [],
+      cleanedSurvivingItemIds: [],
+    };
+  }
+
+  const deletedItemIds = params.items
+    .filter((i) => i.listId === params.listId)
+    .map((i) => i.id);
+  const deletedItemIdSet = new Set(deletedItemIds);
+
+  const deletedActivityIds = params.activities
+    .filter((a) => a.itemId !== undefined && deletedItemIdSet.has(a.itemId))
+    .map((a) => a.id);
+  const deletedActivityIdSet = new Set(deletedActivityIds);
+
+  const nextLists = params.lists.filter((l) => l.id !== params.listId);
+  const cleanedSurvivingItemIds: string[] = [];
+  const nextItems = params.items
+    .filter((i) => !deletedItemIdSet.has(i.id))
+    .map((item) => {
+      const hasBlockedRef = (item.blockedByIds ?? []).some((id) => deletedItemIdSet.has(id));
+      const hasDepRef = (item.dependencies ?? []).some((d) => deletedItemIdSet.has(d.itemId));
+      if (!hasBlockedRef && !hasDepRef) return item;
+      cleanedSurvivingItemIds.push(item.id);
+      return {
+        ...item,
+        blockedByIds: (item.blockedByIds ?? []).filter((id) => !deletedItemIdSet.has(id)),
+        ...(item.dependencies
+          ? {
+              dependencies: item.dependencies.filter((d) => !deletedItemIdSet.has(d.itemId)),
+            }
+          : {}),
+      };
+    });
+  const nextActivities = params.activities.filter((a) => !deletedActivityIdSet.has(a.id));
+
+  return {
+    deletedList,
+    nextLists,
+    nextItems,
+    nextActivities,
+    deletedItemIds,
+    deletedActivityIds,
+    cleanedSurvivingItemIds,
+  };
+}

@@ -110,6 +110,7 @@ interface ProjectViewProps {
   onOpenEditProject?: (projectId: string) => void;
   onOpenDeleteProject?: (projectId: string) => void;
   onOpenEditList?: (list: TaskList) => void;
+  onOpenDeleteList?: (list: TaskList) => void;
   onMarkReportSent?: (projectId: string) => void;
   onMoveWorkItem?: (draggedId: string, targetId: string, position: MovePosition) => void;
   onSaveListAsTemplate?: (draft: TemplateDraftOutput) => void;
@@ -161,6 +162,7 @@ export function ProjectView({
   onOpenEditProject,
   onOpenDeleteProject,
   onOpenEditList,
+  onOpenDeleteList,
   onMarkReportSent,
   onMoveWorkItem,
   onSaveListAsTemplate,
@@ -734,6 +736,7 @@ export function ProjectView({
                   onOpenCreateItem={onOpenCreateItem}
                   onOpenCreateList={() => onOpenCreateList(project.id)}
                   onOpenEditList={onOpenEditList}
+                  onOpenDeleteList={onOpenDeleteList}
                   onDeleteItem={onDeleteItem}
                   onMoveWorkItem={onMoveWorkItem}
                   selectedItemIds={visibleSelectedIds}

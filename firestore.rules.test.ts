@@ -199,10 +199,12 @@ test('lists, plannings, and governances rules support versioned flag and project
   assert.equal(rulesText.includes('isProjectAssociatedOperator'), false, 'Legacy isProjectAssociatedOperator helper must be fully replaced');
 });
 
-test('digestConfigs and digestLogs enforce non-PII schema, self-scoped operational writes, and append-only logs', () => {
+test('digestConfigs and digestLogs enforce non-PII schema, self-scoped operational writes, anti-IDOR ownership, and append-only logs', () => {
   const configsBlock = rulesText.match(/match \/digestConfigs\/\{configId\}[\s\S]*?match \/digestLogs\/\{logId\}/)?.[0] ?? '';
   assert.ok(configsBlock.includes('isValidDailyDigestConfig'), 'digestConfigs must invoke isValidDailyDigestConfig');
-  assert.ok(configsBlock.includes('incoming().recipientUid == request.auth.uid'), 'non-gestor create must bind recipientUid to caller');
+  assert.ok(configsBlock.includes('incoming().recipientUid == request.auth.uid'), 'non-gestor create/update must bind recipientUid to caller');
+  assert.ok(configsBlock.includes('canSelfBindProfileUid(tenantId, existing().profileId)'), 'non-gestor update must verify profile ownership when claiming null recipientUid');
+  assert.equal(configsBlock.includes('existing().recipientUid == request.auth.uid || incoming().recipientUid == request.auth.uid'), false, 'digestConfigs update must not allow arbitrary recipientUid hijacking');
   assert.equal(configsBlock.includes("'email'"), false, 'digestConfigs must not store PII email');
 
   const logsBlock = rulesText.match(/match \/digestLogs\/\{logId\}[\s\S]*$/)?.[0] ?? '';
@@ -321,6 +323,36 @@ test('WorkItem recurrence schema is strictly validated and non-gestor recurrence
   assert.ok(
     recurCreateFn.includes("newData.itemType == 'tarefa'"),
     'canCreateRecurringWorkItem must restrict recurring creation to tarefa items'
+  );
+});
+
+test('lists delete allows gestor, superadmin, and project-linked operadores with atomic item cascade via existsAfter', () => {
+  const helperFn = rulesText.match(/function matchesProjectOperatorLink[\s\S]*?function isActiveProfileRoleMatch/)?.[0] ?? '';
+  assert.ok(helperFn.includes('associatedUids'), 'matchesProjectOperatorLink must check associatedUids');
+  assert.ok(helperFn.includes('responsibleUids'), 'matchesProjectOperatorLink must check responsibleUids');
+  assert.ok(helperFn.includes('m.profileId in p.memberIds'), 'matchesProjectOperatorLink must match profileId in project.memberIds');
+  assert.ok(helperFn.includes("m.role == 'operador'"), 'isProjectLinkedOperatorData must restrict to active operador role');
+  assert.ok(helperFn.includes('let memberPath ='), 'hasGestorOrProjectOperatorMember must cache memberPath via let');
+
+  const listsBlock = rulesText.match(/match \/lists\/\{listId\}[\s\S]*?match \/items\/\{itemId\}/)?.[0] ?? '';
+  assert.ok(
+    listsBlock.includes('allow delete: if isValidId(tenantId) && isValidId(listId) && isGestorOrProjectOperator(tenantId, existing().projectId);'),
+    'lists delete must allow gestor, superadmin, and project-linked operadores via isGestorOrProjectOperator'
+  );
+
+  const itemsBlock = rulesText.match(/match \/items\/\{itemId\}[\s\S]*?match \/templates\/\{templateId\}/)?.[0] ?? '';
+  const itemsDeleteRule = itemsBlock.match(/allow delete:[\s\S]*?;/)?.[0] ?? '';
+  assert.ok(
+    itemsDeleteRule.includes('isGestorOrResponsibleOperator(tenantId, existing().projectId)'),
+    'items delete must preserve direct deletion for gestor and responsible operator'
+  );
+  assert.ok(
+    itemsDeleteRule.includes('isGestorOrProjectOperator(tenantId, existing().projectId)'),
+    'items delete must allow project-linked operator during atomic list cascade delete'
+  );
+  assert.ok(
+    itemsDeleteRule.includes('!existsAfter(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(existing().listId))'),
+    'items delete by non-responsible linked operator must strictly require parent list deletion via !existsAfter'
   );
 });
 

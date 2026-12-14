@@ -3,6 +3,7 @@ import {
   SPREADSHEET_INSTRUCTIONS_ROWS,
   SPREADSHEET_MOLDE_HEADERS,
   SPREADSHEET_TEMPLATE_SAMPLE_ROWS,
+  parseCsvTextToRows,
 } from '../domain/spreadsheetImport';
 
 export const SPREADSHEET_TEMPLATE_FILENAME = 'planilha_molde_cronograma.xlsx';
@@ -47,6 +48,16 @@ export function downloadSpreadsheetTemplateXLSX(): void {
 
 const MAX_SPREADSHEET_BYTES = 5 * 1024 * 1024; // 5 MB
 
+function decodeCsvBytes(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    // Fallback para CSVs salvos no Excel legado (ANSI / Windows-1252)
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
 /**
  * Lê um arquivo .xlsx, .xls ou .csv enviado pelo usuário e retorna
  * as linhas da primeira aba (ou da aba "Cronograma_Molde", se existir).
@@ -64,22 +75,14 @@ export async function readSpreadsheetFile(file: File): Promise<Record<string, un
     throw new Error('Formato não suportado. Envie um arquivo .xlsx, .xls ou .csv preenchido no molde oficial.');
   }
 
-  let workbook: XLSX.WorkBook;
+  const buffer = await file.arrayBuffer();
+
   if (isCsv) {
-    const text = await file.text();
-    // Detecta separador ';' comum em CSVs exportados pelo Excel em PT-BR
-    const firstLine = text.split(/\r?\n/)[0] ?? '';
-    const semicolonCount = (firstLine.match(/;/g) ?? []).length;
-    const commaCount = (firstLine.match(/,/g) ?? []).length;
-    workbook = XLSX.read(text, {
-      type: 'string',
-      FS: semicolonCount > commaCount ? ';' : ',',
-      raw: true,
-    });
-  } else {
-    const buffer = await file.arrayBuffer();
-    workbook = XLSX.read(buffer, { type: 'array', cellDates: false });
+    const text = decodeCsvBytes(buffer);
+    return parseCsvTextToRows(text);
   }
+
+  const workbook = XLSX.read(buffer, { type: 'array', cellDates: false });
 
   const sheetName =
     workbook.SheetNames.find((name) => name.toLowerCase().includes('molde')) ??

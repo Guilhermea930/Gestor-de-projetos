@@ -296,37 +296,45 @@ export function SpreadsheetImportModal({
                 <div className="border border-[#E4E6EB] dark:border-[#252C38] divide-y divide-[#F1F3F5] dark:divide-[#1E2430] rounded-[2px] max-h-52 overflow-y-auto bg-white dark:bg-[#161B22]">
                   {parsed.items.map((it) => {
                     const depth = getTemplateItemDepth(parsed.items, it);
+                    const breakdowns = it.breakdownTitles ?? [];
                     return (
                       <div
                         key={it.tempId}
-                        className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]"
+                        className="px-3 py-1.5 text-[11px]"
                         style={{ paddingLeft: `${12 + depth * 18}px` }}
                       >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {it.itemType === 'marco' && (
-                            <Diamond className="w-3 h-3 text-[#B45309] dark:text-[#FCD34D] shrink-0" />
-                          )}
-                          <span className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8] shrink-0">
-                            {ITEM_TYPE_LABEL[it.itemType]}
-                          </span>
-                          <span className="font-medium text-[#111827] dark:text-[#F1F5F9] truncate">
-                            {it.name}
-                          </span>
-                          {(it.breakdownTitles?.length ?? 0) > 0 && (
-                            <span className="text-[10px] font-mono text-[#2563EB] dark:text-[#60A5FA] shrink-0">
-                              · {it.breakdownTitles!.length} assentamento(s)
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {it.itemType === 'marco' && (
+                              <Diamond className="w-3 h-3 text-[#B45309] dark:text-[#FCD34D] shrink-0" />
+                            )}
+                            <span className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8] shrink-0">
+                              {ITEM_TYPE_LABEL[it.itemType]}
                             </span>
-                          )}
-                          {it.checklistTitles.length > 0 && (
-                            <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] shrink-0">
-                              · {it.checklistTitles.length} checklist
+                            <span className="font-medium text-[#111827] dark:text-[#F1F5F9] truncate">
+                              {it.name}
                             </span>
-                          )}
+                            {breakdowns.length > 0 && (
+                              <span className="text-[10px] font-mono text-[#2563EB] dark:text-[#60A5FA] shrink-0">
+                                · {breakdowns.length} assentamento(s)
+                              </span>
+                            )}
+                            {it.checklistTitles.length > 0 && (
+                              <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] shrink-0">
+                                · {it.checklistTitles.length} checklist
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2.5 shrink-0 font-mono text-[10px] text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
+                            <span>{PRIORITY_LABEL[it.priority]}</span>
+                            <span>{it.offsetDays !== null ? `+${it.offsetDays}d` : '—'}</span>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2.5 shrink-0 font-mono text-[10px] text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
-                          <span>{PRIORITY_LABEL[it.priority]}</span>
-                          <span>{it.offsetDays !== null ? `+${it.offsetDays}d` : '—'}</span>
-                        </div>
+                        {breakdowns.length > 0 && (
+                          <div className="mt-1 pl-2.5 border-l-2 border-[#DBEAFE] dark:border-[#1E3A8A] text-[10px] text-[#4B5563] dark:text-[#94A3B8] truncate">
+                            {breakdowns.join(' · ')}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

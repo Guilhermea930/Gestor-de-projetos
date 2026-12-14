@@ -33,7 +33,7 @@ import {
   downloadResourceUrl,
   downloadTextContent,
   isSafeResourceUrl,
-  readFileAsDataUrl,
+  prepareSafeAttachmentUpload,
   validateAttachmentFile,
 } from '../domain/security';
 import { nowTimestamp } from '../utils/format';
@@ -266,19 +266,20 @@ export function PlanningTab({
     setAttachError('');
     setIsUploadingReport(true);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      const kb = Math.max(1, Math.round(file.size / 1024));
-      const sizeLabel = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+      const prepared = await prepareSafeAttachmentUpload(file, {
+        maxBytes: MAX_PERSISTED_ATTACHMENT_BYTES,
+        maxLabel: '450 KB',
+      });
 
       const report: PlanningReport = {
         id: `rep-${Date.now()}`,
-        name: file.name,
+        name: prepared.safeName,
         kind: 'anexado',
-        fileType: check.ext,
-        sizeLabel,
+        fileType: prepared.fileType,
+        sizeLabel: prepared.sizeLabel,
         createdAt: referenceDateISO,
         createdBy: currentUser.name,
-        url: dataUrl,
+        url: prepared.dataUrl,
       };
 
       onUpdatePlanning({

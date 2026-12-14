@@ -1,4 +1,24 @@
 import type { Project, User } from '../types/pm';
+import {
+  ATTACHMENT_ZIP_MAX_UNCOMPRESSED_BYTES,
+  bytesToCanonicalDataUrl,
+  generateSafeStorageFilename,
+  inspectFileMagicBytes,
+  inspectZipArchiveSafety,
+  isImageExtension,
+  isSafePublicHttpUrl,
+  isZipBasedExtension,
+  reencodeImageToCleanDataUrl,
+  sanitizeDownloadFilename,
+} from './fileSecurity';
+
+export {
+  generateSafeStorageFilename,
+  inspectFileMagicBytes,
+  inspectZipArchiveSafety,
+  isSafePublicHttpUrl,
+  sanitizeDownloadFilename,
+};
 
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_PERSISTED_ATTACHMENT_BYTES = 450 * 1024; // ~450 KB raw -> ~600 KB data URL
@@ -39,7 +59,6 @@ const ALLOWED_DATA_MIME_TYPES = new Set([
   'image/webp',
   'application/zip',
   'application/x-zip-compressed',
-  'application/octet-stream',
 ]);
 
 export function validateAttachmentFile(
@@ -49,15 +68,16 @@ export function validateAttachmentFile(
   const maxBytes = options?.maxBytes ?? MAX_ATTACHMENT_BYTES;
   const maxLabel = options?.maxLabel ?? (maxBytes === MAX_PERSISTED_ATTACHMENT_BYTES ? '450 KB' : '10 MB');
   const trimmedName = file.name.trim();
-  const rawExt = trimmedName.includes('.')
-    ? trimmedName.split('.').pop()?.toLowerCase() ?? ''
+  const baseName = trimmedName.replace(/\\/g, '/').split('/').pop() ?? '';
+  const rawExt = baseName.includes('.')
+    ? baseName.split('.').pop()?.toLowerCase() ?? ''
     : '';
 
-  if (!trimmedName || !rawExt) {
+  if (!trimmedName || !rawExt || trimmedName.includes('\0')) {
     return {
       valid: false,
       ext: 'ARQ',
-      reason: 'Arquivo sem extensão identificada não é permitido.',
+      reason: 'Arquivo sem extensão identificada ou com nome inválido não é permitido.',
     };
   }
 
@@ -105,12 +125,7 @@ export function isSafePersistedAttachmentUrl(url?: string): boolean {
   if (trimmed.startsWith('data:')) {
     return isSafeDataUrl(trimmed);
   }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
+  return isSafePublicHttpUrl(trimmed, { allowHttp: false });
 }
 
 export function isSafeResourceUrl(url?: string): boolean {
@@ -120,35 +135,97 @@ export function isSafeResourceUrl(url?: string): boolean {
   if (trimmed.startsWith('data:')) {
     return isSafeDataUrl(trimmed);
   }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'blob:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
+  if (trimmed.startsWith('blob:')) {
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'blob:';
+    } catch {
+      return false;
+    }
   }
+  return isSafePublicHttpUrl(trimmed, { allowHttp: false });
 }
 
-export function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string' && isSafeDataUrl(reader.result)) {
-        resolve(reader.result);
-      } else {
-        reject(new Error('Não foi possível ler ou validar o conteúdo do arquivo.'));
-      }
-    };
-    reader.onerror = () => {
-      reject(new Error('Falha ao ler o arquivo selecionado.'));
-    };
-    reader.readAsDataURL(file);
+export interface PreparedSafeAttachment {
+  safeName: string;
+  fileType: string;
+  sizeLabel: string;
+  dataUrl: string;
+}
+
+/**
+ * Full secure upload pipeline for browser files:
+ * 1. Validates extension allowlist & strict size cap
+ * 2. Verifies real binary Magic Bytes (ignores spoofed Content-Type/extension)
+ * 3. Inspects ZIP/OOXML archives against Zip Bomb & Zip Slip
+ * 4. Re-encodes raster images via Canvas to strip EXIF metadata & polyglot payloads
+ * 5. Renames output using a random UUID (discarding original user filename against Path Traversal)
+ */
+export async function prepareSafeAttachmentUpload(
+  file: File,
+  options?: { maxBytes?: number; maxLabel?: string }
+): Promise<PreparedSafeAttachment> {
+  const check = validateAttachmentFile({ name: file.name, size: file.size }, options);
+  if (!check.valid) {
+    throw new Error(check.reason || 'Arquivo inválido.');
+  }
+
+  const extLower = check.ext.toLowerCase();
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+
+  const magicCheck = inspectFileMagicBytes(bytes, extLower);
+  if (!magicCheck.valid) {
+    throw new Error(
+      magicCheck.reason || 'Assinatura binária incompatível com a extensão do arquivo.'
+    );
+  }
+
+  if (isZipBasedExtension(extLower)) {
+    const zipCheck = inspectZipArchiveSafety(bytes, {
+      maxTotalUncompressedBytes: ATTACHMENT_ZIP_MAX_UNCOMPRESSED_BYTES,
+    });
+    if (!zipCheck.valid) {
+      throw new Error(
+        zipCheck.reason || 'Arquivo compactado bloqueado pela proteção contra Zip Bomb/Zip Slip.'
+      );
+    }
+  }
+
+  let dataUrl: string;
+  if (isImageExtension(extLower)) {
+    dataUrl = await reencodeImageToCleanDataUrl(bytes, extLower, MAX_DATA_URL_LENGTH);
+  } else {
+    dataUrl = bytesToCanonicalDataUrl(bytes, magicCheck.canonicalMime);
+  }
+
+  if (!isSafeDataUrl(dataUrl)) {
+    throw new Error('O conteúdo validado do arquivo excede os limites seguros permitidos.');
+  }
+
+  const kb = Math.max(1, Math.round(file.size / 1024));
+  const sizeLabel = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+
+  return {
+    safeName: generateSafeStorageFilename(extLower),
+    fileType: check.ext,
+    sizeLabel,
+    dataUrl,
+  };
+}
+
+export async function readFileAsDataUrl(file: File): Promise<string> {
+  const prepared = await prepareSafeAttachmentUpload(file, {
+    maxBytes: MAX_PERSISTED_ATTACHMENT_BYTES,
+    maxLabel: '450 KB',
   });
+  return prepared.dataUrl;
 }
 
 function triggerAnchorDownload(href: string, filename: string): void {
   const link = document.createElement('a');
   link.href = href;
-  link.download = filename || 'anexo';
+  link.download = sanitizeDownloadFilename(filename || 'anexo');
   link.rel = 'noopener noreferrer';
   document.body.appendChild(link);
   link.click();
@@ -158,6 +235,7 @@ function triggerAnchorDownload(href: string, filename: string): void {
 export function downloadResourceUrl(url: string, filename: string): boolean {
   if (!isSafeResourceUrl(url)) return false;
   const trimmed = url.trim();
+  const safeFilename = sanitizeDownloadFilename(filename || 'anexo');
   if (trimmed.startsWith('data:')) {
     const match = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
     if (!match) return false;
@@ -169,12 +247,12 @@ export function downloadResourceUrl(url: string, filename: string): boolean {
     }
     const blob = new Blob([bytes], { type: mime });
     const objectUrl = URL.createObjectURL(blob);
-    triggerAnchorDownload(objectUrl, filename);
+    triggerAnchorDownload(objectUrl, safeFilename);
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     return true;
   }
 
-  triggerAnchorDownload(trimmed, filename);
+  triggerAnchorDownload(trimmed, safeFilename);
   return true;
 }
 
@@ -185,7 +263,7 @@ export function downloadTextContent(
 ): void {
   const blob = new Blob([content], { type: mimeType });
   const objectUrl = URL.createObjectURL(blob);
-  triggerAnchorDownload(objectUrl, filename);
+  triggerAnchorDownload(objectUrl, sanitizeDownloadFilename(filename || 'arquivo.md', 'md'));
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 

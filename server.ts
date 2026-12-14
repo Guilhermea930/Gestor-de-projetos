@@ -28,6 +28,14 @@ import {
   resolveGmailSmtpConfiguration,
   type EmailProviderKind,
 } from './src/domain/smtpConfig.ts';
+import {
+  clampArray,
+  createSlidingWindowRateLimiter,
+  isCorsOriginAllowed,
+  parseAllowedOrigins,
+  resolveSafeDigestAppUrl,
+  sanitizeBoundedRecord,
+} from './src/domain/serverSecurity.ts';
 import type {
   DailyDigestConfig,
   DailyDigestDeliveryStatus,
@@ -129,6 +137,7 @@ interface AuthenticatedCaller {
   token: string;
   isSuperAdmin: boolean;
   role: Role;
+  profileId: string | null;
 }
 
 const BOOTSTRAPPED_ADMIN_EMAIL = 'guilhermeacosta.pf@gmail.com';
@@ -154,6 +163,34 @@ const adminApp = getApps().length
 const adminAuth = getAuth(adminApp);
 
 const RETRY_COOLDOWN_MS = 15 * 60 * 1000;
+const MAX_SCHEDULES_PER_SYNC = 50;
+const MAX_ITEMS_PER_REQUEST = 1000;
+const MAX_PROJECTS_PER_REQUEST = 200;
+const MAX_LISTS_PER_REQUEST = 500;
+const MAX_TEAMS_PER_REQUEST = 100;
+const MAX_TOTAL_STORED_SCHEDULES = 1000;
+
+const ALLOWED_ORIGINS = parseAllowedOrigins(process.env.ALLOWED_ORIGINS, process.env.APP_URL);
+const statusRateLimiter = createSlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 60,
+});
+const sendDigestRateLimiter = createSlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 20,
+});
+const syncDigestRateLimiter = createSlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 30,
+});
+
+function getClientIp(req: Request): string {
+  const xff = req.headers['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim().slice(0, 64);
+  }
+  return (req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 64);
+}
 
 function getProviderConfiguration() {
   return resolveGmailSmtpConfiguration(process.env);
@@ -187,17 +224,11 @@ async function dispatchEmailViaProvider(params: {
   const cleanSubject = sanitizeHeaderText(params.subject).slice(0, 240);
 
   if (!cfg.configured || !cfg.fromAddress) {
-    const missingHint = cfg.missingVars.length
-      ? ` Variáveis ausentes: ${cfg.missingVars.join(', ')}.`
-      : '';
     return {
       sent: false,
       status: 'sem_provedor',
       provider: 'none',
-      error: `SMTP do Gmail não configurado no servidor. Defina SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS e EMAIL_FROM.${missingHint}`.slice(
-        0,
-        290
-      ),
+      error: 'Serviço de envio de e-mail não configurado no servidor. Solicite ao administrador a configuração SMTP.',
       sentAt,
     };
   }
@@ -245,12 +276,16 @@ async function authenticateCallerForTenant(
   req: Request,
   tenantId: string
 ): Promise<{ caller?: AuthenticatedCaller; status?: number; error?: string }> {
+  if (!ID_REGEX.test(tenantId) || tenantId.length > 128) {
+    return { status: 400, error: 'Identificador de organização inválido.' };
+  }
+
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return { status: 401, error: 'Token de autenticação ausente.' };
   }
   const token = authHeader.slice('Bearer '.length).trim();
-  if (!token) {
+  if (!token || token.length > 4096) {
     return { status: 401, error: 'Token de autenticação inválido.' };
   }
 
@@ -274,6 +309,7 @@ async function authenticateCallerForTenant(
         token,
         isSuperAdmin: true,
         role: 'superadmin',
+        profileId: null,
       },
     };
   }
@@ -298,10 +334,16 @@ async function authenticateCallerForTenant(
       fields?: {
         status?: { stringValue?: string };
         role?: { stringValue?: string };
+        profileId?: { stringValue?: string };
       };
     };
     const memberStatus = json.fields?.status?.stringValue;
     const memberRole = json.fields?.role?.stringValue as Role | undefined;
+    const rawProfileId = json.fields?.profileId?.stringValue?.trim() ?? null;
+    const memberProfileId =
+      rawProfileId && ID_REGEX.test(rawProfileId) && rawProfileId.length <= 128
+        ? rawProfileId
+        : null;
     if (
       memberStatus !== 'ativo' ||
       !memberRole ||
@@ -319,6 +361,7 @@ async function authenticateCallerForTenant(
         token,
         isSuperAdmin: false,
         role: memberRole,
+        profileId: memberProfileId,
       },
     };
   } catch {
@@ -356,7 +399,8 @@ function persistStoredSchedules(map: Map<string, StoredScheduleEntry>): void {
     });
     fs.renameSync(tmpPath, SCHEDULE_STORE_PATH);
   } catch (err) {
-    console.warn('[MainProject][DigestScheduler] Falha ao gravar agendamentos:', err);
+    const errName = err instanceof Error ? err.name : 'UnknownError';
+    console.warn(`[MainProject][DigestScheduler] Falha ao gravar agendamentos (${errName}).`);
   }
 }
 
@@ -397,7 +441,8 @@ function persistDispatchLedger(map: Map<string, DispatchedLedgerEntry>): void {
     });
     fs.renameSync(tmpPath, DISPATCH_LEDGER_PATH);
   } catch (err) {
-    console.warn('[MainProject][DigestScheduler] Falha ao gravar registro de envios:', err);
+    const errName = err instanceof Error ? err.name : 'UnknownError';
+    console.warn(`[MainProject][DigestScheduler] Falha ao gravar registro de envios (${errName}).`);
   }
 }
 
@@ -637,40 +682,106 @@ async function runScheduledDigestSweep(): Promise<void> {
   }
 }
 
-function sanitizeArray<T>(raw: unknown): T[] {
-  return Array.isArray(raw) ? (raw as T[]) : [];
-}
-
-function sanitizeRecord<T>(raw: unknown): Record<string, T> {
-  return raw && typeof raw === 'object' && !Array.isArray(raw)
-    ? (raw as Record<string, T>)
-    : {};
-}
-
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '2mb' }));
+  app.set('trust proxy', 1);
 
-  app.get('/api/digest/status', (req: Request, res: Response) => {
+  // Security headers (no X-Frame-Options to preserve embedded iframe preview)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.path.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+    next();
+  });
+
+  // Explicit CORS policy on API routes (same-origin or explicit ALLOWED_ORIGINS allowlist; never '*')
+  app.use('/api/', (req: Request, res: Response, next: NextFunction) => {
+    const originHeader = req.headers.origin;
+    const hostHeader = req.headers.host;
+    if (originHeader) {
+      if (!isCorsOriginAllowed(originHeader, hostHeader, ALLOWED_ORIGINS)) {
+        res.status(403).json({
+          ok: false,
+          error: 'Origem não autorizada pela política de CORS.',
+        });
+        return;
+      }
+      res.setHeader('Access-Control-Allow-Origin', originHeader);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  app.use('/api/', express.json({ limit: '1mb' }));
+
+  app.get('/api/digest/status', async (req: Request, res: Response) => {
+    const limit = statusRateLimiter.consume(`status:${getClientIp(req)}`);
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+      res.status(429).json({
+        ok: false,
+        error: 'Muitas requisições em curto período. Tente novamente em instantes.',
+      });
+      return;
+    }
+
     const cfg = getProviderConfiguration();
-    const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '));
+    let verifiedUser = false;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice('Bearer '.length).trim();
+      if (token && token.length <= 4096) {
+        try {
+          const decoded = await adminAuth.verifyIdToken(token);
+          verifiedUser = Boolean(decoded.uid && decoded.email_verified === true);
+        } catch {
+          verifiedUser = false;
+        }
+      }
+    }
+
     res.json({
       ok: true,
       configured: cfg.configured,
       provider: cfg.provider,
-      senderHint: hasBearer ? maskEmail(cfg.fromAddress) : null,
+      senderHint: verifiedUser ? maskEmail(cfg.fromAddress) : null,
       timezone: DEFAULT_DIGEST_TIMEZONE,
     });
   });
 
   app.post('/api/digest/send', async (req: Request, res: Response) => {
+    const ipLimit = sendDigestRateLimiter.consume(`send-ip:${getClientIp(req)}`);
+    if (!ipLimit.allowed) {
+      res.setHeader('Retry-After', String(ipLimit.retryAfterSeconds));
+      res.status(429).json({
+        ok: false,
+        error: 'Limite de envios atingido temporariamente. Aguarde alguns segundos.',
+      });
+      return;
+    }
+
     const body = (req.body ?? {}) as SendDigestRequestBody;
     const tenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
-    const tenantName = typeof body.tenantName === 'string' ? body.tenantName.trim() : 'MainProject';
+    const tenantName =
+      typeof body.tenantName === 'string'
+        ? body.tenantName.trim().slice(0, 120)
+        : 'MainProject';
     const profileId = typeof body.profileId === 'string' ? body.profileId.trim() : '';
     const recipientName =
-      typeof body.recipientName === 'string' ? body.recipientName.trim() : 'Usuário';
+      typeof body.recipientName === 'string'
+        ? body.recipientName.trim().slice(0, 120)
+        : 'Usuário';
     const recipientEmail =
       typeof body.recipientEmail === 'string' ? body.recipientEmail.trim().toLowerCase() : '';
 
@@ -690,6 +801,7 @@ async function startServer() {
       tenantId.length > 128 ||
       !ID_REGEX.test(profileId) ||
       profileId.length > 128 ||
+      recipientEmail.length > 200 ||
       !EMAIL_REGEX.test(recipientEmail)
     ) {
       res.status(400).json({
@@ -708,14 +820,33 @@ async function startServer() {
       return;
     }
 
-    const canManageTeamDigests =
-      authResult.caller.isSuperAdmin || authResult.caller.role === 'gestor';
-    if (!canManageTeamDigests && recipientEmail !== authResult.caller.email) {
-      res.status(403).json({
+    const userLimit = sendDigestRateLimiter.consume(`send-uid:${authResult.caller.uid}`);
+    if (!userLimit.allowed) {
+      res.setHeader('Retry-After', String(userLimit.retryAfterSeconds));
+      res.status(429).json({
         ok: false,
-        error: 'Você só pode disparar o relatório diário para o seu próprio e-mail.',
+        error: 'Limite de disparos por usuário atingido temporariamente.',
       });
       return;
+    }
+
+    const canManageTeamDigests =
+      authResult.caller.isSuperAdmin || authResult.caller.role === 'gestor';
+    if (!canManageTeamDigests) {
+      if (recipientEmail !== authResult.caller.email) {
+        res.status(403).json({
+          ok: false,
+          error: 'Você só pode disparar o relatório diário para o seu próprio e-mail.',
+        });
+        return;
+      }
+      if (authResult.caller.profileId && profileId !== authResult.caller.profileId) {
+        res.status(403).json({
+          ok: false,
+          error: 'Você só pode disparar o relatório diário para o seu próprio perfil.',
+        });
+        return;
+      }
     }
 
     const timezone =
@@ -798,12 +929,18 @@ async function startServer() {
         }
       }
 
+      const safeAppUrl = resolveSafeDigestAppUrl(
+        body.appUrl,
+        process.env.APP_URL,
+        ALLOWED_ORIGINS
+      );
+
       const tasks = buildUserDigestTasks({
-        items: compactItemsForDigest(sanitizeArray<WorkItem>(body.items)),
+        items: compactItemsForDigest(clampArray<WorkItem>(body.items, MAX_ITEMS_PER_REQUEST)),
         userId: profileId,
-        projectsById: sanitizeRecord<Project>(body.projectsById),
-        listsById: sanitizeRecord<TaskList>(body.listsById),
-        teamsById: sanitizeRecord<Team>(body.teamsById),
+        projectsById: sanitizeBoundedRecord<Project>(body.projectsById, MAX_PROJECTS_PER_REQUEST),
+        listsById: sanitizeBoundedRecord<TaskList>(body.listsById, MAX_LISTS_PER_REQUEST),
+        teamsById: sanitizeBoundedRecord<Team>(body.teamsById, MAX_TEAMS_PER_REQUEST),
         referenceDateISO: tzNow.dateISO,
         includeCompleted: Boolean(body.includeCompleted),
         includeNoDueDate: body.includeNoDueDate !== false,
@@ -817,7 +954,7 @@ async function startServer() {
         recipientEmail,
         reportDateISO: tzNow.dateISO,
         tasks,
-        appUrl: typeof body.appUrl === 'string' ? body.appUrl : undefined,
+        appUrl: safeAppUrl,
       });
 
       const dispatch = await dispatchEmailViaProvider({
@@ -859,9 +996,22 @@ async function startServer() {
   });
 
   app.post('/api/digest/schedule/sync', async (req: Request, res: Response) => {
+    const ipLimit = syncDigestRateLimiter.consume(`sync-ip:${getClientIp(req)}`);
+    if (!ipLimit.allowed) {
+      res.setHeader('Retry-After', String(ipLimit.retryAfterSeconds));
+      res.status(429).json({
+        ok: false,
+        error: 'Muitas sincronizações em curto período. Aguarde alguns segundos.',
+      });
+      return;
+    }
+
     const body = (req.body ?? {}) as SyncSchedulesRequestBody;
     const tenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
-    const tenantName = typeof body.tenantName === 'string' ? body.tenantName.trim() : 'MainProject';
+    const tenantName =
+      typeof body.tenantName === 'string'
+        ? body.tenantName.trim().slice(0, 120)
+        : 'MainProject';
     if (!ID_REGEX.test(tenantId) || tenantId.length > 128) {
       res.status(400).json({ ok: false, error: 'Tenant inválido.' });
       return;
@@ -876,14 +1026,31 @@ async function startServer() {
       return;
     }
 
+    const userLimit = syncDigestRateLimiter.consume(`sync-uid:${authResult.caller.uid}`);
+    if (!userLimit.allowed) {
+      res.setHeader('Retry-After', String(userLimit.retryAfterSeconds));
+      res.status(429).json({
+        ok: false,
+        error: 'Limite de sincronizações por usuário atingido temporariamente.',
+      });
+      return;
+    }
+
     const canManageTeamDigests =
       authResult.caller.isSuperAdmin || authResult.caller.role === 'gestor';
-    const rawSchedules = sanitizeArray<SyncScheduleItemInput>(body.schedules);
-    const items = compactItemsForDigest(sanitizeArray<WorkItem>(body.items));
-    const projectsById = sanitizeRecord<Project>(body.projectsById);
-    const listsById = sanitizeRecord<TaskList>(body.listsById);
-    const teamsById = sanitizeRecord<Team>(body.teamsById);
-    const appUrl = typeof body.appUrl === 'string' ? body.appUrl : undefined;
+    const rawSchedules = clampArray<SyncScheduleItemInput>(
+      body.schedules,
+      MAX_SCHEDULES_PER_SYNC
+    );
+    const items = compactItemsForDigest(clampArray<WorkItem>(body.items, MAX_ITEMS_PER_REQUEST));
+    const projectsById = sanitizeBoundedRecord<Project>(body.projectsById, MAX_PROJECTS_PER_REQUEST);
+    const listsById = sanitizeBoundedRecord<TaskList>(body.listsById, MAX_LISTS_PER_REQUEST);
+    const teamsById = sanitizeBoundedRecord<Team>(body.teamsById, MAX_TEAMS_PER_REQUEST);
+    const appUrl = resolveSafeDigestAppUrl(
+      body.appUrl,
+      process.env.APP_URL,
+      ALLOWED_ORIGINS
+    );
 
     const serverDispatchedUpdates: Array<
       Pick<
@@ -892,19 +1059,34 @@ async function startServer() {
       >
     > = [];
     let ledgerChanged = false;
+    let syncedCount = 0;
 
     for (const s of rawSchedules) {
       const profileId = typeof s.profileId === 'string' ? s.profileId.trim() : '';
       const recipientEmail =
         typeof s.recipientEmail === 'string' ? s.recipientEmail.trim().toLowerCase() : '';
-      if (!ID_REGEX.test(profileId) || profileId.length > 128 || !EMAIL_REGEX.test(recipientEmail)) {
+      if (
+        !ID_REGEX.test(profileId) ||
+        profileId.length > 128 ||
+        recipientEmail.length > 200 ||
+        !EMAIL_REGEX.test(recipientEmail)
+      ) {
         continue;
       }
-      if (!canManageTeamDigests && recipientEmail !== authResult.caller.email) {
-        continue;
+      if (!canManageTeamDigests) {
+        if (recipientEmail !== authResult.caller.email) {
+          continue;
+        }
+        if (authResult.caller.profileId && profileId !== authResult.caller.profileId) {
+          continue;
+        }
       }
 
       const key = `${tenantId}::${profileId}`;
+      if (!scheduleStore.has(key) && scheduleStore.size >= MAX_TOTAL_STORED_SCHEDULES) {
+        break;
+      }
+      syncedCount += 1;
       const prev = scheduleStore.get(key);
       const ledgerEntry = dispatchLedger.get(key);
       const rawClientLastSentDate = typeof s.lastSentDate === 'string' ? s.lastSentDate : null;
@@ -1032,7 +1214,7 @@ async function startServer() {
     }
     res.json({
       ok: true,
-      syncedCount: rawSchedules.length,
+      syncedCount,
       serverDispatchedUpdates,
     });
   });

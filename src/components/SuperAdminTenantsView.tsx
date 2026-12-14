@@ -36,6 +36,7 @@ import {
   slugifyTenantName,
 } from '../domain/tenants';
 import { formatShortDate } from '../utils/format';
+import { DateInputBR } from './DateInputBR';
 import { RoleShieldBadge } from './RoleShieldBadge';
 
 interface SuperAdminTenantsViewProps {
@@ -1212,11 +1213,11 @@ export function SuperAdminTenantsView({
                     >
                       Desativar no dia (Contrato)
                     </label>
-                    <input
+                    <DateInputBR
                       id="tenant-expires"
-                      type="date"
+                      ariaLabel="Desativar no dia (Contrato)"
                       value={expiresAt}
-                      onChange={(e) => setExpiresAt(e.target.value)}
+                      onChange={(val) => setExpiresAt(val)}
                       className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                     />
                   </div>
@@ -1387,11 +1388,11 @@ export function SuperAdminTenantsView({
                 >
                   Desativar no dia (Vencimento de contrato)
                 </label>
-                <input
+                <DateInputBR
                   id="edit-tenant-expires"
-                  type="date"
+                  ariaLabel="Desativar no dia (Vencimento de contrato)"
                   value={editExpiresAt}
-                  onChange={(e) => setEditExpiresAt(e.target.value)}
+                  onChange={(val) => setEditExpiresAt(val)}
                   className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px]"
                 />
               </div>

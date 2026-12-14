@@ -44,6 +44,7 @@ import {
   canCreateItems,
   canCreateItemsInList,
   canDeleteItems,
+  canDeleteProjectLists,
   canEditBreakdown,
   canEditScheduleStructure,
   canManageProjectLists,
@@ -57,8 +58,10 @@ import {
 import { RECURRENCE_SHORT_LABEL, canItemUseRecurrence } from '../domain/recurrence';
 import { computeAssistantRecommendation } from '../domain/workload';
 import { AssigneePicker } from './AssigneePicker';
+import { DateInputBR } from './DateInputBR';
 import { HoverTooltip } from './HoverTooltip';
 import { ViewModeMenuButton } from './ViewModeMenuButton';
+import { isoToBR } from '../utils/dateInput';
 import {
   ITEM_TYPE_LABEL,
   PRIORITY_COLOR,
@@ -106,6 +109,7 @@ interface TaskListTreeProps {
   }) => void;
   onOpenCreateList: () => void;
   onOpenEditList?: (list: TaskList) => void;
+  onOpenDeleteList?: (list: TaskList) => void;
   onDeleteItem: (itemId: string) => void;
   onMoveWorkItem?: (draggedId: string, targetId: string, position: MovePosition) => void;
   selectedItemIds?: string[];
@@ -138,6 +142,7 @@ export function TaskListTree({
   onOpenCreateItem,
   onOpenCreateList,
   onOpenEditList,
+  onOpenDeleteList,
   onDeleteItem,
   onMoveWorkItem,
   selectedItemIds = [],
@@ -180,6 +185,7 @@ export function TaskListTree({
 
   const canCreate = canCreateItems(currentUser.role, project, currentUser);
   const canEditProjectLists = canManageProjectLists(currentUser.role, project, currentUser);
+  const canDeleteListsForProject = canDeleteProjectLists(currentUser.role, project, currentUser);
   const allowReassign = canReassignTask(currentUser.role, project, currentUser);
   const assignableUsers = useMemo(() => getAssignableUsers(users), [users]);
   const assistantRecommendation = useMemo(
@@ -711,22 +717,22 @@ export function TaskListTree({
                 <div className="flex items-center justify-end gap-1.5">
                   <div className="w-[116px] shrink-0 flex justify-end">
                     {allowScheduleDatesForList ? (
-                      <input
-                        type="date"
-                        aria-label={`Prazo de ${item.name}`}
+                      <DateInputBR
+                        compact
+                        ariaLabel={`Prazo de ${item.name}`}
                         value={item.dueDate ?? ''}
-                        onChange={(e) => {
-                          const nextDate = e.target.value || null;
+                        onChange={(val) => {
+                          const nextDate = val || null;
                           onUpdateItem(
                             item.id,
                             { dueDate: nextDate },
                             'Prazo atualizado',
                             nextDate
-                              ? `Vencimento definido para ${nextDate}.`
+                              ? `Vencimento definido para ${isoToBR(nextDate)}.`
                               : 'Data de vencimento removida.'
                           );
                         }}
-                        className={`w-full px-1 py-0.5 text-right text-[11px] font-mono tabular-nums border border-transparent hover:border-[#D1D5DB] dark:hover:border-[#475569] focus:border-[#2563EB] dark:focus:border-[#60A5FA] bg-transparent focus:bg-white rounded-[2px] focus:outline-none cursor-pointer ${
+                        className={`w-full px-1 py-0.5 text-right text-[11px] font-mono tabular-nums border border-transparent hover:border-[#D1D5DB] dark:hover:border-[#475569] focus:border-[#2563EB] dark:focus:border-[#60A5FA] bg-transparent focus:bg-white dark:focus:bg-[#161B22] rounded-[2px] focus:outline-none cursor-pointer ${
                           dueTone === 'overdue'
                             ? 'text-[#DC2626] dark:text-[#F87171] font-semibold'
                             : dueTone === 'soon'
@@ -1056,6 +1062,18 @@ export function TaskListTree({
                     className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#E5E7EB] dark:hover:bg-[#2A3241] rounded-[2px] cursor-pointer shrink-0"
                   >
                     <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {canDeleteListsForProject && onOpenDeleteList && (
+                  <button
+                    type="button"
+                    data-testid={`delete-list-btn-${list.id}`}
+                    onClick={() => onOpenDeleteList(list)}
+                    aria-label={`Excluir lista ${list.name}`}
+                    title="Excluir lista e suas atividades"
+                    className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] hover:bg-[#FEE2E2] dark:hover:bg-[#450A0A]/50 rounded-[2px] cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 )}
                 <div className="flex items-center gap-2">

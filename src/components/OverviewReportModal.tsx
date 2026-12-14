@@ -29,6 +29,7 @@ import {
 } from '../domain/reports';
 import { addDaysISO, nowTimestamp, STATUS_STYLE } from '../utils/format';
 import { exportOverviewReportPDF } from '../utils/pdfReport';
+import { DateInputBR } from './DateInputBR';
 
 interface OverviewReportModalProps {
   onClose: () => void;
@@ -413,12 +414,12 @@ export function OverviewReportModal({
                     >
                       Data inicial (De)
                     </label>
-                    <input
+                    <DateInputBR
                       id="report-custom-start"
-                      type="date"
                       value={customStartISO}
-                      onChange={(e) => {
-                        setCustomStartISO(e.target.value);
+                      ariaLabel="Data inicial (De)"
+                      onChange={(val) => {
+                        setCustomStartISO(val);
                         setValidationError(null);
                       }}
                       className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]"
@@ -431,12 +432,12 @@ export function OverviewReportModal({
                     >
                       Data final (Até)
                     </label>
-                    <input
+                    <DateInputBR
                       id="report-custom-end"
-                      type="date"
                       value={customEndISO}
-                      onChange={(e) => {
-                        setCustomEndISO(e.target.value);
+                      ariaLabel="Data final (Até)"
+                      onChange={(val) => {
+                        setCustomEndISO(val);
                         setValidationError(null);
                       }}
                       className="w-full px-2.5 py-1.5 text-[12px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]"

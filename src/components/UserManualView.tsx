@@ -172,7 +172,7 @@ export function UserManualView({
                 data-testid="manual-search-input"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar dúvida, campo ou funcionalidade (ex.: recorrência, executor)..."
+                placeholder="Buscar dúvida, campo ou funcionalidade (ex.: notificações, menções, assentamentos, planilha)..."
                 className="w-full h-9 pl-9 pr-8 text-[13px] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] bg-[#F8F9FB] dark:bg-[#0E1117] text-[#111827] dark:text-[#F1F5F9] placeholder:text-[#6B7280] dark:placeholder:text-[#64748B] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
               />
               {query && (
@@ -350,6 +350,15 @@ export function UserManualView({
                       </li>
                       <li>
                         <strong className="text-[#111827] dark:text-[#F1F5F9]">
+                          Painel de Notificações (ícone de sino):
+                        </strong>{' '}
+                        concentra alertas em tempo real nas abas <strong>Atribuições</strong>{' '}
+                        (quando uma atividade é atribuída a você) e <strong>Menções</strong>{' '}
+                        (quando alguém cita seu <code>@usuário</code>). Clique no alerta para ir
+                        direto à atividade ou na lixeira para excluí-lo.
+                      </li>
+                      <li>
+                        <strong className="text-[#111827] dark:text-[#F1F5F9]">
                           Botão ? (Manual):
                         </strong>{' '}
                         acesso imediato a este guia de dúvidas a partir de qualquer tela.
@@ -365,13 +374,15 @@ export function UserManualView({
                   </div>
                 </div>
 
-                {getManualScreenshotsBySection('visao-geral').map((shot) => (
-                  <ManualScreenshotFigure
-                    key={shot.id}
-                    screenshot={shot}
-                    onExpand={setLightboxScreenshotId}
-                  />
-                ))}
+                <div className="space-y-4">
+                  {getManualScreenshotsBySection('visao-geral').map((shot) => (
+                    <ManualScreenshotFigure
+                      key={shot.id}
+                      screenshot={shot}
+                      onExpand={setLightboxScreenshotId}
+                    />
+                  ))}
+                </div>
               </section>
             )}
 
@@ -540,12 +551,15 @@ export function UserManualView({
                   </div>
                   <div className="space-y-1.5">
                     <h3 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                      Visão Consolidada de Tarefas
+                      Visão Consolidada de Tarefas e Aba Menções
                     </h3>
                     <p>
-                      Reúne em uma única tela todas as atividades dos projetos acessíveis ao
-                      usuário, com filtros por equipe, projeto, status, prioridade, responsável,
-                      prazo/atraso e busca por texto.
+                      Reúne em uma única tela duas abas: <strong>Atividades</strong> (todas as
+                      tarefas dos projetos acessíveis ao usuário, com filtros por equipe, projeto,
+                      status, prioridade, responsável, prazo/atraso e busca) e{' '}
+                      <strong>Menções</strong> (todas as atividades em que você foi citado com{' '}
+                      <code>@usuário</code> — inclusive de projetos aos quais você não possui acesso
+                      direto, marcadas como <em>Externo</em>).
                     </p>
                   </div>
                   <div className="space-y-1.5">
@@ -558,6 +572,16 @@ export function UserManualView({
                       disponível para Visualizadores).
                     </p>
                   </div>
+                </div>
+
+                <div className="space-y-4">
+                  {getManualScreenshotsBySection('estrutura-trabalho').map((shot) => (
+                    <ManualScreenshotFigure
+                      key={shot.id}
+                      screenshot={shot}
+                      onExpand={setLightboxScreenshotId}
+                    />
+                  ))}
                 </div>
               </section>
             )}
@@ -746,6 +770,31 @@ export function UserManualView({
                   </div>
                 </div>
 
+                <div className="p-3.5 bg-[#FEF2F2]/60 dark:bg-[#450A0A]/25 border border-[#FECACA] dark:border-[#991B1B]/60 rounded-[4px] space-y-1.5 text-[12.5px] text-[#374151] dark:text-[#CBD5E1] leading-relaxed">
+                  <h3 className="text-[13.5px] font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
+                    Exclusão de Listas
+                  </h3>
+                  <p>
+                    <strong className="text-[#111827] dark:text-[#F1F5F9]">Quem pode excluir:</strong>{' '}
+                    <strong>Operadores</strong> vinculados ao projeto, <strong>Gestores</strong> e{' '}
+                    <strong>SuperAdmin</strong>. Perfis <strong>Assistente</strong> e{' '}
+                    <strong>Visualizador</strong> não possuem acesso a esta ação.
+                  </p>
+                  <p>
+                    <strong className="text-[#111827] dark:text-[#F1F5F9]">Onde acionar:</strong>{' '}
+                    clique no ícone de lixeira ao lado do título da lista na aba{' '}
+                    <em>Listas do Projeto</em>, ao passar o mouse sobre a lista na barra lateral
+                    esquerda, ou pelo botão <em>Excluir Lista</em> dentro do modal de edição da lista.
+                  </p>
+                  <p>
+                    <strong className="text-[#111827] dark:text-[#F1F5F9]">Efeito:</strong>{' '}
+                    antes de remover, o sistema solicita confirmação explícita indicando quantas
+                    atividades serão afetadas (com alerta adicional se for uma{' '}
+                    <em>Lista Cronograma</em> em vigor). Ao confirmar, a lista e todas as suas
+                    etapas, tarefas e marcos são excluídos permanentemente.
+                  </p>
+                </div>
+
                 {getManualScreenshotsBySection('listas-cronograma').map((shot) => (
                   <ManualScreenshotFigure
                     key={shot.id}
@@ -813,13 +862,17 @@ export function UserManualView({
                         Atividade com Divisão em Assentamentos:
                       </strong>{' '}
                       o progresso é a soma dos percentuais dos assentamentos concluídos (total deve
-                      fechar exatamente 100%).
+                      fechar exatamente 100%). Quando todos os assentamentos são concluídos, a
+                      atividade é finalizada automaticamente (desde que não haja bloqueio de
+                      dependência nem pendências no <em>Checklist obrigatório</em>).
                     </li>
                     <li>
                       <strong className="text-[#111827] dark:text-[#F1F5F9]">
-                        Atividade pai (com filhos):
+                        Atividade pai / Etapa (conclusão automática em cascata):
                       </strong>{' '}
-                      calcula automaticamente a média proporcional do avanço de seus subitens.
+                      calcula automaticamente a média proporcional do avanço de seus subitens e
+                      conclui automaticamente a etapa ou atividade pai quando todos os subitens
+                      abaixo dela forem finalizados.
                     </li>
                     <li>
                       <strong className="text-[#111827] dark:text-[#F1F5F9]">
@@ -833,7 +886,8 @@ export function UserManualView({
                         Atividades Encerradas:
                       </strong>{' '}
                       ficam fechadas administrativamente sem distorcer as entregas concluídas
-                      ativas.
+                      ativas — e podem ser reabertas exibindo-as pelo filtro de status{' '}
+                      <em>Todos</em> ou <em>Encerrado</em>.
                     </li>
                   </ol>
                 </div>
@@ -937,11 +991,12 @@ export function UserManualView({
                       <li>
                         <strong>Criar, Editar e Duplicar Modelos:</strong> disponível para Gestores
                         e Operadores, com suporte a Etapas, Tarefas, Marcos, prioridades, prazos em
-                        dias relativos (+N dias), descrições e checklists.
+                        dias relativos (+N dias), descrições e assentamentos.
                       </li>
                       <li>
                         <strong>Salvar Lista como Modelo:</strong> transforma qualquer lista de um
-                        projeto em um novo modelo reutilizável com um clique.
+                        projeto (incluindo seus assentamentos) em um novo modelo reutilizável com um
+                        clique.
                       </li>
                       <li>
                         <strong>Excluir Modelo:</strong> ação restrita ao perfil Gestor.
@@ -963,12 +1018,15 @@ export function UserManualView({
                         <strong>Nova Lista</strong>.
                       </li>
                       <li>
-                        O arquivo traz a aba <em>Cronograma_Molde</em> (com 4 exemplos prontos) e a
-                        aba <em>Instrucoes</em>.
+                        O arquivo traz a aba <em>Cronograma_Molde</em> (com 4 exemplos prontos e a
+                        coluna <code>ASSENTAMENTOS</code> separada por vírgula) e a aba{' '}
+                        <em>Instrucoes</em>. Os pesos dos assentamentos são divididos igualmente
+                        arredondando para fechar exatamente <strong>100%</strong>.
                       </li>
                       <li>
-                        Formatos aceitos: <strong>.xlsx, .xls e .csv</strong> (máximo 5 MB e até 100
-                        itens por importação), com pré-visualização e validação automática de
+                        Formatos aceitos: <strong>.xlsx, .xls e .csv</strong> (inclusive{' '}
+                        <strong>CSV UTF-8 separado por ponto e vírgula</strong>, máximo 5 MB e até
+                        100 itens por importação), com pré-visualização e validação automática de
                         hierarquia, IDs e tipos antes de salvar.
                       </li>
                     </ul>
@@ -1007,13 +1065,15 @@ export function UserManualView({
                   </div>
                 </div>
 
-                {getManualScreenshotsBySection('modelos-planilha').map((shot) => (
-                  <ManualScreenshotFigure
-                    key={shot.id}
-                    screenshot={shot}
-                    onExpand={setLightboxScreenshotId}
-                  />
-                ))}
+                <div className="space-y-4">
+                  {getManualScreenshotsBySection('modelos-planilha').map((shot) => (
+                    <ManualScreenshotFigure
+                      key={shot.id}
+                      screenshot={shot}
+                      onExpand={setLightboxScreenshotId}
+                    />
+                  ))}
+                </div>
               </section>
             )}
 

@@ -66,7 +66,7 @@ test('filterManualContent matches multi-word queries and returns empty state for
 test('MANUAL_SCREENSHOTS maps valid sections, existing public assets, and integrates with search', () => {
   const validSectionIds = new Set(MANUAL_SECTIONS.map((s) => s.id));
   const seenIds = new Set<string>();
-  assert.equal(MANUAL_SCREENSHOTS.length, 8);
+  assert.equal(MANUAL_SCREENSHOTS.length, 12);
 
   for (const shot of MANUAL_SCREENSHOTS) {
     assert.ok(!seenIds.has(shot.id), `Duplicate screenshot id: ${shot.id}`);
@@ -78,10 +78,31 @@ test('MANUAL_SCREENSHOTS maps valid sections, existing public assets, and integr
     assert.equal(fs.existsSync(diskPath), true, `Missing screenshot asset on disk: ${diskPath}`);
   }
 
+  assert.equal(getManualScreenshotsBySection('visao-geral').length, 2);
+  assert.equal(getManualScreenshotsBySection('estrutura-trabalho').length, 1);
   assert.equal(getManualScreenshotsBySection('visualizacoes-progresso').length, 2);
-  assert.equal(getManualScreenshotsBySection('glossario-campos').length, 2);
+  assert.equal(getManualScreenshotsBySection('glossario-campos').length, 3);
+  assert.equal(getManualScreenshotsBySection('modelos-planilha').length, 2);
 
   const ganttSearch = filterManualContent('sub-barras proporcionais');
   assert.ok(ganttSearch.matchedSectionIds.includes('visualizacoes-progresso'));
+
+  const mentionsSearch = filterManualContent('notificacoes');
+  assert.ok(mentionsSearch.matchedSectionIds.includes('visao-geral'));
+  assert.ok(mentionsSearch.matchedFaqItems.some((faq) => faq.id === 'faq-notificacoes'));
+
+  const planilhaAssentSearch = filterManualContent('ponto e virgula');
+  assert.ok(planilhaAssentSearch.matchedSectionIds.includes('modelos-planilha'));
+  assert.ok(planilhaAssentSearch.matchedFaqItems.some((faq) => faq.id === 'faq-planilha-assentamentos'));
+
+  const deleteListSearch = filterManualContent('excluir lista');
+  assert.ok(deleteListSearch.matchedSectionIds.includes('listas-cronograma'));
+  assert.ok(deleteListSearch.matchedFaqItems.some((faq) => faq.id === 'faq-excluir-lista'));
+  assert.ok(
+    PERMISSION_MATRIX_ROWS.some(
+      (row) => row.action.includes('Excluir Listas') && row.operador.includes('Sim') && row.assistente === 'Não'
+    )
+  );
 });
+
 

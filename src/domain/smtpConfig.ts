@@ -130,5 +130,5 @@ export function formatGmailSmtpErrorMessage(err: unknown): string {
     );
   }
 
-  return (raw || 'Erro ao enviar e-mail via SMTP do Gmail.').slice(0, 290);
+  return 'Não foi possível concluir o envio do e-mail pelo servidor SMTP. Verifique a configuração com o administrador.';
 }

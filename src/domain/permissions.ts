@@ -25,7 +25,7 @@ export const ROLE_METADATA: Record<Role, RoleMetadata> = {
     label: 'Gestor',
     summary: 'Controle total sobre equipes, projetos, cronograma, bloqueios, modelos e convites do tenant.',
     capabilities: [
-      'Criar e editar equipes, projetos e listas',
+      'Criar, editar e excluir equipes, projetos e listas',
       'Convidar usuários respeitando as regras e cotas do tenant',
       'Finalizar e modificar cronograma com registro de justificativa',
       'Definir bloqueios/dependências e alterações estruturais do projeto',
@@ -35,9 +35,10 @@ export const ROLE_METADATA: Record<Role, RoleMetadata> = {
     role: 'operador',
     label: 'Operador',
     summary:
-      'Participa dos projetos vinculados e, quando definido como Operador responsável, edita planejamento, cronograma e atribui tarefas.',
+      'Participa dos projetos vinculados, pode excluir listas dos seus projetos e, quando Operador responsável, edita planejamento, cronograma e atribui tarefas.',
     capabilities: [
       'Executar e atualizar suas tarefas atribuídas nos projetos vinculados',
+      'Excluir listas dos projetos vinculados (com confirmação de exclusão das atividades)',
       'Quando responsável pelo projeto: editar planejamento, cronograma e direcionar tarefas',
       'Inserir e editar modelos na Biblioteca de Modelos (sem permissão para excluir)',
       'Concluir ou reabrir suas atividades e subir anexos',
@@ -133,6 +134,27 @@ export function canManageProjectLists(
 ): boolean {
   if (role === 'gestor') return true;
   if (role === 'operador') return isOperadorAllowedInProject(project, user);
+  return false;
+}
+
+export function canDeleteProjectLists(
+  role: Role,
+  project?: Project | null,
+  user?: User | null
+): boolean {
+  if (role === 'superadmin') return true;
+  if (role === 'gestor') {
+    if (project && user) {
+      return Boolean(user.tenantId && project.tenantId === user.tenantId);
+    }
+    return true;
+  }
+  if (role === 'operador') {
+    if (project === undefined && user === undefined) return true;
+    if (!project || !user) return false;
+    if (!user.tenantId || project.tenantId !== user.tenantId) return false;
+    return project.memberIds.includes(user.id);
+  }
   return false;
 }
 

@@ -313,3 +313,33 @@ test('buildDuplicatedTemplateDraft generates unique copy names and remaps fresh 
   ]);
   assert.equal(secondCopy.name, 'Implantação Padrão (Cópia 2)');
 });
+
+test('updateTemplateItemInList and sanitizeTemplateDraft preserve breakdownTitles on leaf items and clear on etapa/parents', () => {
+  const updated = updateTemplateItemInList(sampleItems, 't-2', {
+    breakdownTitles: ['Passo A', 'Passo B'],
+  });
+  assert.deepEqual(updated.find((i) => i.tempId === 't-2')?.breakdownTitles, [
+    'Passo A',
+    'Passo B',
+  ]);
+
+  const convertedToEtapa = updateTemplateItemInList(updated, 't-2', { itemType: 'etapa' });
+  assert.equal(convertedToEtapa.find((i) => i.tempId === 't-2')?.breakdownTitles, undefined);
+
+  const sanitized = sanitizeTemplateDraft({
+    name: 'Modelo com Assentamentos',
+    category: 'Operações',
+    description: '',
+    items: [
+      { ...sampleItems[0], breakdownTitles: ['Ignorar em etapa'] },
+      { ...sampleItems[1], breakdownTitles: ['Ignorar em tarefa pai'] },
+      { ...sampleItems[2], breakdownTitles: ['Executar', 'Revisar'] },
+    ],
+  });
+  assert.equal(sanitized.ok, true);
+  if (sanitized.ok) {
+    assert.equal(sanitized.data.items[0].breakdownTitles, undefined);
+    assert.equal(sanitized.data.items[1].breakdownTitles, undefined);
+    assert.deepEqual(sanitized.data.items[2].breakdownTitles, ['Executar', 'Revisar']);
+  }
+});

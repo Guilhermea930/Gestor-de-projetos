@@ -143,9 +143,23 @@ export function getTemplateItemDepth(
 export type TemplateItemPatch = Partial<
   Pick<
     TemplateItemBlueprint,
-    'name' | 'itemType' | 'parentTempId' | 'priority' | 'offsetDays' | 'description'
+    | 'name'
+    | 'itemType'
+    | 'parentTempId'
+    | 'priority'
+    | 'offsetDays'
+    | 'description'
+    | 'breakdownTitles'
   >
 >;
+
+export function parseTemplateBreakdownInput(raw: string): string[] {
+  return raw
+    .split(/[,;\n|]+/)
+    .map((part) => part.trim().slice(0, 200))
+    .filter(Boolean)
+    .slice(0, 50);
+}
 
 export function updateTemplateItemInList(
   items: TemplateItemBlueprint[],
@@ -184,9 +198,16 @@ export function updateTemplateItemInList(
         : null
       : target.offsetDays;
 
+  const rawNextBreakdowns =
+    nextType === 'etapa'
+      ? undefined
+      : patch.breakdownTitles !== undefined
+        ? patch.breakdownTitles
+        : target.breakdownTitles;
+
   return items.map((item) => {
     if (item.tempId === tempId) {
-      return {
+      const nextItem: TemplateItemBlueprint = {
         ...item,
         name: patch.name !== undefined ? patch.name : item.name,
         itemType: nextType,
@@ -195,6 +216,12 @@ export function updateTemplateItemInList(
         offsetDays: nextOffsetDays,
         description: patch.description !== undefined ? patch.description : item.description,
       };
+      if (rawNextBreakdowns && rawNextBreakdowns.length > 0) {
+        nextItem.breakdownTitles = rawNextBreakdowns;
+      } else {
+        delete nextItem.breakdownTitles;
+      }
+      return nextItem;
     }
 
     if (nextType === 'marco' && item.parentTempId === tempId) {
@@ -322,13 +349,29 @@ export function sanitizeTemplateDraft(draft: TemplateDraftInput): SanitizeTempla
     return item;
   });
 
+  const parentTempIdsWithChildren = new Set<string>();
+  for (const item of finalItems) {
+    if (item.parentTempId) parentTempIdsWithChildren.add(item.parentTempId);
+  }
+  const leafSafeItems = finalItems.map((item): TemplateItemBlueprint => {
+    if (
+      item.breakdownTitles &&
+      item.breakdownTitles.length > 0 &&
+      (item.itemType === 'etapa' || parentTempIdsWithChildren.has(item.tempId))
+    ) {
+      const { breakdownTitles: _ignored, ...rest } = item;
+      return rest;
+    }
+    return item;
+  });
+
   return {
     ok: true,
     data: {
       name: cleanName,
       category: (draft.category ?? '').trim().slice(0, TEMPLATE_LIMITS.CATEGORY_MAX) || 'Geral',
       description: (draft.description ?? '').trim().slice(0, TEMPLATE_LIMITS.DESCRIPTION_MAX),
-      items: finalItems,
+      items: leafSafeItems,
     },
   };
 }
