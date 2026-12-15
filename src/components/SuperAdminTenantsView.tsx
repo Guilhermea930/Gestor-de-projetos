@@ -511,9 +511,6 @@ export function SuperAdminTenantsView({
           <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug mt-0.5">
             Tenants e Ambientes Isolados
           </h1>
-          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5 leading-relaxed">
-            Crie ambientes isolados por empresa, defina vencimento contratual, cotas de operação/visualização e cadastre gestores.
-          </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">

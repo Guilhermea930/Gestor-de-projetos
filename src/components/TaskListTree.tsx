@@ -56,8 +56,14 @@ import {
   isListVersioned,
 } from '../domain/permissions';
 import { RECURRENCE_SHORT_LABEL, canItemUseRecurrence } from '../domain/recurrence';
+import {
+  applyBreakdownAllocation,
+  resolveBreakdownAllocation,
+  type BreakdownAllocationValue,
+} from '../domain/breakdownAllocation';
 import { computeAssistantRecommendation } from '../domain/workload';
 import { AssigneePicker } from './AssigneePicker';
+import { BreakdownAllocatorPicker } from './BreakdownAllocatorPicker';
 import { DateInputBR } from './DateInputBR';
 import { HoverTooltip } from './HoverTooltip';
 import { ViewModeMenuButton } from './ViewModeMenuButton';
@@ -66,8 +72,9 @@ import {
   ITEM_TYPE_LABEL,
   PRIORITY_COLOR,
   PRIORITY_LABEL,
+  STATUS_DOT_STYLE,
   STATUS_LABEL,
-  STATUS_STYLE,
+  STATUS_TEXT_STYLE,
   formatShortDate,
   getDueTone,
 } from '../utils/format';
@@ -382,7 +389,7 @@ export function TaskListTree({
                   );
                   onMoveWorkItem(sourceId, item.id, pos);
                 }}
-                className={`group grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-2 border-b border-[#E5E7EB] dark:border-[#252C38] text-[12px] transition-colors ${
+                className={`group grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-2 border-b border-[#E5E7EB] dark:border-[#252C38] text-[12px] transition-all ${
                   dropPosition === 'before'
                     ? 'border-t-2 border-t-[#2563EB]'
                     : dropPosition === 'after'
@@ -394,7 +401,13 @@ export function TaskListTree({
                           : item.itemType === 'etapa'
                             ? 'bg-[#F8FAFC] dark:bg-[#1A1F28] hover:bg-[#F1F5F9]'
                             : 'bg-white dark:bg-[#161B22] hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
-                } ${draggedItemId === item.id ? 'opacity-50' : ''}`}
+                } ${
+                  draggedItemId === item.id
+                    ? 'opacity-50'
+                    : prog.isCompleted && !isSelected
+                      ? 'opacity-55 hover:opacity-85'
+                      : ''
+                }`}
               >
                 {/* Col 1: Alça + Seleção + Hierarquia + Nome */}
                 <div className="flex items-center min-w-0 pr-3">
@@ -479,7 +492,7 @@ export function TaskListTree({
                       }
                       className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
                         prog.isCompleted
-                          ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                          ? 'bg-[#5CA87B] border-[#5CA87B] text-white'
                           : isFinishBlocked
                             ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
                             : allowComplete
@@ -596,24 +609,45 @@ export function TaskListTree({
                   </div>
                 </div>
 
-                {/* Col 2: Progresso proporcional */}
-                <div className="flex items-center gap-2 pr-3">
-                  {hasChildren || item.itemType === 'etapa' ? (
+                {/* Col 2: Progresso proporcional (hierarquia visual: Etapa > Atividade > Assentamento) */}
+                <div className="flex items-center gap-1.5 pr-3">
+                  {item.itemType === 'etapa' ? (
                     <>
-                      <div className="flex-1 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
+                      <div className="w-[56px] h-[5px] bg-[#E5E7EB]/90 dark:bg-[#252C38] rounded-full overflow-hidden shrink-0">
                         <div
-                          className={`h-full transition-all ${
-                            prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#2563EB]'
+                          className={`h-full rounded-full transition-all ${
+                            prog.percent === 100
+                              ? 'bg-[#7BC49A] dark:bg-[#529E73]/80'
+                              : 'bg-[#7BA4E0] dark:bg-[#5E8BD4]/80'
                           }`}
                           style={{ width: `${prog.percent}%` }}
                         />
                       </div>
                       <span
                         data-testid={`progress-${item.id}`}
-                        className="text-[11px] font-mono font-medium text-[#111827] dark:text-[#F1F5F9] tabular-nums whitespace-nowrap"
+                        className="text-[10.5px] font-mono font-medium text-[#4B5563] dark:text-[#94A3B8] tabular-nums whitespace-nowrap"
                       >
                         {prog.percent}%
                         {hasChildren ? ` (${prog.completedUnits}/${prog.totalUnits})` : ''}
+                      </span>
+                    </>
+                  ) : hasChildren ? (
+                    <>
+                      <div className="w-10 h-[3.5px] bg-[#E5E7EB]/85 dark:bg-[#252C38] rounded-full overflow-hidden shrink-0">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            prog.percent === 100
+                              ? 'bg-[#8ECFA9] dark:bg-[#5BA87C]/70'
+                              : 'bg-[#93B4E8] dark:bg-[#6892D6]/70'
+                          }`}
+                          style={{ width: `${prog.percent}%` }}
+                        />
+                      </div>
+                      <span
+                        data-testid={`progress-${item.id}`}
+                        className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums whitespace-nowrap"
+                      >
+                        {prog.percent}% ({prog.completedUnits}/{prog.totalUnits})
                       </span>
                     </>
                   ) : breakdown ? (
@@ -623,37 +657,43 @@ export function TaskListTree({
                     >
                       <div
                         data-testid={`breakdown-mini-bar-${item.id}`}
-                        className="w-12 h-1 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden shrink-0"
+                        className="w-10 h-[3.5px] bg-[#E5E7EB]/85 dark:bg-[#252C38] rounded-full overflow-hidden shrink-0"
                       >
                         <div
-                          className={`h-full transition-all ${
-                            prog.percent === 100 ? 'bg-[#16A34A]' : 'bg-[#3B82F6]'
+                          className={`h-full rounded-full transition-all ${
+                            prog.percent === 100
+                              ? 'bg-[#8ECFA9] dark:bg-[#5BA87C]/70'
+                              : 'bg-[#93B4E8] dark:bg-[#6892D6]/70'
                           }`}
                           style={{ width: `${prog.percent}%` }}
                         />
                       </div>
                       <span
                         data-testid={`progress-${item.id}`}
-                        className="text-[10px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums whitespace-nowrap"
+                        className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums whitespace-nowrap"
                       >
                         {prog.percent}% ({breakdown.completedUnits}/{breakdown.totalUnits})
                       </span>
                     </div>
                   ) : (
-                    <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
+                    <span className="text-[10.5px] font-mono text-[#9CA3AF] dark:text-[#64748B] tabular-nums">
                       {prog.percent}%
                     </span>
                   )}
                 </div>
 
-                {/* Col 3: Status */}
+                {/* Col 3: Status (discreto: ponto sutil + texto, sem caixa chamativa) */}
                 <div className="pr-2">
                   <span
-                    className={`inline-block px-1.5 py-0.5 text-[10px] font-medium border rounded-[2px] whitespace-nowrap ${
-                      STATUS_STYLE[effectiveStatus]
+                    className={`inline-flex items-center gap-1.5 text-[11px] font-normal whitespace-nowrap ${
+                      STATUS_TEXT_STYLE[effectiveStatus]
                     }`}
                   >
-                    {STATUS_LABEL[effectiveStatus]}
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${STATUS_DOT_STYLE[effectiveStatus]}`}
+                      aria-hidden="true"
+                    />
+                    <span>{STATUS_LABEL[effectiveStatus]}</span>
                   </span>
                 </div>
 
@@ -705,10 +745,10 @@ export function TaskListTree({
                       type="button"
                       onClick={() => onAssumeItem(item.id)}
                       title="Assumir atividade"
-                      className="px-1.5 py-0.5 text-[10px] font-medium border border-[#BFDBFE] dark:border-[#1D4ED8]/50 bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#DBEAFE] dark:hover:bg-[#1E3A8A]/60 rounded-[2px] flex items-center gap-0.5 shrink-0 cursor-pointer"
+                      aria-label={`Assumir atividade ${item.name}`}
+                      className="p-1 border border-[#BFDBFE] dark:border-[#1D4ED8]/50 bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#DBEAFE] dark:hover:bg-[#1E3A8A]/60 rounded-[2px] flex items-center justify-center shrink-0 cursor-pointer"
                     >
-                      <UserPlus className="w-2.5 h-2.5" />
-                      <span>Assumir</span>
+                      <UserPlus className="w-3 h-3" />
                     </button>
                   )}
                 </div>
@@ -805,12 +845,30 @@ export function TaskListTree({
                       `${!subDone ? 'Concluiu' : 'Reabriu'} o assentamento "${sub.title}" (${sub.weight}%) em "${item.name}".`
                     );
                   };
+                  const handleUpdateBreakdownAllocation = (nextAlloc: BreakdownAllocationValue) => {
+                    if (!allowBreakdownToggle) return;
+                    const updatedSub = applyBreakdownAllocation(sub, nextAlloc);
+                    const nextList = visibleBreakdowns.map((b) =>
+                      b.id === sub.id ? updatedSub : b
+                    );
+                    const resolved = resolveBreakdownAllocation(updatedSub, usersById);
+                    onUpdateItem(
+                      item.id,
+                      { breakdownItems: nextList },
+                      'Alocação do assentamento atualizada',
+                      resolved.kind !== 'none'
+                        ? `Assentamento "${sub.title}" alocado com ${resolved.label} (${resolved.kind === 'internal' ? 'Interno' : 'Externo'}).`
+                        : `Alocação removida do assentamento "${sub.title}".`
+                    );
+                  };
 
                   return (
                     <div
                       key={sub.id}
                       data-testid={`breakdown-row-${item.id}-${sub.id}`}
-                      className="grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-1.5 border-b border-[#EEF0F3] dark:border-[#1E2430] bg-[#FAFBFC] dark:bg-[#131820] hover:bg-[#F3F4F6]/80 dark:hover:bg-[#1C222E] text-[12px] transition-colors"
+                      className={`grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-1.5 border-b border-[#EEF0F3] dark:border-[#1E2430] bg-[#FAFBFC] dark:bg-[#131820] hover:bg-[#F3F4F6]/80 dark:hover:bg-[#1C222E] text-[12px] transition-all ${
+                        subDone ? 'opacity-55 hover:opacity-85' : ''
+                      }`}
                     >
                       {/* Col 1: Assentamento indentado sob a atividade */}
                       <div className="flex items-center min-w-0 pr-3">
@@ -843,7 +901,7 @@ export function TaskListTree({
                               }
                               className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
                                 subDone
-                                  ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                                  ? 'bg-[#5CA87B] border-[#5CA87B] text-white'
                                   : allowBreakdownToggle
                                     ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
                                     : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
@@ -854,12 +912,12 @@ export function TaskListTree({
                           ) : (
                             <span
                               className={`w-2 h-2 rounded-full shrink-0 ${
-                                subDone ? 'bg-[#16A34A]' : 'bg-[#CBD5E1] dark:bg-[#475569]'
+                                subDone ? 'bg-[#5CA87B]' : 'bg-[#CBD5E1] dark:bg-[#475569]'
                               }`}
                               aria-hidden="true"
                             />
                           )}
-                          <span className="text-[9px] font-mono uppercase text-[#2563EB] dark:text-[#60A5FA] shrink-0">
+                          <span className="text-[9px] font-mono uppercase text-[#6B7280] dark:text-[#64748B] shrink-0">
                             Assent.
                           </span>
                           <button
@@ -877,43 +935,62 @@ export function TaskListTree({
                         </div>
                       </div>
 
-                      {/* Col 2: Peso percentual do assentamento */}
+                      {/* Col 2: Peso percentual do assentamento (micro-barra na base da hierarquia) */}
                       <div
                         className="flex items-center gap-1.5 pr-3"
                         title={`Peso proporcional do assentamento: ${sub.weight}%`}
                       >
-                        <div className="w-12 h-1 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden shrink-0">
+                        <div className="w-6 h-[2.5px] bg-[#E5E7EB]/80 dark:bg-[#252C38] rounded-full overflow-hidden shrink-0">
                           <div
-                            className={`h-full transition-all ${
-                              subDone ? 'bg-[#16A34A]' : 'bg-[#93C5FD] dark:bg-[#3B82F6]/60'
+                            className={`h-full rounded-full transition-all ${
+                              subDone
+                                ? 'bg-[#A7DCB9] dark:bg-[#5EA37A]/60'
+                                : 'bg-[#B6CCF2] dark:bg-[#6088C9]/55'
                             }`}
                             style={{ width: subDone ? '100%' : `${Math.min(100, sub.weight)}%` }}
                           />
                         </div>
-                        <span className="text-[10px] font-mono font-medium text-[#4B5563] dark:text-[#94A3B8] tabular-nums whitespace-nowrap">
+                        <span className="text-[9.5px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums whitespace-nowrap">
                           {sub.weight}%
                         </span>
                       </div>
 
-                      {/* Col 3: Status do assentamento */}
+                      {/* Col 3: Status do assentamento (discreto, apenas texto + ponto mínimo) */}
                       <div className="pr-2">
                         <span
-                          className={`inline-block px-1.5 py-0.5 text-[10px] font-medium border rounded-[2px] whitespace-nowrap ${
-                            subDone
-                              ? STATUS_STYLE.concluido
-                              : STATUS_STYLE.pendente
+                          className={`inline-flex items-center gap-1.5 text-[10px] font-normal whitespace-nowrap ${
+                            subDone ? STATUS_TEXT_STYLE.concluido : STATUS_TEXT_STYLE.pendente
                           }`}
                         >
-                          {subDone ? 'Concluído' : 'Pendente'}
+                          <span
+                            className={`w-1 h-1 rounded-full shrink-0 ${
+                              subDone ? STATUS_DOT_STYLE.concluido : STATUS_DOT_STYLE.pendente
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{subDone ? 'Concluído' : 'Pendente'}</span>
                         </span>
                       </div>
 
                       {/* Col 4: Prioridade */}
                       <div className="pr-2 text-[11px] text-[#9CA3AF] dark:text-[#64748B]">—</div>
 
-                      {/* Col 5: Responsável */}
-                      <div className="pr-2 text-[11px] text-[#9CA3AF] dark:text-[#64748B] truncate">
-                        —
+                      {/* Col 5: Alocado com (controle visual interno ou externo — editável a qualquer hora) */}
+                      <div className="pr-2 min-w-0 flex items-center">
+                        <BreakdownAllocatorPicker
+                          variant="tree"
+                          value={{
+                            allocatedType: sub.allocatedType ?? null,
+                            allocatedUserId: sub.allocatedUserId ?? null,
+                            allocatedExternalName: sub.allocatedExternalName ?? null,
+                          }}
+                          users={users}
+                          usersById={usersById}
+                          disabled={!allowBreakdownToggle}
+                          ariaLabel={`Alocado com no assentamento ${sub.title}`}
+                          dataTestId={`breakdown-allocator-${item.id}-${sub.id}`}
+                          onChange={handleUpdateBreakdownAllocation}
+                        />
                       </div>
 
                       {/* Col 6: Vencimento */}
@@ -1077,13 +1154,13 @@ export function TaskListTree({
                   </button>
                 )}
                 <div className="flex items-center gap-2">
-                  <div className="w-20 h-1.5 bg-[#D1D5DB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
+                  <div className="w-[72px] h-1.5 bg-[#E5E7EB] dark:bg-[#252C38] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#16A34A]"
+                      className="h-full rounded-full bg-[#6BBF8E] dark:bg-[#4EA674]/75 transition-all"
                       style={{ width: `${listProgress.percent}%` }}
                     />
                   </div>
-                  <span className="text-[11px] font-mono font-semibold text-[#374151] dark:text-[#CBD5E1] tabular-nums">
+                  <span className="text-[11px] font-mono font-medium text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
                     {listProgress.percent}% concluído
                   </span>
                 </div>

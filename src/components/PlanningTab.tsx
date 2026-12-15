@@ -326,9 +326,6 @@ export function PlanningTab({
           <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
             Planejamento PMBOK — {project.name}
           </h1>
-          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5">
-            Campos opcionais de escopo, partes interessadas, premissas e gestão de riscos.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -417,9 +414,6 @@ export function PlanningTab({
               Lembrete de relatório mensal
             </h2>
           </div>
-          <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-            Defina o dia mensal de envio do relatório ao cliente. O alerta aparece automaticamente nos 5 dias anteriores ao prazo até a confirmação do envio.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -1029,9 +1023,6 @@ export function PlanningTab({
               <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Plano de Comunicação (Opcional · {comunicacao.length})
               </h2>
-              <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                Registre públicos, conteúdos comunicados, canais, periodicidade e responsáveis.
-              </p>
             </div>
             {smallPlusBtn('Adicionar item ao plano de comunicação', addComunicacao)}
           </div>
@@ -1172,9 +1163,6 @@ export function PlanningTab({
               <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                 Gestão de Qualidade ({qualidade.length})
               </h2>
-              <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                Aponte cada entrega do projeto, seu critério de aceitação e a forma de assumir/validar o critério.
-              </p>
             </div>
             {smallPlusBtn('Adicionar entrega e critério de qualidade', addQualidade)}
           </div>

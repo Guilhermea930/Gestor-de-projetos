@@ -122,12 +122,24 @@ export function sanitizeBreakdownItemsForFirestore(items?: BreakdownItem[]): Bre
       Number.isFinite(numWeight) && numWeight > 0
         ? Math.min(BLUEPRINT_LIMITS.STAGE_WEIGHT_MAX, Math.round(numWeight * 100) / 100)
         : 1;
-    return {
+    const base: BreakdownItem = {
       id: sanitizeId(sub.id || `brk-${idx + 1}`, `brk-${idx + 1}`),
       title: clampNonEmpty(sub.title, 200, 'Subação'),
       weight,
       completed: Boolean(sub.completed),
     };
+    if (sub.allocatedType === 'internal' && typeof sub.allocatedUserId === 'string' && sub.allocatedUserId.trim()) {
+      base.allocatedType = 'internal';
+      base.allocatedUserId = sanitizeId(sub.allocatedUserId);
+    } else if (
+      sub.allocatedType === 'external' &&
+      typeof sub.allocatedExternalName === 'string' &&
+      sub.allocatedExternalName.trim()
+    ) {
+      base.allocatedType = 'external';
+      base.allocatedExternalName = sub.allocatedExternalName.trim().slice(0, 120);
+    }
+    return base;
   });
 }
 

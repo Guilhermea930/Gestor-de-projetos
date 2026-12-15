@@ -100,7 +100,14 @@ import {
   summarizeTimeByCollaborator,
 } from '../domain/timeTracking';
 import { computeAssistantRecommendation } from '../domain/workload';
+import {
+  EMPTY_BREAKDOWN_ALLOCATION,
+  applyBreakdownAllocation,
+  resolveBreakdownAllocation,
+  type BreakdownAllocationValue,
+} from '../domain/breakdownAllocation';
 import { AssigneePicker, AssistantWorkloadHint } from './AssigneePicker';
+import { BreakdownAllocatorPicker } from './BreakdownAllocatorPicker';
 import { ITEM_TYPE_LABEL, STATUS_LABEL, nowTimestamp } from '../utils/format';
 
 interface ActionDrawerProps {
@@ -175,6 +182,9 @@ export function ActionDrawer({
   const [newBreakdownWeight, setNewBreakdownWeight] = useState(() =>
     String(getNextBreakdownDefaultWeight(item.breakdownItems))
   );
+  const [newBreakdownAllocation, setNewBreakdownAllocation] = useState<BreakdownAllocationValue>(
+    EMPTY_BREAKDOWN_ALLOCATION
+  );
   const [weightDrafts, setWeightDrafts] = useState<Record<string, string>>({});
   const [breakdownAddError, setBreakdownAddError] = useState<string | null>(null);
   const [breakdownCloseError, setBreakdownCloseError] = useState<string | null>(null);
@@ -185,6 +195,11 @@ export function ActionDrawer({
   const [isUploadingAttach, setIsUploadingAttach] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const breakdownSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const usersById = useMemo(
+    () => Object.fromEntries(users.map((u) => [u.id, u])),
+    [users]
+  );
 
   useEffect(() => {
     setDraftCompletedDate(item.completedDate ?? '');
@@ -202,6 +217,7 @@ export function ActionDrawer({
     setSelectedBlockedId('');
     setBreakdownAddError(null);
     setBreakdownCloseError(null);
+    setNewBreakdownAllocation(EMPTY_BREAKDOWN_ALLOCATION);
     setWeightDrafts({});
   }, [item.id]);
 
@@ -484,20 +500,29 @@ export function ActionDrawer({
     }
     setBreakdownAddError(null);
     const weight = Math.round(parsed * 100) / 100;
-    const nextSub: BreakdownItem = {
-      id: `brk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      title: trimmed,
-      weight,
-      completed: false,
-    };
+    const nextSub = applyBreakdownAllocation(
+      {
+        id: `brk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        title: trimmed,
+        weight,
+        completed: false,
+      },
+      newBreakdownAllocation
+    );
+    const resolvedAlloc = resolveBreakdownAllocation(nextSub, usersById);
+    const allocSuffix =
+      resolvedAlloc.kind !== 'none'
+        ? ` — alocado com ${resolvedAlloc.label} (${resolvedAlloc.kind === 'internal' ? 'Interno' : 'Externo'})`
+        : '';
     const nextList = [...breakdownItems, nextSub];
     onUpdateItem(
       item.id,
       { breakdownEnabled: true, breakdownItems: nextList },
       'Assentamento adicionado',
-      `Adicionou "${trimmed}" (${weight}%) aos assentamentos da atividade.`
+      `Adicionou "${trimmed}" (${weight}%)${allocSuffix} aos assentamentos da atividade.`
     );
     setNewBreakdownTitle('');
+    setNewBreakdownAllocation(EMPTY_BREAKDOWN_ALLOCATION);
     setNewBreakdownWeight(String(getNextBreakdownDefaultWeight(nextList)));
   };
 
@@ -507,6 +532,24 @@ export function ActionDrawer({
       b.id === subId ? { ...b, completed: !b.completed } : b
     );
     onUpdateItem(item.id, { breakdownItems: nextList });
+  };
+
+  const handleUpdateBreakdownSubitemAllocation = (
+    sub: BreakdownItem,
+    nextAlloc: BreakdownAllocationValue
+  ) => {
+    if (!allowBreakdown) return;
+    const updatedSub = applyBreakdownAllocation(sub, nextAlloc);
+    const nextList = breakdownItems.map((b) => (b.id === sub.id ? updatedSub : b));
+    const resolved = resolveBreakdownAllocation(updatedSub, usersById);
+    onUpdateItem(
+      item.id,
+      { breakdownItems: nextList },
+      'Alocação do assentamento atualizada',
+      resolved.kind !== 'none'
+        ? `Assentamento "${sub.title}" alocado com ${resolved.label} (${resolved.kind === 'internal' ? 'Interno' : 'Externo'}).`
+        : `Alocação removida do assentamento "${sub.title}".`
+    );
   };
 
   const handleUpdateBreakdownSubitemWeight = (subId: string, rawWeight: string) => {
@@ -1451,113 +1494,161 @@ export function ActionDrawer({
                   </p>
                 ) : (
                   <ul className="space-y-1.5">
-                    {breakdownItems.map((sub) => (
-                      <li
-                        key={sub.id}
-                        className="flex items-center justify-between gap-2 px-2 py-1.5 bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]"
-                      >
-                        <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
-                          {currentUser.role !== 'visualizador' ? (
-                            <input
-                              type="checkbox"
-                              disabled={!allowBreakdown}
-                              checked={sub.completed}
-                              onChange={() => handleToggleBreakdownSubitem(sub.id)}
-                              className="rounded-[2px] border-[#9CA3AF] dark:border-[#475569]"
-                            />
-                          ) : (
-                            <span
-                              className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
-                                sub.completed
-                                  ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                                  : 'bg-white dark:bg-[#161B22] border-[#D1D5DB] dark:border-[#303847]'
-                              }`}
-                            >
-                              {sub.completed && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
-                            </span>
-                          )}
-                          <span
-                            className={`text-[12px] truncate ${
-                              sub.completed ? 'line-through text-[#6B7280] dark:text-[#94A3B8]' : 'text-[#111827] dark:text-[#F1F5F9]'
-                            }`}
-                          >
-                            {sub.title}
-                          </span>
-                        </label>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <div className="relative flex items-center">
-                            <input
-                              type="number"
-                              min="0.1"
-                              max="100"
-                              step="0.1"
-                              aria-label={`Percentual de ${sub.title}`}
-                              disabled={!allowBreakdown}
-                              value={weightDrafts[sub.id] ?? String(sub.weight)}
-                              onChange={(e) =>
-                                handleUpdateBreakdownSubitemWeight(sub.id, e.target.value)
-                              }
-                              onBlur={() => handleCommitBreakdownSubitemWeight(sub)}
-                              className="w-20 pr-5 pl-1.5 py-0.5 text-[11px] font-mono text-right border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430]"
-                            />
-                            <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-                              %
-                            </span>
+                    {breakdownItems.map((sub) => {
+                      const subAlloc: BreakdownAllocationValue = {
+                        allocatedType: sub.allocatedType ?? null,
+                        allocatedUserId: sub.allocatedUserId ?? null,
+                        allocatedExternalName: sub.allocatedExternalName ?? null,
+                      };
+                      const hasAlloc = resolveBreakdownAllocation(subAlloc, usersById).kind !== 'none';
+                      return (
+                        <li
+                          key={sub.id}
+                          className="px-2 py-1.5 bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
+                              {currentUser.role !== 'visualizador' ? (
+                                <input
+                                  type="checkbox"
+                                  disabled={!allowBreakdown}
+                                  checked={sub.completed}
+                                  onChange={() => handleToggleBreakdownSubitem(sub.id)}
+                                  className="rounded-[2px] border-[#9CA3AF] dark:border-[#475569]"
+                                />
+                              ) : (
+                                <span
+                                  className={`w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                                    sub.completed
+                                      ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                                      : 'bg-white dark:bg-[#161B22] border-[#D1D5DB] dark:border-[#303847]'
+                                  }`}
+                                >
+                                  {sub.completed && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
+                                </span>
+                              )}
+                              <span
+                                className={`text-[12px] truncate ${
+                                  sub.completed ? 'line-through text-[#6B7280] dark:text-[#94A3B8]' : 'text-[#111827] dark:text-[#F1F5F9]'
+                                }`}
+                              >
+                                {sub.title}
+                              </span>
+                            </label>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="relative flex items-center">
+                                <input
+                                  type="number"
+                                  min="0.1"
+                                  max="100"
+                                  step="0.1"
+                                  aria-label={`Percentual de ${sub.title}`}
+                                  disabled={!allowBreakdown}
+                                  value={weightDrafts[sub.id] ?? String(sub.weight)}
+                                  onChange={(e) =>
+                                    handleUpdateBreakdownSubitemWeight(sub.id, e.target.value)
+                                  }
+                                  onBlur={() => handleCommitBreakdownSubitemWeight(sub)}
+                                  className="w-20 pr-5 pl-1.5 py-0.5 text-[11px] font-mono text-right border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430]"
+                                />
+                                <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
+                                  %
+                                </span>
+                              </div>
+                              {allowBreakdown && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveBreakdownSubitem(sub.id)}
+                                  aria-label={`Remover assentamento ${sub.title}`}
+                                  className="text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] p-0.5 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          {allowBreakdown && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveBreakdownSubitem(sub.id)}
-                              aria-label={`Remover assentamento ${sub.title}`}
-                              className="text-[#9CA3AF] dark:text-[#64748B] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] p-0.5 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+
+                          {(allowBreakdown || hasAlloc) && (
+                            <div className="pl-5 flex items-center gap-1.5 min-w-0">
+                              <span className="text-[10px] text-[#6B7280] dark:text-[#94A3B8] shrink-0">
+                                Alocado com:
+                              </span>
+                              <div className="min-w-0">
+                                <BreakdownAllocatorPicker
+                                  variant="drawer"
+                                  value={subAlloc}
+                                  users={users}
+                                  usersById={usersById}
+                                  disabled={!allowBreakdown}
+                                  ariaLabel={`Alocado com no assentamento ${sub.title}`}
+                                  dataTestId={`drawer-breakdown-allocator-${sub.id}`}
+                                  onChange={(nextAlloc) =>
+                                    handleUpdateBreakdownSubitemAllocation(sub, nextAlloc)
+                                  }
+                                />
+                              </div>
+                            </div>
                           )}
-                        </div>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
 
                 {allowBreakdown && (
-                  <div className="space-y-1 pt-1">
-                    <form onSubmit={handleAddBreakdownSubitem} className="flex gap-1.5">
-                      <input
-                        type="text"
-                        aria-label="Ação do assentamento"
-                        placeholder="Ex.: Marcar a reunião..."
-                        value={newBreakdownTitle}
-                        onChange={(e) => setNewBreakdownTitle(e.target.value)}
-                        className="flex-1 min-w-0 px-2.5 py-1 text-[12px] bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
-                      />
-                      <div className="relative flex items-center shrink-0">
+                  <div className="space-y-1.5 pt-1">
+                    <form onSubmit={handleAddBreakdownSubitem} className="space-y-1.5">
+                      <div className="flex gap-1.5">
                         <input
-                          type="number"
-                          min="0.1"
-                          max="100"
-                          step="0.1"
-                          aria-label="Percentual do assentamento"
-                          title="Percentual (%) do assentamento"
-                          value={newBreakdownWeight}
-                          onChange={(e) => {
-                            setBreakdownAddError(null);
-                            setNewBreakdownWeight(e.target.value);
-                          }}
-                          className="w-20 pr-5 pl-2 py-1 text-[12px] font-mono bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-right"
+                          type="text"
+                          aria-label="Ação do assentamento"
+                          placeholder="Ex.: Marcar a reunião..."
+                          value={newBreakdownTitle}
+                          onChange={(e) => setNewBreakdownTitle(e.target.value)}
+                          className="flex-1 min-w-0 px-2.5 py-1 text-[12px] bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                         />
-                        <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-                          %
-                        </span>
+                        <div className="relative flex items-center shrink-0">
+                          <input
+                            type="number"
+                            min="0.1"
+                            max="100"
+                            step="0.1"
+                            aria-label="Percentual do assentamento"
+                            title="Percentual (%) do assentamento"
+                            value={newBreakdownWeight}
+                            onChange={(e) => {
+                              setBreakdownAddError(null);
+                              setNewBreakdownWeight(e.target.value);
+                            }}
+                            className="w-20 pr-5 pl-2 py-1 text-[12px] font-mono bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-right"
+                          />
+                          <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
+                            %
+                          </span>
+                        </div>
+                        <button
+                          type="submit"
+                          data-testid="drawer-breakdown-add-btn"
+                          disabled={!newBreakdownTitle.trim()}
+                          className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-45 rounded-[2px] cursor-pointer shrink-0"
+                        >
+                          Incluir
+                        </button>
                       </div>
-                      <button
-                        type="submit"
-                        data-testid="drawer-breakdown-add-btn"
-                        disabled={!newBreakdownTitle.trim()}
-                        className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-45 rounded-[2px] cursor-pointer shrink-0"
-                      >
-                        Incluir
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] shrink-0">
+                          Alocado com:
+                        </span>
+                        <BreakdownAllocatorPicker
+                          variant="drawer"
+                          value={newBreakdownAllocation}
+                          users={users}
+                          usersById={usersById}
+                          ariaLabel="Alocado com no novo assentamento"
+                          dataTestId="drawer-new-breakdown-allocator"
+                          onChange={setNewBreakdownAllocation}
+                        />
+                      </div>
                     </form>
                     {breakdownAddError && (
                       <p className="text-[10px] text-[#DC2626] dark:text-[#F87171]">{breakdownAddError}</p>

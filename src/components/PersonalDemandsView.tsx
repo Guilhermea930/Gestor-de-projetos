@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, ListChecks, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { PersonalDemand, User } from '../types/pm';
 import { formatShortDate } from '../utils/format';
+import { FilterPopover, type ActiveFilterTag } from './FilterPopover';
 
 type PersonalDemandFilter = 'pending' | 'completed' | 'all';
 
@@ -24,6 +25,8 @@ export function PersonalDemandsView({
 }: PersonalDemandsViewProps) {
   const [newTitle, setNewTitle] = useState('');
   const [filter, setFilter] = useState<PersonalDemandFilter>('all');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [draftFilter, setDraftFilter] = useState<PersonalDemandFilter>('all');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
 
@@ -82,9 +85,6 @@ export function PersonalDemandsView({
             <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
               Demandas Próprias
             </h1>
-            <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] leading-relaxed">
-              Lista rápida de tarefas pessoais sem prazo nem vínculo obrigatório a projeto. Suas conclusões são contabilizadas no painel da equipe.
-            </p>
           </div>
 
           <div className="flex items-center gap-2.5 text-[12px] font-mono tabular-nums shrink-0">
@@ -131,32 +131,79 @@ export function PersonalDemandsView({
         {/* Lista + Filtros */}
         <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
           <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] flex flex-wrap items-center justify-between gap-2">
-            <div role="group" aria-label="Filtrar demandas próprias" className="inline-flex border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden bg-white dark:bg-[#161B22]">
-              {(
-                [
-                  { id: 'all', label: `Todas (${sortedDemands.length})` },
-                  { id: 'pending', label: `Pendentes (${pendingCount})` },
-                  { id: 'completed', label: `Concluídas (${completedCount})` },
-                ] as { id: PersonalDemandFilter; label: string }[]
-              ).map((tab) => {
-                const active = filter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setFilter(tab.id)}
-                    className={`px-3 py-1 text-[11px] font-medium border-r border-[#E5E7EB] dark:border-[#252C38] last:border-r-0 cursor-pointer ${
-                      active
-                        ? 'bg-[#18191C] dark:bg-[#2563EB] text-white'
-                        : 'bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            <FilterPopover
+              isOpen={isFilterOpen}
+              onOpenChange={(nextOpen) => {
+                if (nextOpen) setDraftFilter(filter);
+                setIsFilterOpen(nextOpen);
+              }}
+              activeCount={filter === 'all' ? 0 : 1}
+              activeTags={
+                filter === 'all'
+                  ? ([] as ActiveFilterTag[])
+                  : [
+                      {
+                        key: filter,
+                        label: filter === 'pending' ? 'Pendentes' : 'Concluídas',
+                        onRemove: () => setFilter('all'),
+                      },
+                    ]
+              }
+              canClear={filter !== 'all' || draftFilter !== 'all'}
+              onClear={() => {
+                setDraftFilter('all');
+                setFilter('all');
+                setIsFilterOpen(false);
+              }}
+              onApply={() => {
+                setFilter(draftFilter);
+                setIsFilterOpen(false);
+              }}
+              title="Filtrar demandas próprias"
+              align="left"
+              width={248}
+              testId="personal-demands-filter"
+            >
+              <div
+                role="radiogroup"
+                aria-label="Filtrar demandas próprias"
+                className="space-y-1"
+              >
+                {(
+                  [
+                    { id: 'all', label: 'Todas', count: sortedDemands.length },
+                    { id: 'pending', label: 'Pendentes', count: pendingCount },
+                    { id: 'completed', label: 'Concluídas', count: completedCount },
+                  ] as { id: PersonalDemandFilter; label: string; count: number }[]
+                ).map((opt) => {
+                  const isSelected = draftFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      onClick={() => setDraftFilter(opt.id)}
+                      className={`w-full px-2.5 py-2 text-left text-[12px] rounded-[4px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#111827] dark:text-[#F1F5F9] font-medium border border-[#BFDBFE] dark:border-[#1D4ED8]/50'
+                          : 'text-[#374151] dark:text-[#CBD5E1] border border-transparent hover:bg-[#F3F4F6] dark:hover:bg-[#1E2430]'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="text-[11px] font-mono tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
+                          {opt.count}
+                        </span>
+                        {isSelected && (
+                          <Check className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </FilterPopover>
 
             <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
               {visibleDemands.length} item(ns)

@@ -59,6 +59,22 @@ export const STATUS_STYLE: Record<ItemStatus, string> = {
   encerrado: 'text-[#334155] dark:text-[#CBD5E1] border-[#CBD5E1] dark:border-[#303847] bg-[#F1F5F9] dark:bg-[#1E2430]',
 };
 
+export const STATUS_TEXT_STYLE: Record<ItemStatus, string> = {
+  pendente: 'text-[#6B7280] dark:text-[#94A3B8]',
+  em_andamento: 'text-[#3B6CB7] dark:text-[#7FA8E8]',
+  revisao: 'text-[#A16207] dark:text-[#D9A74A]',
+  concluido: 'text-[#3F7D58] dark:text-[#7BB894]',
+  encerrado: 'text-[#64748B] dark:text-[#94A3B8]',
+};
+
+export const STATUS_DOT_STYLE: Record<ItemStatus, string> = {
+  pendente: 'bg-[#9CA3AF]/85 dark:bg-[#64748B]',
+  em_andamento: 'bg-[#60A5FA]/80 dark:bg-[#60A5FA]/70',
+  revisao: 'bg-[#D97706]/70 dark:bg-[#FBBF24]/70',
+  concluido: 'bg-[#5CA87B]/85 dark:bg-[#5CA87B]/75',
+  encerrado: 'bg-[#94A3B8] dark:bg-[#64748B]',
+};
+
 export const PRIORITY_LABEL: Record<Priority, string> = {
   baixa: 'Baixa',
   normal: 'Normal',

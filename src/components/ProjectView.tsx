@@ -213,6 +213,7 @@ export function ProjectView({
     filters: {
       projectId: project.id,
       assigneeId: 'all',
+      allocatedTo: 'all',
       dueFilter: 'all',
       statusFilter: 'all',
       search: '',
@@ -603,6 +604,7 @@ export function ProjectView({
               }
               projects={Object.values(projectsById)}
               users={users}
+              items={roleVisibleProjectItems}
               showProjectFilter={false}
               resultsCount={
                 filters.search.trim().length > 0 ? filteredProjectItems.length : undefined

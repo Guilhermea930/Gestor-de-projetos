@@ -65,7 +65,7 @@ export function OverviewTab({
   const tarefas = items.filter((i) => i.itemType === 'tarefa');
   const marcos = items.filter((i) => i.itemType === 'marco');
 
-  const { overdueCount, due7dCount, due15dCount, due30dCount } = countOverviewDeadlines({
+  const { overdueCount } = countOverviewDeadlines({
     items,
     progressMap,
     referenceDateISO,
@@ -97,9 +97,11 @@ export function OverviewTab({
             <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
               {project.name}
             </h1>
-            <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] leading-relaxed">
-              {project.description || 'Sem descrição cadastrada para este projeto.'}
-            </p>
+            {project.description?.trim() && (
+              <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] leading-relaxed">
+                {project.description}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center sm:items-start justify-between sm:justify-end gap-4 sm:gap-6 w-full sm:w-auto shrink-0">
             {currentUser.role !== 'visualizador' && (
@@ -137,7 +139,6 @@ export function OverviewTab({
               {etapas.filter((e) => (progressMap[e.id]?.isCompleted ?? e.completed)).length}/
               {etapas.length}
             </span>
-            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">concluídas</span>
           </div>
         </div>
 
@@ -148,7 +149,6 @@ export function OverviewTab({
               {tarefas.filter((t) => (progressMap[t.id]?.isCompleted ?? t.completed)).length}/
               {tarefas.length}
             </span>
-            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">concluídas</span>
           </div>
         </div>
 
@@ -158,7 +158,6 @@ export function OverviewTab({
             <span className="text-[22px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
               {marcos.filter((m) => m.completed).length}/{marcos.length}
             </span>
-            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">atingidos</span>
           </div>
         </div>
 
@@ -167,11 +166,6 @@ export function OverviewTab({
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <span className="text-[22px] font-semibold font-mono text-[#DC2626] dark:text-[#F87171] tabular-nums">
               {overdueCount}
-            </span>
-            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-              vencidas · <strong className="font-mono text-[#D97706] dark:text-[#FBBF24]">{due7dCount}</strong> em 7d ·{' '}
-              <strong className="font-mono text-[#111827] dark:text-[#F1F5F9]">{due15dCount}</strong> em 15d ·{' '}
-              <strong className="font-mono text-[#111827] dark:text-[#F1F5F9]">{due30dCount}</strong> em 30d
             </span>
           </div>
         </div>
@@ -262,7 +256,7 @@ export function OverviewTab({
             ) : (
               responsibleOperators.map((m) => (
                 <span key={m.id} className="font-medium">
-                  {m.name} <span className="text-[#B45309] dark:text-[#FCD34D] font-normal">(responsável)</span>
+                  {m.name}
                 </span>
               ))
             )}
@@ -291,9 +285,6 @@ export function OverviewTab({
             <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
               Demandas do Projeto por Prazo ({filteredDemands.length})
             </h2>
-            <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-              Filtre demandas em aberto com vencimento nos próximos 7, 15 ou 30 dias.
-            </p>
           </div>
           <OverviewDemandsFilterBar
             value={demandFilter}

@@ -122,7 +122,7 @@ export const MANUAL_SECTIONS: ReadonlyArray<ManualNavSection> = [
     title: 'Glossário Completo dos Campos de uma Atividade',
     shortTitle: 'Campos de Atividade',
     summary: 'Significado e regras de todos os campos: tipo, peso, status, prioridade, datas, recorrência, responsável, timer, assentamentos, checklist obrigatório, bloqueios, anexos e Histórico e Comentários com @menções.',
-    keywords: ['campo', 'campos', 'atividade', 'etapa', 'tarefa', 'marco', 'peso', 'status', 'prioridade', 'data', 'inicio', 'vencimento', 'finalizacao', 'recorrencia', 'semanal', 'quinzenal', 'mensal', 'responsavel', 'timer', 'tempo', 'descricao', 'assentamentos', '100%', 'checklist', 'checklist obrigatorio', 'dependencia', 'bloqueio', 'fs', 'ss', 'ff', 'sf', 'anexo', '450 kb', 'historico', 'historico e comentarios', 'comentarios', 'mencoes', '@usuario'],
+    keywords: ['campo', 'campos', 'atividade', 'etapa', 'tarefa', 'marco', 'peso', 'status', 'prioridade', 'data', 'inicio', 'vencimento', 'finalizacao', 'recorrencia', 'semanal', 'quinzenal', 'mensal', 'responsavel', 'timer', 'tempo', 'descricao', 'assentamentos', 'alocado', 'alocado com', 'externo', '100%', 'checklist', 'checklist obrigatorio', 'dependencia', 'bloqueio', 'fs', 'ss', 'ff', 'sf', 'anexo', '450 kb', 'historico', 'historico e comentarios', 'comentarios', 'mencoes', '@usuario'],
   },
   {
     id: 'modelos-planilha',
@@ -494,9 +494,9 @@ export const ACTIVITY_FIELD_GLOSSARY: ReadonlyArray<ActivityFieldGlossaryItem> =
     field: 'Divisão em Assentamentos',
     context: 'Atividades sem filhos que não sejam Etapa',
     meaning:
-      'Fraciona o progresso da tarefa em sub-entregas com peso percentual (ex.: Levantamento 30%, Execução 50%, Validação 20%). Marcar assentamentos atualiza o percentual da tarefa automaticamente e, ao concluir todos, finaliza a atividade automaticamente. Também pode ser importada em lote pela coluna ASSENTAMENTOS da Planilha Molde com ponderação igualitária fechando 100%.',
+      'Fraciona o progresso da tarefa em sub-entregas com peso percentual (ex.: Levantamento 30%, Execução 50%, Validação 20%) e campo opcional "Alocado com" (colaborador interno ativo — exceto Visualizador — ou pessoa/entidade externa) para indicar rapidamente com quem está ou de quem depende cada etapa. Marcar assentamentos atualiza o percentual da tarefa automaticamente e, ao concluir todos, finaliza a atividade automaticamente. Também pode ser importada em lote pela coluna ASSENTAMENTOS da Planilha Molde com ponderação igualitária fechando 100%.',
     rules:
-      'Campo operacional. Quando ativada, a soma dos percentuais cadastrados deve totalizar exatamente 100% — o painel bloqueia o fechamento até fechar 100% ou desativar a opção. A conclusão automática respeita travas de dependência e itens pendentes no Checklist obrigatório.',
+      'Campo operacional. Quando ativada, a soma dos percentuais cadastrados deve totalizar exatamente 100% — o painel bloqueia o fechamento até fechar 100% ou desativar a opção. O campo "Alocado com" é opcional, editável a qualquer momento no painel ou direto na Lista em Árvore, e serve apenas para controle visual (não transfere a tarefa nem aparece nas atividades do alocado). A conclusão automática respeita travas de dependência e itens pendentes no Checklist obrigatório.',
   },
   {
     id: 'checklist',

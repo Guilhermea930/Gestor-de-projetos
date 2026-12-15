@@ -991,9 +991,6 @@ export function OverviewReportModal({
                           / {generatedReport.earlyItems.length}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums mt-1">
-                        realizadas / adiantadas no período
-                      </div>
                     </div>
 
                     <div className="border border-[#E4E6EB] dark:border-[#252C38] p-3 rounded-[2px]">

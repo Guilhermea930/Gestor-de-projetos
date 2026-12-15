@@ -15,6 +15,7 @@ import { getDependencySummary } from './dependencies';
 import { buildTreeMaps, computeCollectionProgress } from './hierarchy';
 import { formatBRDate } from './reports';
 import { getEffectiveItemStatus } from './views';
+import { formatAllocatedToFilterLabel } from './breakdownAllocation';
 
 export interface ProjectTaskHierarchyExportRow {
   item: WorkItem;
@@ -187,6 +188,10 @@ export function buildProjectTasksExportData(params: {
     filterTags.push('Responsável: Sem responsável');
   } else if (filters.assigneeId !== 'all') {
     filterTags.push(`Responsável: ${usersById[filters.assigneeId]?.name ?? filters.assigneeId}`);
+  }
+  const allocatedLabel = formatAllocatedToFilterLabel(filters.allocatedTo, usersById, allItems);
+  if (allocatedLabel) {
+    filterTags.push(`Alocado com: ${allocatedLabel}`);
   }
   if (filters.dueFilter !== 'all') {
     const dueLabels: Record<string, string> = {

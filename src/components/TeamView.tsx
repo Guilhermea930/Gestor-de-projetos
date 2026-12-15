@@ -321,10 +321,6 @@ export function TeamView({
                   <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
                     {team.name}
                   </h1>
-                  <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] leading-relaxed">
-                    Consolidação de {stats.totalProjects} projeto(s) e{' '}
-                    {stats.visibleItems.length} demanda(s) registradas nesta área.
-                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center sm:items-start justify-between sm:justify-end gap-4 sm:gap-6 w-full sm:w-auto">
@@ -364,7 +360,6 @@ export function TeamView({
                   <span className="text-[22px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {stats.totalProjects}
                   </span>
-                  <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">ativos</span>
                 </div>
               </div>
 
@@ -374,7 +369,6 @@ export function TeamView({
                   <span className="text-[22px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {stats.completedEtapas}/{stats.totalEtapas}
                   </span>
-                  <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">concluídas</span>
                 </div>
               </div>
 
@@ -385,7 +379,6 @@ export function TeamView({
                     {stats.completedTarefas + stats.completedMarcos}/
                     {stats.totalTarefas + stats.totalMarcos}
                   </span>
-                  <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">concluídos</span>
                 </div>
               </div>
 
@@ -394,12 +387,6 @@ export function TeamView({
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                   <span className="text-[22px] font-semibold font-mono text-[#DC2626] dark:text-[#F87171] tabular-nums">
                     {stats.overdueCount}
-                  </span>
-                  <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                    vencidas ·{' '}
-                    <strong className="font-mono text-[#D97706] dark:text-[#FBBF24]">{stats.due7dCount}</strong> em 7d ·{' '}
-                    <strong className="font-mono text-[#111827] dark:text-[#F1F5F9]">{stats.due15dCount}</strong> em 15d ·{' '}
-                    <strong className="font-mono text-[#111827] dark:text-[#F1F5F9]">{stats.due30dCount}</strong> em 30d
                   </span>
                 </div>
               </div>
@@ -555,9 +542,6 @@ export function TeamView({
                   <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                     Demandas da Equipe por Prazo ({overviewFilteredDemands.length})
                   </h2>
-                  <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                    Filtre demandas em aberto por vencimento nos próximos 7, 15 ou 30 dias.
-                  </p>
                 </div>
                 <OverviewDemandsFilterBar
                   value={overviewDemandFilter}
@@ -773,11 +757,6 @@ export function TeamView({
                   >
                     {panelData.totalExecutedInPeriod}
                   </span>
-                  <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                    {panelData.totalPersonalCompletedInPeriod > 0
-                      ? `+${panelData.totalPersonalCompletedInPeriod} próprias`
-                      : 'no período'}
-                  </span>
                 </div>
               </div>
 
@@ -789,7 +768,6 @@ export function TeamView({
                   <span className="text-[24px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {panelData.members.length}
                   </span>
-                  <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">integrantes</span>
                 </div>
               </div>
 
@@ -801,7 +779,6 @@ export function TeamView({
                   <span className="text-[24px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                     {panelData.totalActiveAssigned}
                   </span>
-                  <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">pendentes/curso</span>
                 </div>
               </div>
 
@@ -813,7 +790,6 @@ export function TeamView({
                   <span className="text-[24px] font-semibold font-mono text-[#2563EB] dark:text-[#60A5FA] tabular-nums">
                     {formatDurationCompact(panelData.totalDedicatedSeconds)}
                   </span>
-                  <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">registrado</span>
                 </div>
               </div>
             </div>
@@ -825,9 +801,6 @@ export function TeamView({
                   <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
                     Distribuição de Atividades Executadas por Membro
                   </h2>
-                  <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                    Quantidade concluída no intervalo selecionado, atividades próprias, participação e carga atual.
-                  </p>
                 </div>
                 {panelData.unassignedExecutedInPeriod > 0 && (
                   <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
@@ -953,9 +926,6 @@ export function TeamView({
                     ? `Minhas Demandas Associadas (${filteredDemands.length})`
                     : `Todas as Demandas da Equipe (${filteredDemands.length})`}
                 </h2>
-                <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5">
-                  Clique em qualquer item para abrir o painel de detalhes ou selecione um projeto.
-                </p>
               </div>
               <OverviewDemandsFilterBar
                 value={statusFilter}

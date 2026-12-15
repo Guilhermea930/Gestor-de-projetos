@@ -256,9 +256,6 @@ export function TemplatesLibrary({
           <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
             Biblioteca de Modelos
           </h1>
-          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5">
-            Crie, edite e instancie estruturas padronizadas de Etapas, Tarefas e Marcos.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button

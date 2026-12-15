@@ -1,7 +1,10 @@
+import { useState } from 'react';
+import { Check } from 'lucide-react';
 import {
   OVERVIEW_DEMAND_FILTER_OPTIONS,
   type OverviewDemandFilter,
 } from '../domain/views';
+import { FilterPopover, type ActiveFilterTag } from './FilterPopover';
 
 interface OverviewDemandsFilterBarProps {
   value: OverviewDemandFilter;
@@ -14,38 +17,88 @@ export function OverviewDemandsFilterBar({
   onChange,
   testId,
 }: OverviewDemandsFilterBarProps) {
-  return (
-    <div
-      role="group"
-      aria-label="Filtrar demandas por prazo e situação"
-      data-testid={testId}
-      className="inline-flex flex-wrap border border-[#D1D5DB] dark:border-[#303847] bg-[#F3F4F6] dark:bg-[#1E2430] p-0.5 rounded-[2px]"
-    >
-      {OVERVIEW_DEMAND_FILTER_OPTIONS.map((opt) => {
-        const isActive = value === opt.value;
-        const activeColor =
-          opt.tone === 'danger'
-            ? 'text-[#DC2626] dark:text-[#F87171]'
-            : opt.tone === 'warn'
-              ? 'text-[#B45309] dark:text-[#FCD34D]'
-              : 'text-[#111827] dark:text-[#F1F5F9]';
+  const [isOpen, setIsOpen] = useState(false);
+  const [draft, setDraft] = useState<OverviewDemandFilter>(value);
 
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            aria-pressed={isActive}
-            onClick={() => onChange(opt.value)}
-            className={`px-2.5 py-1 text-[11px] font-medium rounded-[1px] whitespace-nowrap cursor-pointer ${
-              isActive
-                ? `bg-white dark:bg-[#161B22] ${activeColor} border border-[#D1D5DB] dark:border-[#303847]`
-                : 'text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
-            }`}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
-    </div>
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      setDraft(value);
+    }
+    setIsOpen(nextOpen);
+  };
+
+  const handleApply = () => {
+    onChange(draft);
+    setIsOpen(false);
+  };
+
+  const handleClear = () => {
+    setDraft('all');
+    onChange('all');
+    setIsOpen(false);
+  };
+
+  const activeOption = OVERVIEW_DEMAND_FILTER_OPTIONS.find((opt) => opt.value === value);
+  const activeTags: ActiveFilterTag[] =
+    value !== 'all' && activeOption
+      ? [
+          {
+            key: value,
+            label: activeOption.label,
+            onRemove: () => onChange('all'),
+          },
+        ]
+      : [];
+
+  return (
+    <FilterPopover
+      isOpen={isOpen}
+      onOpenChange={handleOpenChange}
+      activeCount={activeTags.length}
+      activeTags={activeTags}
+      canClear={value !== 'all' || draft !== 'all'}
+      onClear={handleClear}
+      onApply={handleApply}
+      title="Filtrar demandas"
+      align="right"
+      width={256}
+      testId={testId}
+    >
+      <div
+        role="radiogroup"
+        aria-label="Filtrar demandas por prazo e situação"
+        className="space-y-1"
+      >
+        {OVERVIEW_DEMAND_FILTER_OPTIONS.map((opt) => {
+          const isSelected = draft === opt.value;
+          const toneColor =
+            opt.tone === 'danger'
+              ? 'text-[#DC2626] dark:text-[#F87171]'
+              : opt.tone === 'warn'
+                ? 'text-[#B45309] dark:text-[#FCD34D]'
+                : 'text-[#111827] dark:text-[#F1F5F9]';
+
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              onClick={() => setDraft(opt.value)}
+              className={`w-full px-2.5 py-2 text-left text-[12px] rounded-[4px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                isSelected
+                  ? 'bg-[#EFF6FF] dark:bg-[#172554]/55 font-medium border border-[#BFDBFE] dark:border-[#1D4ED8]/50'
+                  : 'border border-transparent hover:bg-[#F3F4F6] dark:hover:bg-[#1E2430]'
+              }`}
+            >
+              <span className={toneColor}>{opt.label}</span>
+              {isSelected && (
+                <Check className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </FilterPopover>
   );
 }

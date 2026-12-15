@@ -336,9 +336,6 @@ export function TenantUsersView({
           <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug mt-0.5">
             Usuários e Convites do Tenant
           </h1>
-          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5 leading-relaxed">
-            Convide membros, ajuste perfis de acesso e inative ou reative usuários respeitando os limites contratuais. A inativação repõe imediatamente uma vaga na cota.
-          </p>
         </div>
         {onOpenDailyDigest && (
           <button
@@ -574,11 +571,11 @@ export function TenantUsersView({
         </div>
 
         <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
-          <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-            {!preCheck.allowed && quotaReachedForRole
-              ? preCheck.reason
-              : 'Ao enviar, o sistema dispara o link de acesso por e-mail e registra a confirmação de entrega.'}
-          </p>
+          {!preCheck.allowed && quotaReachedForRole ? (
+            <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">{preCheck.reason}</p>
+          ) : (
+            <span />
+          )}
           <button
             type="submit"
             disabled={isSubmitting}

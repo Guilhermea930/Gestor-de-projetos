@@ -8,14 +8,13 @@ export interface FocalPointRow extends StakeholderPerson {
 
 interface FocalPointsViewProps {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   focalPoints: FocalPointRow[];
   showProjectColumn?: boolean;
 }
 
 export function FocalPointsView({
   title,
-  subtitle,
   focalPoints,
   showProjectColumn = false,
 }: FocalPointsViewProps) {
@@ -43,7 +42,6 @@ export function FocalPointsView({
               {title}
             </h1>
           </div>
-          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5">{subtitle}</p>
         </div>
 
         <div className="relative flex items-center w-full sm:w-auto">

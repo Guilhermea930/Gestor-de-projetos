@@ -11,6 +11,7 @@ import type {
   WorkItem,
 } from '../types/pm';
 import { isItemVisibleToUser, isProjectVisibleToUser, isUserResponsibleForProject } from './permissions';
+import { matchesBreakdownAllocationFilter } from './breakdownAllocation';
 
 export function getEffectiveItemWeight(item: Pick<WorkItem, 'itemType' | 'weight'>): number {
   if (
@@ -795,6 +796,11 @@ export function filterWorkItems(params: {
       } else if (item.assigneeId !== filters.assigneeId) {
         return false;
       }
+    }
+
+    // 4b. Assentamento allocation filter ("Alocado com")
+    if (!matchesBreakdownAllocationFilter(item, filters.allocatedTo)) {
+      return false;
     }
 
     // 5. Status filter (default hides 'encerrado')

@@ -105,24 +105,6 @@ export function ConsolidatedTasksView({
             ? 'Tarefas — Todos os projetos'
             : 'Tarefas dos projetos associados';
 
-  const subtitle = isMentionsTab
-    ? 'Atividades em que você foi mencionado(a) com @usuário — inclusive de projetos fora da sua lista de projetos.'
-    : isGlobalSearch
-      ? isGestorScope
-        ? 'Resultados atualizados em tempo real em todos os projetos do ambiente.'
-        : scope === 'meus_projetos'
-          ? 'Resultados atualizados em tempo real nos projetos em que você é Operador responsável.'
-          : 'Resultados atualizados em tempo real nos projetos em que você está associado.'
-      : currentUser.role === 'assistente'
-        ? 'Exibindo exclusivamente as ações em que você é o responsável.'
-        : scope === 'minhas_tarefas'
-          ? 'Visão consolidada de todas as etapas, tarefas e marcos atribuídos a você.'
-          : scope === 'meus_projetos'
-            ? 'Visão consolidada das ações nos projetos em que você é Operador responsável.'
-            : isGestorScope
-              ? 'Visão consolidada de todas as etapas, tarefas e marcos de todos os projetos.'
-              : 'Visão consolidada de todas as ações nos projetos em que você está associado.';
-
   return (
     <div className="w-full p-4 sm:p-6 space-y-4" data-testid="consolidated-tasks-view">
       {onChangeTab && (
@@ -179,7 +161,6 @@ export function ConsolidatedTasksView({
           <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
             {title}
           </h1>
-          <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-0.5">{subtitle}</p>
         </div>
         <div className="flex items-center gap-3">
           {onExitGlobalSearch && !isMentionsTab && (

@@ -89,11 +89,16 @@ export interface WorkDependency {
   type: DependencyType;
 }
 
+export type BreakdownAllocationType = 'internal' | 'external';
+
 export interface BreakdownItem {
   id: string;
   title: string;
   weight: number;
   completed: boolean;
+  allocatedType?: BreakdownAllocationType | null;
+  allocatedUserId?: string | null;
+  allocatedExternalName?: string | null;
 }
 
 export interface ChecklistItem {
@@ -227,6 +232,7 @@ export interface FilterState {
   teamId?: string; // 'all' or specific team id
   projectId: string; // 'all' or specific project id
   assigneeId: string; // 'all' | 'unassigned' | user id
+  allocatedTo?: string; // 'all' | 'none' | 'external_any' | 'internal:<userId>' | 'external:<normalizedName>'
   dueFilter: DueFilter;
   statusFilter?: StatusFilter;
   search: string;

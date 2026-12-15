@@ -287,8 +287,30 @@ test('serializeWorkItem preserves weight, completedDate, breakdown, and typed de
     checklist: [],
     breakdownEnabled: true,
     breakdownItems: [
-      { id: 'b 1', title: 'Passo 1', weight: 30, completed: true },
-      { id: 'b 2', title: 'Passo 2', weight: 70, completed: false },
+      {
+        id: 'b 1',
+        title: 'Passo 1',
+        weight: 30,
+        completed: true,
+        allocatedType: 'internal',
+        allocatedUserId: 'u-op',
+      },
+      {
+        id: 'b 2',
+        title: 'Passo 2',
+        weight: 50,
+        completed: false,
+        allocatedType: 'external',
+        allocatedExternalName: '  Fornecedor XPTO  ',
+      },
+      {
+        id: 'b 3',
+        title: 'Passo 3',
+        weight: 20,
+        completed: false,
+        allocatedType: 'external',
+        allocatedExternalName: '   ',
+      },
     ],
     priority: 'normal',
     status: 'em_andamento',
@@ -304,9 +326,16 @@ test('serializeWorkItem preserves weight, completedDate, breakdown, and typed de
   assert.equal(out.weight, 4);
   assert.equal(out.completedDate, '2026-11-28');
   assert.equal(out.breakdownEnabled, true);
-  assert.equal(out.breakdownItems.length, 2);
+  assert.equal(out.breakdownItems.length, 3);
   assert.equal(out.breakdownItems[0].id, 'b-1');
   assert.equal(out.breakdownItems[0].weight, 30);
+  assert.equal(out.breakdownItems[0].allocatedType, 'internal');
+  assert.equal(out.breakdownItems[0].allocatedUserId, 'u-op');
+  assert.equal('allocatedExternalName' in out.breakdownItems[0], false);
+  assert.equal(out.breakdownItems[1].allocatedType, 'external');
+  assert.equal(out.breakdownItems[1].allocatedExternalName, 'Fornecedor XPTO');
+  assert.equal('allocatedUserId' in out.breakdownItems[1], false);
+  assert.equal('allocatedType' in out.breakdownItems[2], false);
   assert.deepEqual(out.dependencies, [{ itemId: 'pred-1', type: 'FF' }]);
   assert.deepEqual(out.blockedByIds, ['pred-1']);
 

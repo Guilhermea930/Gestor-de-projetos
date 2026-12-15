@@ -445,6 +445,7 @@ export default function App() {
     teamId: 'all',
     projectId: 'all',
     assigneeId: 'all',
+    allocatedTo: 'all',
     dueFilter: 'all',
     statusFilter: 'not_closed',
     search: '',
@@ -1645,6 +1646,7 @@ export default function App() {
         teamId: 'all',
         projectId: 'all',
         assigneeId: 'all',
+        allocatedTo: 'all',
         dueFilter: 'all',
         statusFilter: 'not_closed',
         search: '',
@@ -5715,6 +5717,7 @@ export default function App() {
                     teams={visibleTeamsForScope}
                     projects={visibleProjects}
                     users={tenantUsers}
+                    items={tenantItems}
                     showProjectFilter={effectiveConsolidatedTab === 'tasks'}
                     resultsCount={
                       effectiveConsolidatedTab === 'mentions'

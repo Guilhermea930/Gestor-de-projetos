@@ -62,6 +62,7 @@ export function createEmptyTenantWorkspaceState(): EmptyTenantWorkspaceState {
       teamId: 'all',
       projectId: 'all',
       assigneeId: 'all',
+      allocatedTo: 'all',
       dueFilter: 'all',
       statusFilter: 'not_closed',
       search: '',
