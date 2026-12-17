@@ -13,6 +13,7 @@ import type {
 import { computeCollectionProgress } from './hierarchy';
 import { getListType, isListIncludedInReports } from './permissions';
 import { formatBRDate } from './reports';
+import { resolveImpedimentParty } from './impediments';
 import { formatDurationCompact, getSessionElapsedSeconds } from './timeTracking';
 import { ITEM_TYPE_LABEL, PRIORITY_LABEL } from '../utils/format';
 
@@ -62,6 +63,20 @@ export interface ExecutiveCollaboratorHoursRow {
   sessionCount: number;
 }
 
+export interface ExecutiveImpedimentRow {
+  id: string;
+  itemId: string;
+  itemName: string;
+  itemTypeLabel: string;
+  listName: string;
+  description: string;
+  partyLabel: string;
+  partyType: 'none' | 'internal' | 'external';
+  resolved: boolean;
+  statusLabel: string;
+  createdAt: string;
+}
+
 export interface ExecutiveStatusReportData {
   project: Project;
   teamName: string;
@@ -72,6 +87,8 @@ export interface ExecutiveStatusReportData {
   governanceLabel: string;
   scopeDeclaration: string;
   executiveNotes: string;
+  includeImpediments: boolean;
+  impediments: ExecutiveImpedimentRow[];
   health: {
     status: ExecutiveHealthStatus;
     label: string;
@@ -148,6 +165,7 @@ export function buildExecutiveStatusReportData(params: {
   generatedAt: string;
   nowMs?: number;
   executiveNotes?: string;
+  includeImpediments?: boolean;
 }): ExecutiveStatusReportData {
   const {
     project,
@@ -164,6 +182,7 @@ export function buildExecutiveStatusReportData(params: {
     generatedAt,
     nowMs = Date.now(),
     executiveNotes = '',
+    includeImpediments = false,
   } = params;
 
   const includedLists = lists
@@ -351,6 +370,36 @@ export function buildExecutiveStatusReportData(params: {
     };
   }
 
+  const impediments: ExecutiveImpedimentRow[] = [];
+  if (includeImpediments) {
+    for (const item of reportItems) {
+      const itemImps = item.impediments ?? [];
+      if (itemImps.length === 0) continue;
+      const listName = listsById[item.listId]?.name ?? 'Lista';
+      for (const imp of itemImps) {
+        const party = resolveImpedimentParty(imp, usersById);
+        impediments.push({
+          id: imp.id,
+          itemId: item.id,
+          itemName: item.name,
+          itemTypeLabel: ITEM_TYPE_LABEL[item.itemType],
+          listName,
+          description: imp.description,
+          partyLabel:
+            party.type === 'external' ? `${party.label} (Externo)` : party.label,
+          partyType: party.type,
+          resolved: imp.resolved,
+          statusLabel: imp.resolved ? 'Solucionado' : 'Em aberto',
+          createdAt: imp.createdAt,
+        });
+      }
+    }
+    impediments.sort((a, b) => {
+      if (a.resolved !== b.resolved) return a.resolved ? 1 : -1;
+      return (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+    });
+  }
+
   return {
     project,
     teamName,
@@ -361,6 +410,8 @@ export function buildExecutiveStatusReportData(params: {
     governanceLabel: formatGovernanceLabel(governance),
     scopeDeclaration: (planning.escopoDeclaracao ?? '').trim(),
     executiveNotes: executiveNotes.trim(),
+    includeImpediments,
+    impediments,
     health,
     kpis: {
       overallProgressPercent: overall.percent,

@@ -10,6 +10,7 @@ import type {
   WorkItem,
 } from '../types/pm';
 import { computeCollectionProgress } from '../domain/hierarchy';
+import { canViewImpediments } from '../domain/permissions';
 import {
   countOverviewDeadlines,
   filterOverviewDemands,
@@ -441,6 +442,7 @@ export function OverviewTab({
           activity={activity}
           referenceDateISO={referenceDateISO}
           authorName={currentUser.name}
+          canIncludeImpediments={canViewImpediments(currentUser.role)}
         />
       )}
     </div>

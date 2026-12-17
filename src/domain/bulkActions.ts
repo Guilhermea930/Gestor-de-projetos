@@ -12,7 +12,9 @@ import {
   computeAllProgress,
   getChecklistCompletionBlock,
   reconcileAncestorCompletion,
+  resolveOpenImpedimentsOnItem,
   toggleWorkItemCompletion,
+  type ImpedimentAutoResolveMeta,
 } from './hierarchy';
 import {
   canDeleteItems,
@@ -59,6 +61,7 @@ export function applyBulkStatusChange(params: {
   progressMap: Record<string, ComputedProgress>;
   isTenantBlocked?: boolean;
   completedDateISO?: string;
+  impedimentResolveMeta?: ImpedimentAutoResolveMeta;
 }): BulkStatusChangeResult {
   const {
     items,
@@ -68,7 +71,12 @@ export function applyBulkStatusChange(params: {
     projectsById,
     isTenantBlocked = false,
     completedDateISO,
+    impedimentResolveMeta,
   } = params;
+  const effectiveResolveMeta: ImpedimentAutoResolveMeta = {
+    resolvedByName: impedimentResolveMeta?.resolvedByName ?? user.name,
+    ...(impedimentResolveMeta?.resolvedAt ? { resolvedAt: impedimentResolveMeta.resolvedAt } : {}),
+  };
 
   if (isTenantBlocked || selectedIds.length === 0) {
     return {
@@ -123,10 +131,21 @@ export function applyBulkStatusChange(params: {
           continue;
         }
         if (!target.completed) {
-          working = toggleWorkItemCompletion(working, id, true, completedDateISO);
+          working = toggleWorkItemCompletion(working, id, true, completedDateISO, {
+            impedimentResolveMeta: effectiveResolveMeta,
+          });
         } else if (target.status !== 'concluido') {
           working = working.map((it) =>
-            it.id === id ? { ...it, status: 'concluido' as const } : it
+            it.id === id
+              ? resolveOpenImpedimentsOnItem(
+                  { ...it, status: 'concluido' as const },
+                  effectiveResolveMeta
+                )
+              : it
+          );
+        } else {
+          working = working.map((it) =>
+            it.id === id ? resolveOpenImpedimentsOnItem(it, effectiveResolveMeta) : it
           );
         }
         updatedSet.add(id);
@@ -180,7 +199,12 @@ export function applyBulkStatusChange(params: {
     .map((id) => initialById[id]?.parentId)
     .filter((pid): pid is string => Boolean(pid));
   if (affectedParentIds.length > 0) {
-    working = reconcileAncestorCompletion(working, affectedParentIds, completedDateISO);
+    working = reconcileAncestorCompletion(
+      working,
+      affectedParentIds,
+      completedDateISO,
+      effectiveResolveMeta
+    );
   }
 
   return {

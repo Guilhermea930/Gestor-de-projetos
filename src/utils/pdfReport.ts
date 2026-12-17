@@ -1,5 +1,10 @@
 import { jsPDF } from 'jspdf';
 import type { ExecutiveStatusReportData } from '../domain/executiveStatusReport';
+import {
+  formatEffortHours,
+  type AllocationReportData,
+  type TeamAllocationResult,
+} from '../domain/effortAllocation';
 import { formatBRDate, type OverviewReportData } from '../domain/reports';
 import type { ProjectTasksExportData } from '../domain/projectTasksExport';
 import type { Project, ProjectPlanning } from '../types/pm';
@@ -867,6 +872,26 @@ export function buildOverviewReportPDFDoc(report: OverviewReportData): jsPDF {
         }
       }
     }
+  }
+
+  // --- PENDÊNCIAS E ENTRAVES (OPCIONAL) ---
+  if (report.includeImpediments) {
+    drawSectionHeading(`Pendências e Entraves (${report.impediments.length})`);
+    drawTable(
+      [
+        { label: 'Situação', width: CONTENT_WIDTH * 0.14 },
+        { label: 'Entrave / Pendência', width: CONTENT_WIDTH * 0.38 },
+        { label: 'Com quem ocorreu', width: CONTENT_WIDTH * 0.2 },
+        { label: 'Atividade / Origem', width: CONTENT_WIDTH * 0.28 },
+      ],
+      report.impediments.map((imp) => [
+        imp.statusLabel,
+        imp.description,
+        imp.partyLabel,
+        `[${imp.itemTypeLabel}] ${imp.itemName} (${imp.containerName})`,
+      ]),
+      'Nenhuma pendência ou entrave registrado para este escopo.'
+    );
   }
 
   // --- PONTOS DE ATENÇÃO ---
@@ -1941,6 +1966,26 @@ export function buildExecutiveStatusReportPDFDoc(
     'Nenhum apontamento de horas registrado neste projeto.'
   );
 
+  // --- PENDÊNCIAS E ENTRAVES (OPCIONAL) ---
+  if (report.includeImpediments) {
+    drawSectionHeading(`Pendências e Entraves (${report.impediments.length})`);
+    drawTable(
+      [
+        { label: 'Situação', width: CONTENT_WIDTH * 0.14 },
+        { label: 'Entrave / Pendência', width: CONTENT_WIDTH * 0.38 },
+        { label: 'Com quem ocorreu', width: CONTENT_WIDTH * 0.2 },
+        { label: 'Atividade / Lista', width: CONTENT_WIDTH * 0.28 },
+      ],
+      report.impediments.map((imp) => [
+        imp.statusLabel,
+        imp.description,
+        imp.partyLabel,
+        `[${imp.itemTypeLabel}] ${imp.itemName} (${imp.listName})`,
+      ]),
+      'Nenhuma pendência ou entrave registrado neste projeto.'
+    );
+  }
+
   // Rodapé com numeração em todas as páginas
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
@@ -1981,5 +2026,529 @@ export function exportExecutiveStatusReportPDF(
     .replace(/^_|_$/g, '');
   doc.save(`status_report_${slug || 'projeto'}_${report.referenceDateISO}.pdf`);
 }
+
+// ---------------------------------------------------------------------------
+// Relatório de Alocação, Superlotação e Previsão Mensal de Colaboradores
+// ---------------------------------------------------------------------------
+
+export function buildAllocationReportPDFDoc(report: AllocationReportData): jsPDF {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  let y = MARGIN_TOP;
+
+  const ensureSpace = (neededMm: number) => {
+    if (y + neededMm > PAGE_HEIGHT - MARGIN_BOTTOM) {
+      doc.addPage();
+      y = MARGIN_TOP;
+    }
+  };
+
+  const drawSectionHeading = (title: string, subtitle?: string) => {
+    ensureSpace(subtitle ? 15 : 11);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(17, 24, 39);
+    doc.text(sanitizeWinAnsi(title), MARGIN_X, y);
+    if (subtitle) {
+      y += 4;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(107, 114, 128);
+      doc.text(sanitizeWinAnsi(subtitle), MARGIN_X, y);
+    }
+    y += 2;
+    doc.setDrawColor(228, 230, 235);
+    doc.setLineWidth(0.35);
+    doc.line(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y);
+    y += 4.5;
+  };
+
+  const drawMiniAllocationChart = (
+    x: number,
+    topY: number,
+    width: number,
+    height: number,
+    title: string,
+    series: TeamAllocationResult
+  ) => {
+    // Card border
+    doc.setDrawColor(218, 222, 228);
+    doc.setFillColor(255, 255, 255);
+    doc.setLineWidth(0.25);
+    doc.rect(x, topY, width, height, 'FD');
+
+    // Header
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.2);
+    doc.setTextColor(17, 24, 39);
+    doc.text(sanitizeWinAnsi(title), x + 2, topY + 4.2);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.2);
+    doc.setTextColor(107, 114, 128);
+    doc.text(
+      sanitizeWinAnsi(
+        `${formatEffortHours(series.totalRemainingHoursInHorizon)} / ${formatEffortHours(series.totalCapacityHoursInHorizon)}`
+      ),
+      x + width - 2,
+      topY + 4.2,
+      { align: 'right' }
+    );
+
+    const padL = 7.5;
+    const padR = 2;
+    const padT = 7;
+    const padB = 6.5;
+    const plotX = x + padL;
+    const plotY = topY + padT;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+    const baseY = plotY + plotH;
+
+    const maxY = Math.max(series.maxYHours, 8);
+    const yOf = (val: number) => {
+      const clamped = Math.max(0, Math.min(val, maxY));
+      return baseY - (clamped / maxY) * plotH;
+    };
+
+    // Light Y gridlines (0, 50%, 100%)
+    doc.setDrawColor(238, 240, 243);
+    doc.setLineWidth(0.18);
+    for (const frac of [0, 0.5, 1]) {
+      const val = maxY * frac;
+      const gy = yOf(val);
+      doc.line(plotX, gy, plotX + plotW, gy);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(5.4);
+      doc.setTextColor(107, 114, 128);
+      doc.text(sanitizeWinAnsi(formatEffortHours(val)), plotX - 1, gy + 1.2, { align: 'right' });
+    }
+
+    const buckets = series.buckets;
+    const count = Math.max(1, buckets.length);
+    const slotW = plotW / count;
+    const barW = Math.max(1.8, Math.min(5.5, slotW * 0.58));
+
+    // Faixa ideal shaded band per bucket (handles variable businessDaysCount in monthly view)
+    for (let i = 0; i < buckets.length; i += 1) {
+      const b = buckets[i];
+      if (b.idealMaxHours > b.idealMinHours) {
+        const bx = plotX + i * slotW;
+        const bandTop = yOf(b.idealMaxHours);
+        const bandBottom = yOf(b.idealMinHours);
+        doc.setFillColor(220, 252, 231);
+        doc.rect(bx + 0.3, bandTop, Math.max(0.5, slotW - 0.6), Math.max(0.4, bandBottom - bandTop), 'F');
+        doc.setDrawColor(22, 163, 74);
+        doc.setLineWidth(0.2);
+        doc.line(bx + 0.3, bandTop, bx + slotW - 0.3, bandTop);
+      }
+      if (b.capacityHours > 0) {
+        const bx = plotX + i * slotW;
+        const capY = yOf(b.capacityHours);
+        doc.setDrawColor(156, 163, 175);
+        doc.setLineWidth(0.18);
+        doc.line(bx + 0.4, capY, bx + slotW - 0.4, capY);
+      }
+    }
+
+    // Bars & X labels
+    const linePts: { cx: number; cy: number }[] = [];
+    const labelStep = buckets.length > 8 ? 2 : 1;
+    for (let i = 0; i < buckets.length; i += 1) {
+      const b = buckets[i];
+      const cx = plotX + i * slotW + slotW / 2;
+      const topBarY = yOf(b.allocatedHours);
+      const barH = Math.max(b.allocatedHours > 0 ? 0.8 : 0.25, baseY - topBarY);
+      linePts.push({ cx, cy: topBarY });
+
+      if (b.allocatedHours <= 0) {
+        doc.setFillColor(209, 213, 219);
+      } else if (b.zone === 'overloaded') {
+        doc.setFillColor(220, 38, 38);
+      } else if (b.zone === 'ideal') {
+        doc.setFillColor(22, 163, 74);
+      } else {
+        doc.setFillColor(96, 165, 250);
+      }
+      doc.rect(cx - barW / 2, baseY - barH, barW, barH, 'F');
+
+      if (i % labelStep === 0 || i === buckets.length - 1) {
+        const shortLabel =
+          series.granularity === 'week'
+            ? b.label.split('–')[0] ?? b.label
+            : b.label;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(5);
+        doc.setTextColor(75, 85, 99);
+        doc.text(sanitizeWinAnsi(shortLabel), cx, baseY + 3.2, { align: 'center' });
+      }
+    }
+
+    // Trend polyline
+    if (linePts.length > 1) {
+      doc.setDrawColor(24, 25, 28);
+      doc.setLineWidth(0.3);
+      for (let i = 0; i < linePts.length - 1; i += 1) {
+        doc.line(linePts[i].cx, linePts[i].cy, linePts[i + 1].cx, linePts[i + 1].cy);
+      }
+    }
+
+    // X baseline
+    doc.setDrawColor(209, 213, 219);
+    doc.setLineWidth(0.25);
+    doc.line(plotX, baseY, plotX + plotW, baseY);
+  };
+
+  const drawSimpleTable = (
+    headers: { label: string; width: number; align?: 'left' | 'right' }[],
+    rows: string[][],
+    emptyText: string,
+    cellColorFn?: (rowIdx: number, colIdx: number) => [number, number, number] | null
+  ) => {
+    if (rows.length === 0) {
+      ensureSpace(9);
+      doc.setDrawColor(228, 230, 235);
+      doc.setFillColor(249, 250, 251);
+      doc.rect(MARGIN_X, y, CONTENT_WIDTH, 7.5, 'FD');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(107, 114, 128);
+      doc.text(sanitizeWinAnsi(emptyText), MARGIN_X + 2.5, y + 4.8);
+      y += 10;
+      return;
+    }
+
+    const drawHeader = () => {
+      ensureSpace(9);
+      doc.setFillColor(243, 244, 246);
+      doc.setDrawColor(228, 230, 235);
+      doc.rect(MARGIN_X, y, CONTENT_WIDTH, 6, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      doc.setTextColor(75, 85, 99);
+      let x = MARGIN_X;
+      for (const col of headers) {
+        const text = sanitizeWinAnsi(col.label);
+        if (col.align === 'right') {
+          doc.text(text, x + col.width - 2, y + 4.1, { align: 'right' });
+        } else {
+          doc.text(text, x + 2, y + 4.1);
+        }
+        x += col.width;
+      }
+      y += 6;
+    };
+
+    drawHeader();
+
+    for (let rIdx = 0; rIdx < rows.length; rIdx += 1) {
+      const row = rows[rIdx];
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      const wrappedCells = headers.map((col, idx) =>
+        doc.splitTextToSize(sanitizeWinAnsi(row[idx] ?? ''), col.width - 4)
+      );
+      const maxLines = Math.max(1, ...wrappedCells.map((l) => l.length));
+      const rowHeight = Math.max(5.8, maxLines * 3.4 + 2.4);
+
+      if (y + rowHeight > PAGE_HEIGHT - MARGIN_BOTTOM) {
+        doc.addPage();
+        y = MARGIN_TOP;
+        drawHeader();
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+      }
+
+      doc.setDrawColor(241, 243, 245);
+      doc.setFillColor(255, 255, 255);
+      doc.rect(MARGIN_X, y, CONTENT_WIDTH, rowHeight, 'FD');
+
+      let x = MARGIN_X;
+      headers.forEach((col, cIdx) => {
+        const lines = wrappedCells[cIdx];
+        const customColor = cellColorFn ? cellColorFn(rIdx, cIdx) : null;
+        if (customColor) {
+          doc.setTextColor(customColor[0], customColor[1], customColor[2]);
+          doc.setFont('helvetica', 'bold');
+        } else {
+          doc.setTextColor(17, 24, 39);
+          doc.setFont('helvetica', 'normal');
+        }
+        if (col.align === 'right') {
+          lines.forEach((line: string, lineIdx: number) => {
+            doc.text(line, x + col.width - 2, y + 3.8 + lineIdx * 3.4, { align: 'right' });
+          });
+        } else {
+          lines.forEach((line: string, lineIdx: number) => {
+            doc.text(line, x + 2, y + 3.8 + lineIdx * 3.4);
+          });
+        }
+        x += col.width;
+      });
+
+      y += rowHeight;
+    }
+
+    y += 4;
+  };
+
+  // Cabeçalho do Relatório
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(37, 99, 235);
+  doc.text(sanitizeWinAnsi('RELATORIO DE ALOCACAO E PREVISAO DE CAPACIDADE'), MARGIN_X, y);
+  y += 5.5;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(17, 24, 39);
+  const titleLines = doc.splitTextToSize(sanitizeWinAnsi(report.scopeTitle), CONTENT_WIDTH);
+  doc.text(titleLines, MARGIN_X, y);
+  y += titleLines.length * 6 + 1;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.2);
+  doc.setTextColor(75, 85, 99);
+  doc.text(
+    sanitizeWinAnsi(
+      `Data-base: ${formatBRDate(report.referenceDateISO)} · Gerado em: ${report.generatedAt} · Por: ${report.authorName}`
+    ),
+    MARGIN_X,
+    y
+  );
+  y += 4;
+  doc.text(
+    sanitizeWinAnsi(
+      `Parâmetros: PP=${formatEffortHours(report.config.PP)}, P=${formatEffortHours(report.config.P)}, M=${formatEffortHours(report.config.M)}, G=${formatEffortHours(report.config.G)}, GG=${formatEffortHours(report.config.GG)} · Faixa ideal ${formatEffortHours(report.config.idealMinHours)}-${formatEffortHours(report.config.idealMaxHours)}/dia · Jornada ${formatEffortHours(report.config.dailyWorkHours)}/dia`
+    ),
+    MARGIN_X,
+    y
+  );
+  y += 5;
+
+  // 4 KPI Cards
+  const kpiGap = 3;
+  const kpiW = (CONTENT_WIDTH - kpiGap * 3) / 4;
+  const kpiH = 16;
+  const kpis = [
+    {
+      label: 'Colaboradores ativos',
+      value: String(report.currentActiveCollaborators),
+      sub: `${report.scopeTeams.length} equipe(s)`,
+    },
+    {
+      label: 'Mín. pico (Faixa ideal)',
+      value: String(report.peakMinCollaboratorsIdeal),
+      sub: report.peakMonthLabel ? `Pico em ${report.peakMonthLabel}` : 'Sem demanda futura',
+    },
+    {
+      label: 'Mín. pico (Cap. 100%)',
+      value: String(report.peakMinCollaboratorsMaxCapacity),
+      sub: `Jornada ${formatEffortHours(report.config.dailyWorkHours)}/dia`,
+    },
+    {
+      label: 'Horas restantes abertas',
+      value: formatEffortHours(report.totalRemainingHoursAllOpen),
+      sub: `${report.totalMissingEffortItems} sem estimativa`,
+    },
+  ];
+  kpis.forEach((k, idx) => {
+    const kx = MARGIN_X + idx * (kpiW + kpiGap);
+    doc.setFillColor(249, 250, 251);
+    doc.setDrawColor(228, 230, 235);
+    doc.rect(kx, y, kpiW, kpiH, 'FD');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(107, 114, 128);
+    doc.text(sanitizeWinAnsi(k.label), kx + 2.5, y + 4.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(17, 24, 39);
+    doc.text(sanitizeWinAnsi(k.value), kx + 2.5, y + 10.2);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.5);
+    doc.setTextColor(107, 114, 128);
+    doc.text(sanitizeWinAnsi(k.sub), kx + 2.5, y + 14.2);
+  });
+  y += kpiH + 6;
+
+  // Seção 1: Previsão mensal de quantidade mínima de colaboradores necessários
+  drawSectionHeading(
+    '1. Previsão Mensal — Mínimo de Colaboradores Necessários',
+    `Baseado nas horas úteis estimadas restantes: Faixa ideal (${formatEffortHours(report.config.idealMaxHours)}/dia) vs. Capacidade máxima (${formatEffortHours(report.config.dailyWorkHours)}/dia).`
+  );
+
+  const forecastHeaders: { label: string; width: number; align?: 'left' | 'right' }[] = [
+    { label: 'Mês', width: 22 },
+    { label: 'Dias úteis', width: 18, align: 'right' },
+    { label: 'Demanda', width: 24, align: 'right' },
+    { label: 'Cap. Ideal/col.', width: 26, align: 'right' },
+    { label: 'Mín. (Ideal)', width: 24, align: 'right' },
+    { label: 'Mín. (Máx.)', width: 24, align: 'right' },
+    { label: 'Atual', width: 18, align: 'right' },
+    { label: 'Saldo (Ideal)', width: 26, align: 'right' },
+  ];
+
+  const forecastRows = report.monthlyForecast.map((r) => [
+    r.fullLabel,
+    String(r.businessDaysCount),
+    formatEffortHours(r.demandedHours),
+    formatEffortHours(r.idealCapacityPerCollaborator),
+    String(r.minCollaboratorsIdeal),
+    String(r.minCollaboratorsMaxCapacity),
+    String(r.currentActiveCollaborators),
+    r.balanceVsIdeal < 0 ? `${r.balanceVsIdeal}` : `+${r.balanceVsIdeal}`,
+  ]);
+
+  drawSimpleTable(
+    forecastHeaders,
+    forecastRows,
+    'Nenhum mês no horizonte de previsão.',
+    (rowIdx, colIdx) => {
+      if (colIdx !== 7) return null;
+      const bal = report.monthlyForecast[rowIdx]?.balanceVsIdeal ?? 0;
+      return bal < 0 ? [220, 38, 38] : [21, 128, 61];
+    }
+  );
+
+  // Seção 2: Detalhamento por Colaborador (3 Gráficos + Atividades)
+  drawSectionHeading(
+    `2. Alocação e Atividades por Colaborador (${report.collaborators.length})`,
+    'Gráficos Diário, Semanal e Mensal com Faixa ideal (verde) e superlotação (vermelho), seguido das atividades em aberto.'
+  );
+
+  const showTeamCol = report.scopeTeams.length > 1;
+  const activityHeaders: { label: string; width: number; align?: 'left' | 'right' }[] = showTeamCol
+    ? [
+        { label: 'Atividade', width: 64 },
+        { label: 'Projeto / Equipe', width: 42 },
+        { label: 'Prazo', width: 20, align: 'right' },
+        { label: 'Estimativa', width: 22, align: 'right' },
+        { label: 'Reg.', width: 16, align: 'right' },
+        { label: 'Rest.', width: 18, align: 'right' },
+      ]
+    : [
+        { label: 'Atividade', width: 72 },
+        { label: 'Projeto', width: 34 },
+        { label: 'Prazo', width: 20, align: 'right' },
+        { label: 'Estimativa', width: 22, align: 'right' },
+        { label: 'Reg.', width: 16, align: 'right' },
+        { label: 'Rest.', width: 18, align: 'right' },
+      ];
+
+  for (const colab of report.collaborators) {
+    // Keep collaborator header + 3 mini-charts together on the same page
+    ensureSpace(58);
+
+    // Collaborator banner
+    doc.setFillColor(243, 244, 246);
+    doc.setDrawColor(209, 213, 219);
+    doc.rect(MARGIN_X, y, CONTENT_WIDTH, 11, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(17, 24, 39);
+    doc.text(sanitizeWinAnsi(colab.user.name), MARGIN_X + 3, y + 4.8);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(75, 85, 99);
+    const metaLine = `${colab.user.title ? `${colab.user.title} · ` : ''}${colab.totalOpenActivities} atividade(s) em aberto · Estimado: ${formatEffortHours(colab.totalEstimatedHours)} · Registrado: ${formatEffortHours(colab.totalLoggedHours)} · Restante: ${formatEffortHours(colab.totalRemainingHours)}`;
+    doc.text(sanitizeWinAnsi(metaLine), MARGIN_X + 3, y + 9);
+    y += 13;
+
+    // 3 charts side by side: Diário, Semanal, Mensal
+    const chartGap = 2.5;
+    const chartW = (CONTENT_WIDTH - chartGap * 2) / 3;
+    const chartH = 38;
+    drawMiniAllocationChart(MARGIN_X, y, chartW, chartH, 'Diário (10d úteis)', colab.dailySeries);
+    drawMiniAllocationChart(
+      MARGIN_X + chartW + chartGap,
+      y,
+      chartW,
+      chartH,
+      'Semanal (8 sem.)',
+      colab.weeklySeries
+    );
+    drawMiniAllocationChart(
+      MARGIN_X + (chartW + chartGap) * 2,
+      y,
+      chartW,
+      chartH,
+      `Mensal (${colab.monthlySeries.buckets.length}m)`,
+      colab.monthlySeries
+    );
+    y += chartH + 3;
+
+    // Collaborator's open activities table
+    const actRows = colab.activities.map((a) => [
+      a.name,
+      showTeamCol ? `${a.projectName} (${a.teamName})` : a.projectName,
+      a.dueDate ? formatBRDate(a.dueDate) : 'Sem prazo',
+      a.effortLabel,
+      formatEffortHours(a.loggedHours),
+      formatEffortHours(a.remainingHours),
+    ]);
+    drawSimpleTable(
+      activityHeaders,
+      actRows,
+      'Nenhuma atividade em aberto atribuída a este colaborador.',
+      (rIdx, cIdx) => {
+        if (cIdx === 2 && colab.activities[rIdx]?.isOverdue) {
+          return [220, 38, 38];
+        }
+        return null;
+      }
+    );
+  }
+
+  // Atividades sem responsável, se houver
+  if (report.unassignedActivities.length > 0) {
+    drawSectionHeading(
+      `3. Atividades em Aberto Sem Responsável (${report.unassignedActivities.length})`,
+      'Consideradas na previsão mensal de equipe, mas ainda não atribuídas individualmente.'
+    );
+    const unRows = report.unassignedActivities.map((a) => [
+      a.name,
+      showTeamCol ? `${a.projectName} (${a.teamName})` : a.projectName,
+      a.dueDate ? formatBRDate(a.dueDate) : 'Sem prazo',
+      a.effortLabel,
+      formatEffortHours(a.loggedHours),
+      formatEffortHours(a.remainingHours),
+    ]);
+    drawSimpleTable(activityHeaders, unRows, 'Nenhuma atividade sem responsável.');
+  }
+
+  // Rodapé paginado
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p += 1) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(107, 114, 128);
+    doc.text(
+      sanitizeWinAnsi(`${report.scopeTitle} · Relatório de Alocação e Capacidade`),
+      MARGIN_X,
+      PAGE_HEIGHT - 8
+    );
+    doc.text(
+      `Página ${p} de ${totalPages}`,
+      PAGE_WIDTH - MARGIN_X,
+      PAGE_HEIGHT - 8,
+      { align: 'right' }
+    );
+  }
+
+  return doc;
+}
+
+export function exportAllocationReportPDF(report: AllocationReportData): void {
+  const doc = buildAllocationReportPDFDoc(report);
+  const slug = report.scopeTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+  doc.save(`relatorio_alocacao_${slug || 'equipe'}_${report.referenceDateISO}.pdf`);
+}
+
 
 

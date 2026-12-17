@@ -5,17 +5,22 @@ import {
   AlertTriangle,
   ArrowRight,
   AtSign,
+  Building2,
   Check,
   Clock,
   Download,
+  FileText,
   FileUp,
   Link2,
   Lock,
+  MessageSquare,
   Paperclip,
   Pause,
+  Pencil,
   Play,
   Plus,
   Repeat,
+  RotateCcw,
   Square,
   Trash2,
   UserPlus,
@@ -25,6 +30,7 @@ import type {
   BreakdownItem,
   ComputedProgress,
   DependencyType,
+  EffortConfig,
   ItemStatus,
   ItemType,
   Priority,
@@ -34,6 +40,7 @@ import type {
   TaskList,
   User,
   WorkItem,
+  WorkItemImpediment,
 } from '../types/pm';
 import {
   DEPENDENCY_TYPE_LABELS,
@@ -53,6 +60,7 @@ import {
 } from '../domain/hierarchy';
 import {
   ROLE_METADATA,
+  canAddComment,
   canAddManualHistory,
   canAssumeItem,
   canDeleteItems,
@@ -60,15 +68,23 @@ import {
   canEditOperationalFields,
   canEditScheduleStructure,
   canManageDependencies,
+  canManageImpediments,
   canManageScheduleLifecycle,
   canReassignTask,
   canToggleCompletion,
   canUploadAttachment,
+  canViewImpediments,
   getAllowedItemTypesForList,
   getAssignableUsers,
   isListVersioned,
   isProjectVisibleToUser,
 } from '../domain/permissions';
+import {
+  applyImpedimentParty,
+  getOpenImpedimentsCount,
+  impedimentToAllocationValue,
+  resolveImpedimentParty,
+} from '../domain/impediments';
 import {
   collectWorkItemMentions,
   getUserMentionHandle,
@@ -106,9 +122,18 @@ import {
   resolveBreakdownAllocation,
   type BreakdownAllocationValue,
 } from '../domain/breakdownAllocation';
+import {
+  DEFAULT_EFFORT_CONFIG,
+  formatEffortHours,
+  getWorkItemRemainingEffort,
+} from '../domain/effortAllocation';
 import { AssigneePicker, AssistantWorkloadHint } from './AssigneePicker';
+import { AssumeToCompleteModal } from './AssumeToCompleteModal';
 import { BreakdownAllocatorPicker } from './BreakdownAllocatorPicker';
+import { EffortPicker } from './EffortPicker';
 import { ITEM_TYPE_LABEL, STATUS_LABEL, nowTimestamp } from '../utils/format';
+
+type DrawerTab = 'registro' | 'comentarios' | 'entraves' | 'historico';
 
 interface ActionDrawerProps {
   item: WorkItem;
@@ -137,7 +162,9 @@ interface ActionDrawerProps {
   ) => void;
   onRemoveAttachment: (itemId: string, attachmentId: string) => void;
   onAddManualHistory: (itemId: string, note: string) => void;
+  onAddComment: (itemId: string, text: string) => void;
   onDeleteItem: (itemId: string) => void;
+  effortConfig?: EffortConfig;
   closeBlockedAttemptToken?: number;
 }
 
@@ -165,7 +192,9 @@ export function ActionDrawer({
   onAddAttachment,
   onRemoveAttachment,
   onAddManualHistory,
+  onAddComment,
   onDeleteItem,
+  effortConfig = DEFAULT_EFFORT_CONFIG,
   closeBlockedAttemptToken = 0,
 }: ActionDrawerProps) {
   const [newCheckText, setNewCheckText] = useState('');
@@ -191,9 +220,23 @@ export function ActionDrawer({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isAddingMovement, setIsAddingMovement] = useState(false);
   const [movementNote, setMovementNote] = useState('');
+  const [isAddingComment, setIsAddingComment] = useState(false);
+  const [commentText, setCommentText] = useState('');
+  const [isAddingImpediment, setIsAddingImpediment] = useState(false);
+  const [newImpedimentDesc, setNewImpedimentDesc] = useState('');
+  const [newImpedimentParty, setNewImpedimentParty] = useState<BreakdownAllocationValue>(
+    EMPTY_BREAKDOWN_ALLOCATION
+  );
+  const [editingImpedimentId, setEditingImpedimentId] = useState<string | null>(null);
+  const [editingImpedimentDesc, setEditingImpedimentDesc] = useState('');
+  const [editingImpedimentParty, setEditingImpedimentParty] = useState<BreakdownAllocationValue>(
+    EMPTY_BREAKDOWN_ALLOCATION
+  );
   const [attachError, setAttachError] = useState('');
   const [isUploadingAttach, setIsUploadingAttach] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [activeTab, setActiveTab] = useState<DrawerTab>('registro');
+  const [assumePromptOpen, setAssumePromptOpen] = useState(false);
   const breakdownSectionRef = useRef<HTMLDivElement | null>(null);
 
   const usersById = useMemo(
@@ -219,6 +262,14 @@ export function ActionDrawer({
     setBreakdownCloseError(null);
     setNewBreakdownAllocation(EMPTY_BREAKDOWN_ALLOCATION);
     setWeightDrafts({});
+    setIsAddingComment(false);
+    setCommentText('');
+    setIsAddingImpediment(false);
+    setNewImpedimentDesc('');
+    setNewImpedimentParty(EMPTY_BREAKDOWN_ALLOCATION);
+    setEditingImpedimentId(null);
+    setActiveTab('registro');
+    setAssumePromptOpen(false);
   }, [item.id]);
 
   const hasAnyRunningTimer = (item.timeLogs ?? []).some((l) => l.status === 'running');
@@ -302,11 +353,22 @@ export function ActionDrawer({
     (currentUser.role !== 'visualizador' &&
       currentUser.role !== 'superadmin' &&
       isCurrentUserMentioned);
+  const allowComments =
+    canAddComment(currentUser.role, item, currentUser.id, project) ||
+    (currentUser.role !== 'visualizador' &&
+      currentUser.role !== 'superadmin' &&
+      isCurrentUserMentioned);
+  const showImpedimentsSection = canViewImpediments(currentUser.role);
+  const allowImpediments = canManageImpediments(
+    currentUser.role,
+    item,
+    currentUser.id,
+    project
+  );
+  const itemComments = item.comments ?? [];
+  const itemImpediments = item.impediments ?? [];
+  const openImpedimentsCount = getOpenImpedimentsCount(item);
   const canUseRecurrence = canItemUseRecurrence(item, list);
-  const showExecutorNotice =
-    (currentUser.role === 'gestor' || currentUser.role === 'operador') &&
-    !allowComplete &&
-    !isExternalMentioned;
   const mustBalanceBeforeClose = allowBreakdown && !breakdownWeightSummary.isValid100;
 
   useEffect(() => {
@@ -322,11 +384,14 @@ export function ActionDrawer({
 
   useEffect(() => {
     if (closeBlockedAttemptToken > 0 && mustBalanceBeforeClose) {
+      setActiveTab('registro');
       setBreakdownCloseError(
         breakdownWeightSummary.errorMessage ??
           'A soma dos assentamentos deve totalizar 100% antes de fechar.'
       );
-      breakdownSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      window.requestAnimationFrame(() => {
+        breakdownSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
     }
   }, [closeBlockedAttemptToken, mustBalanceBeforeClose, breakdownWeightSummary.errorMessage]);
 
@@ -334,11 +399,14 @@ export function ActionDrawer({
     if (!mustBalanceBeforeClose) {
       return true;
     }
+    setActiveTab('registro');
     setBreakdownCloseError(
       breakdownWeightSummary.errorMessage ??
         'A soma dos assentamentos deve totalizar 100% antes de fechar.'
     );
-    breakdownSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.requestAnimationFrame(() => {
+      breakdownSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
     return false;
   };
 
@@ -355,6 +423,7 @@ export function ActionDrawer({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (assumePromptOpen) return;
       if (!validateCanLeaveDrawer()) {
         e.preventDefault();
         return;
@@ -408,6 +477,125 @@ export function ActionDrawer({
     onAddManualHistory(item.id, trimmed);
     setMovementNote('');
     setIsAddingMovement(false);
+  };
+
+  const handleCommentSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = commentText.trim();
+    if (!trimmed || !allowComments) return;
+    onAddComment(item.id, trimmed);
+    setCommentText('');
+    setIsAddingComment(false);
+  };
+
+  const handleAddImpedimentSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newImpedimentDesc.trim();
+    if (!trimmed || !allowImpediments) return;
+    const baseImp: WorkItemImpediment = {
+      id: `imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      description: trimmed.slice(0, 1000),
+      resolved: false,
+      createdAt: nowTimestamp(),
+      createdById: currentUser.id,
+      createdByName: currentUser.name,
+    };
+    const nextImp = applyImpedimentParty(baseImp, newImpedimentParty);
+    const partyInfo = resolveImpedimentParty(nextImp, usersById);
+    onUpdateItem(
+      item.id,
+      { impediments: [nextImp, ...itemImpediments] },
+      'Entrave registrado',
+      partyInfo.type !== 'none'
+        ? `Pendência/entrave registrado (${partyInfo.label}): "${nextImp.description}".`
+        : `Pendência/entrave registrado: "${nextImp.description}".`
+    );
+    setNewImpedimentDesc('');
+    setNewImpedimentParty(EMPTY_BREAKDOWN_ALLOCATION);
+    setIsAddingImpediment(false);
+  };
+
+  const handleStartEditImpediment = (imp: WorkItemImpediment) => {
+    if (!allowImpediments) return;
+    setEditingImpedimentId(imp.id);
+    setEditingImpedimentDesc(imp.description);
+    setEditingImpedimentParty(impedimentToAllocationValue(imp));
+  };
+
+  const handleSaveEditImpediment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingImpedimentId || !allowImpediments) return;
+    const trimmed = editingImpedimentDesc.trim();
+    if (!trimmed) return;
+    const targetImp = itemImpediments.find((imp) => imp.id === editingImpedimentId);
+    if (!targetImp) {
+      setEditingImpedimentId(null);
+      return;
+    }
+    const updatedImp = applyImpedimentParty(
+      {
+        ...targetImp,
+        description: trimmed.slice(0, 1000),
+        updatedAt: nowTimestamp(),
+      },
+      editingImpedimentParty
+    );
+    const nextList = itemImpediments.map((imp) =>
+      imp.id === editingImpedimentId ? updatedImp : imp
+    );
+    onUpdateItem(
+      item.id,
+      { impediments: nextList },
+      'Entrave editado',
+      `Atualizou pendência/entrave: "${updatedImp.description}".`
+    );
+    setEditingImpedimentId(null);
+  };
+
+  const handleToggleImpedimentResolved = (impId: string) => {
+    if (!allowImpediments) return;
+    const targetImp = itemImpediments.find((imp) => imp.id === impId);
+    if (!targetImp) return;
+    const nextResolved = !targetImp.resolved;
+    const nextList = itemImpediments.map((imp) => {
+      if (imp.id !== impId) return imp;
+      if (nextResolved) {
+        return {
+          ...imp,
+          resolved: true,
+          resolvedAt: nowTimestamp(),
+          resolvedByName: currentUser.name,
+        };
+      }
+      const reopened: WorkItemImpediment = { ...imp, resolved: false };
+      delete reopened.resolvedAt;
+      delete reopened.resolvedByName;
+      return reopened;
+    });
+    onUpdateItem(
+      item.id,
+      { impediments: nextList },
+      nextResolved ? 'Entrave solucionado' : 'Entrave reaberto',
+      nextResolved
+        ? `Concluiu o entrave: "${targetImp.description}".`
+        : `Reabriu o entrave: "${targetImp.description}".`
+    );
+  };
+
+  const handleDeleteImpediment = (impId: string) => {
+    if (!allowImpediments) return;
+    const targetImp = itemImpediments.find((imp) => imp.id === impId);
+    if (!targetImp) return;
+    const nextList = itemImpediments.filter((imp) => imp.id !== impId);
+    if (editingImpedimentId === impId) {
+      setEditingImpedimentId(null);
+    }
+    onUpdateItem(
+      item.id,
+      { impediments: nextList },
+      'Entrave excluído',
+      `Removeu o entrave: "${targetImp.description}".`
+    );
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -753,32 +941,44 @@ export function ActionDrawer({
         </div>
       )}
 
-      {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
-        {/* Conclusão + Nome */}
-        <div className="space-y-2">
-          <div className="flex items-start gap-2.5">
-            {currentUser.role !== 'visualizador' && (
+      {/* Cabeçalho fixo: Conclusão + Nome */}
+      <div className="shrink-0 px-5 pt-4 pb-3 border-b border-[#E4E6EB] dark:border-[#252C38] space-y-2">
+        <div className="flex items-start gap-2.5">
+          {currentUser.role !== 'visualizador' && (() => {
+            const canPromptAssumeToComplete =
+              !allowComplete &&
+              allowAssume &&
+              (progress.isCompleted || !finishBlockedByChecklistOrDep);
+            const isCompleteBtnDisabled =
+              (!allowComplete && !canPromptAssumeToComplete) ||
+              (!progress.isCompleted && finishBlockedByChecklistOrDep);
+            return (
               <button
                 type="button"
-                disabled={!allowComplete || (!progress.isCompleted && finishBlockedByChecklistOrDep)}
-                onClick={() => onToggleComplete(item.id)}
+                disabled={isCompleteBtnDisabled}
+                onClick={() => {
+                  if (!allowComplete) {
+                    if (allowAssume) {
+                      setAssumePromptOpen(true);
+                    }
+                    return;
+                  }
+                  onToggleComplete(item.id);
+                }}
                 title={
                   !progress.isCompleted && depSummary.isFinishBlocked
                     ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
                     : !progress.isCompleted && checklistBlock.blocked
                       ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
-                      : !allowComplete
-                        ? 'Somente o executor atribuído pode finalizar esta atividade.'
-                        : undefined
+                      : undefined
                 }
                 aria-label={progress.isCompleted ? 'Reabrir atividade' : 'Concluir atividade'}
                 className={`mt-1 w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0 ${
                   progress.isCompleted
-                    ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                    ? 'bg-[#16A34A] border-[#16A34A] text-white cursor-pointer'
                     : finishBlockedByChecklistOrDep
                       ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
-                      : allowComplete
+                      : allowComplete || canPromptAssumeToComplete
                         ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
                         : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
                 }`}
@@ -789,87 +989,72 @@ export function ActionDrawer({
                   <Lock className="w-3 h-3" />
                 ) : null}
               </button>
+            );
+          })()}
+
+          <div className="flex-1 min-w-0">
+            {allowScheduleEdit ? (
+              <input
+                type="text"
+                aria-label="Nome da ação"
+                value={editingName}
+                onChange={(e) => setEditingName(e.target.value)}
+                onBlur={handleSaveName}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSaveName();
+                }}
+                className="w-full text-[16px] font-semibold text-[#111827] dark:text-[#F1F5F9] border border-transparent hover:border-[#D1D5DB] dark:hover:border-[#475569] focus:border-[#2563EB] dark:focus:border-[#60A5FA] px-1.5 py-0.5 -ml-1.5 rounded-[2px] focus:outline-none"
+              />
+            ) : (
+              <h2 className="text-[16px] font-semibold text-[#111827] dark:text-[#F1F5F9]">{item.name}</h2>
             )}
-
-            <div className="flex-1 min-w-0">
-              {allowScheduleEdit ? (
-                <input
-                  type="text"
-                  aria-label="Nome da ação"
-                  value={editingName}
-                  onChange={(e) => setEditingName(e.target.value)}
-                  onBlur={handleSaveName}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSaveName();
-                  }}
-                  className="w-full text-[16px] font-semibold text-[#111827] dark:text-[#F1F5F9] border border-transparent hover:border-[#D1D5DB] dark:hover:border-[#475569] focus:border-[#2563EB] dark:focus:border-[#60A5FA] px-1.5 py-0.5 -ml-1.5 rounded-[2px] focus:outline-none"
-                />
-              ) : (
-                <h2 className="text-[16px] font-semibold text-[#111827] dark:text-[#F1F5F9]">{item.name}</h2>
-              )}
-              {progress.totalUnits > 1 && (
-                <div className="mt-1 flex items-center gap-2 text-[11px] font-mono text-[#4B5563] dark:text-[#94A3B8]">
-                  <div className="w-28 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
-                    <div
-                      className="h-full bg-[#2563EB]"
-                      style={{ width: `${progress.percent}%` }}
-                    />
-                  </div>
-                  <span>
-                    {progress.percent}% ({progress.completedUnits}/{progress.totalUnits}{' '}
-                    {hasChildren ? 'itens filhos' : 'assentamentos'})
-                  </span>
+            {progress.totalUnits > 1 && (
+              <div className="mt-1 flex items-center gap-2 text-[11px] font-mono text-[#4B5563] dark:text-[#94A3B8]">
+                <div className="w-28 h-1.5 bg-[#E5E7EB] dark:bg-[#2B3240] rounded-[1px] overflow-hidden">
+                  <div
+                    className="h-full bg-[#2563EB]"
+                    style={{ width: `${progress.percent}%` }}
+                  />
                 </div>
-              )}
-            </div>
+                <span>
+                  {progress.percent}% ({progress.completedUnits}/{progress.totalUnits}{' '}
+                  {hasChildren ? 'itens filhos' : 'assentamentos'})
+                </span>
+              </div>
+            )}
           </div>
-
-          {isExternalMentioned && (
-            <div
-              data-testid="external-mention-notice"
-              className="px-2.5 py-2 bg-[#EFF6FF] dark:bg-[#172554]/55 border border-[#BFDBFE] dark:border-[#1D4ED8]/50 rounded-[2px] text-[11px] text-[#1E3A8A] dark:text-[#BFDBFE] flex items-start gap-2"
-            >
-              <AtSign className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#2563EB] dark:text-[#60A5FA]" />
-              <span>
-                <strong>Você foi mencionado(a) nesta atividade</strong> (pertence a um projeto fora da sua lista de projetos).
-                {allowManualHistory
-                  ? ' Você pode responder usando o histórico de movimentações abaixo.'
-                  : ' Visualização disponível para consulta.'}
-              </span>
-            </div>
-          )}
-
-          {showExecutorNotice && (
-            <div
-              data-testid="executor-only-notice"
-              className="px-2.5 py-1.5 bg-[#EFF6FF] dark:bg-[#172554]/55 border border-[#BFDBFE] dark:border-[#1D4ED8]/50 rounded-[2px] text-[11px] text-[#1E3A8A] dark:text-[#BFDBFE] flex items-center justify-between gap-2"
-            >
-              <span>
-                Somente o executor atribuído pode concluir ou encerrar esta atividade.
-              </span>
-              {allowAssume && (
-                <button
-                  type="button"
-                  onClick={() => onAssumeItem(item.id)}
-                  className="px-2 py-0.5 text-[10px] font-semibold bg-[#1D4ED8] text-white hover:bg-[#1E40AF] rounded-[2px] shrink-0 cursor-pointer"
-                >
-                  Assumir
-                </button>
-              )}
-            </div>
-          )}
-
-          {(currentUser.role === 'gestor' || currentUser.role === 'operador') &&
-            scheduleStatus === 'em_vigor' &&
-            listVersioned && (
-            <div className="px-2.5 py-1.5 bg-[#F8FAFC] dark:bg-[#1A1F28] border border-[#CBD5E1] dark:border-[#303847] rounded-[2px] text-[11px] text-[#475563] flex items-center gap-1.5">
-              <Lock className="w-3 h-3 text-[#475563] shrink-0" />
-              <span>
-                Cronograma em vigor — clique em &ldquo;Modificar Planejamento&rdquo; para alterar título, nível, peso, prazo ou bloqueios.
-              </span>
-            </div>
-          )}
         </div>
+
+        {isExternalMentioned && (
+          <div
+            data-testid="external-mention-notice"
+            className="px-2.5 py-2 bg-[#EFF6FF] dark:bg-[#172554]/55 border border-[#BFDBFE] dark:border-[#1D4ED8]/50 rounded-[2px] text-[11px] text-[#1E3A8A] dark:text-[#BFDBFE] flex items-start gap-2"
+          >
+            <AtSign className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#2563EB] dark:text-[#60A5FA]" />
+            <span>
+              <strong>Você foi mencionado(a) nesta atividade.</strong>
+              {allowComments
+                ? ' Você pode responder na aba Comentários.'
+                : ' Visualização disponível para consulta.'}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Scrollable Body */}
+      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        {activeTab === 'registro' && (
+          <>
+        {(currentUser.role === 'gestor' || currentUser.role === 'operador') &&
+          scheduleStatus === 'em_vigor' &&
+          listVersioned && (
+          <div className="px-2.5 py-1.5 bg-[#F8FAFC] dark:bg-[#1A1F28] border border-[#CBD5E1] dark:border-[#303847] rounded-[2px] text-[11px] text-[#475563] dark:text-[#94A3B8] flex items-center gap-1.5">
+            <Lock className="w-3 h-3 text-[#475563] dark:text-[#94A3B8] shrink-0" />
+            <span>
+              Cronograma em vigor — clique em &ldquo;Modificar Planejamento&rdquo; para alterar estrutura ou prazos.
+            </span>
+          </div>
+        )}
 
         {/* Grade de Metadados Operacionais */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] p-3.5 rounded-[2px]">
@@ -948,6 +1133,17 @@ export function ActionDrawer({
               }
               onChange={(e) => {
                 const nextStatus = e.target.value as ItemStatus;
+                const isCompletionChange =
+                  nextStatus === 'concluido' ||
+                  nextStatus === 'encerrado' ||
+                  item.completed ||
+                  item.status === 'encerrado';
+                if (isCompletionChange && !allowComplete) {
+                  if (allowAssume) {
+                    setAssumePromptOpen(true);
+                  }
+                  return;
+                }
                 onUpdateItem(
                   item.id,
                   {
@@ -960,39 +1156,44 @@ export function ActionDrawer({
               }}
               className="w-full px-2 py-1.5 text-[12px] font-medium bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
             >
-              <option value="pendente" disabled={item.completed && !allowComplete}>
+              <option value="pendente" disabled={item.completed && !allowComplete && !allowAssume}>
                 Pendente
               </option>
               <option
                 value="em_andamento"
-                disabled={depSummary.isStartBlocked || (item.completed && !allowComplete)}
+                disabled={
+                  depSummary.isStartBlocked || (item.completed && !allowComplete && !allowAssume)
+                }
               >
                 {depSummary.isStartBlocked ? 'Em andamento (aguardando início)' : 'Em andamento'}
               </option>
               <option
                 value="revisao"
-                disabled={depSummary.isStartBlocked || (item.completed && !allowComplete)}
+                disabled={
+                  depSummary.isStartBlocked || (item.completed && !allowComplete && !allowAssume)
+                }
               >
                 {depSummary.isStartBlocked ? 'Em revisão (aguardando início)' : 'Em revisão'}
               </option>
               <option
                 value="concluido"
-                disabled={depSummary.isFinishBlocked || checklistBlock.blocked || !allowComplete}
+                disabled={
+                  depSummary.isFinishBlocked ||
+                  checklistBlock.blocked ||
+                  (!allowComplete && !allowAssume)
+                }
               >
                 {depSummary.isFinishBlocked
                   ? 'Concluído (bloqueada)'
                   : checklistBlock.blocked
                     ? 'Concluído (checklist obrigatório pendente)'
-                    : !allowComplete
-                      ? 'Concluído (só executor)'
-                      : 'Concluído'}
+                    : 'Concluído'}
               </option>
-              <option value="encerrado" disabled={depSummary.isFinishBlocked || !allowComplete}>
-                {depSummary.isFinishBlocked
-                  ? 'Encerrado (bloqueada)'
-                  : !allowComplete
-                    ? 'Encerrado (só executor)'
-                    : 'Encerrado'}
+              <option
+                value="encerrado"
+                disabled={depSummary.isFinishBlocked || (!allowComplete && !allowAssume)}
+              >
+                {depSummary.isFinishBlocked ? 'Encerrado (bloqueada)' : 'Encerrado'}
               </option>
             </select>
           </div>
@@ -1103,9 +1304,52 @@ export function ActionDrawer({
                 }}
                 className="w-full px-2 py-1.5 text-[12px] font-mono bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] text-[#111827] dark:text-[#F1F5F9] disabled:bg-[#F3F4F6] dark:disabled:bg-[#1E2430] disabled:text-[#6B7280]"
               />
-              <p className="mt-0.5 text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-                Registro operacional da data efetiva de conclusão.
-              </p>
+            </div>
+          )}
+
+          {/* Estimativa de esforço em horas úteis (1 clique — itens folha) */}
+          {!hasChildren && (
+            <div className="sm:col-span-2" data-testid="drawer-effort-field">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
+                  Esforço estimado (horas úteis)
+                </span>
+                {(() => {
+                  const effortSummary = getWorkItemRemainingEffort(item, effortConfig, nowMs);
+                  if (effortSummary.estimatedHours === null) return null;
+                  return (
+                    <span className="text-[10.5px] font-mono tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
+                      {effortSummary.loggedHours > 0
+                        ? `Restante ${formatEffortHours(effortSummary.remainingHours)} · Registrado ${formatEffortHours(effortSummary.loggedHours)}`
+                        : `${formatEffortHours(effortSummary.estimatedHours)} úteis`}
+                    </span>
+                  );
+                })()}
+              </div>
+              <EffortPicker
+                variant="inline-strip"
+                effortSize={item.effortSize ?? null}
+                estimatedHours={item.estimatedHours ?? null}
+                effortConfig={effortConfig}
+                disabled={!allowOperational}
+                itemName={item.name}
+                testId="drawer-effort-picker"
+                onChange={(next) => {
+                  onUpdateItem(
+                    item.id,
+                    {
+                      effortSize: next.effortSize,
+                      estimatedHours: next.estimatedHours,
+                    },
+                    next.effortSize ? 'Esforço atualizado' : 'Esforço removido',
+                    next.effortSize && next.estimatedHours !== null
+                      ? next.effortSize === 'manual'
+                        ? `Esforço manual definido para ${formatEffortHours(next.estimatedHours)} úteis.`
+                        : `Esforço definido para ${next.effortSize} (${formatEffortHours(next.estimatedHours)} úteis).`
+                      : 'Estimativa de esforço removida.'
+                  );
+                }}
+              />
             </div>
           )}
 
@@ -1166,11 +1410,6 @@ export function ActionDrawer({
                   </option>
                 ))}
               </select>
-              {item.recurrence?.frequency && (
-                <p className="mt-0.5 text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-                  Ao concluir, gera automaticamente a próxima ocorrência com checklist zerado e prazo atualizado.
-                </p>
-              )}
             </div>
           )}
 
@@ -1324,12 +1563,6 @@ export function ActionDrawer({
             )}
           </div>
 
-          {activeTimerSession?.status === 'paused' && (
-            <div className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-              Timer pausado — salvo automaticamente para retomar ou finalizar quando preferir, inclusive em outro dia.
-            </div>
-          )}
-
           {collaboratorTimeSummaries.length > 0 && (
             <div className="pt-1 border-t border-[#E5E7EB] dark:border-[#252C38] flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
               {collaboratorTimeSummaries.map((sum) => (
@@ -1356,16 +1589,14 @@ export function ActionDrawer({
             Descrição
           </label>
           {allowOperational ? (
-            <MentionTextarea
+            <textarea
               id="drawer-desc"
-              testId="drawer-desc-input"
+              data-testid="drawer-desc-input"
               rows={3}
               value={editingDesc}
-              onChange={setEditingDesc}
+              onChange={(e) => setEditingDesc(e.target.value)}
               onBlur={handleSaveDesc}
-              users={users}
-              placeholder="Adicione orientações, critérios de aceite ou use @usuário para mencionar alguém..."
-              helperHint="Digite @ seguido do usuário para mencionar alguém da equipe (mesmo fora deste projeto)."
+              placeholder="Adicione orientações, contexto operacional ou critérios de aceite..."
               className="w-full px-3 py-2 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
             />
           ) : (
@@ -1374,31 +1605,10 @@ export function ActionDrawer({
               className="w-full min-h-[64px] px-3 py-2 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-[#F9FAFB] dark:bg-[#1C212B] text-[#374151] dark:text-[#CBD5E1] whitespace-pre-wrap break-words"
             >
               {item.description.trim() ? (
-                <MentionHighlightedText text={item.description} users={users} />
+                item.description
               ) : (
                 <span className="text-[#9CA3AF] dark:text-[#64748B]">Sem descrição informada.</span>
               )}
-            </div>
-          )}
-
-          {mentionedUsers.length > 0 && (
-            <div
-              data-testid="drawer-mentioned-users"
-              className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] text-[#4B5563] dark:text-[#94A3B8]"
-            >
-              <span className="inline-flex items-center gap-1 font-medium text-[#374151] dark:text-[#CBD5E1]">
-                <AtSign className="w-3 h-3 text-[#2563EB] dark:text-[#60A5FA]" />
-                <span>Mencionados:</span>
-              </span>
-              {mentionedUsers.map((u) => (
-                <span
-                  key={u.id}
-                  title={`${u.name} (${ROLE_METADATA[u.role].label})`}
-                  className="px-1.5 py-0.5 text-[11px] font-mono text-[#1D4ED8] dark:text-[#93C5FD] bg-[#EFF6FF] dark:bg-[#172554]/55 border border-[#BFDBFE] dark:border-[#1D4ED8]/45 rounded-[2px]"
-                >
-                  @{getUserMentionHandle(u, users)}
-                </span>
-              ))}
             </div>
           )}
         </div>
@@ -1422,9 +1632,6 @@ export function ActionDrawer({
                 />
                 <span className="text-[12px] leading-snug">
                   <strong className="text-[#111827] dark:text-[#F1F5F9]">Dividir em assentamentos</strong>
-                  <span className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-                    Permite dividir a execução em assentamentos com percentuais que somam 100% e exibir uma barra proporcional de progresso.
-                  </span>
                 </span>
               </label>
             ) : (
@@ -1490,7 +1697,7 @@ export function ActionDrawer({
 
                 {breakdownItems.length === 0 ? (
                   <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                    Nenhum assentamento cadastrado ainda. Sem assentamentos, a conclusão conta como 0% ou 100%.
+                    Nenhum assentamento cadastrado.
                   </p>
                 ) : (
                   <ul className="space-y-1.5">
@@ -1696,11 +1903,6 @@ export function ActionDrawer({
                   <Link2 className="w-3 h-3 text-[#4B5563] dark:text-[#94A3B8]" />
                   <span>Associar predecessor</span>
                 </strong>
-                <span className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-                  {allowDependencies
-                    ? 'Marque para escolher o modo (FS, SS, FF ou SF) e vincular uma atividade predecessora ou sucessora.'
-                    : 'Cronograma em vigor — clique em "Modificar Planejamento" no projeto para associar predecessores.'}
-                </span>
               </span>
             </label>
           )}
@@ -2202,15 +2404,10 @@ export function ActionDrawer({
         {/* Anexos */}
         <div className="border-t border-[#E4E6EB] dark:border-[#252C38] pt-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
-                <Paperclip className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
-                <span>Anexos ({item.attachments.length})</span>
-              </h3>
-              <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-                Arquivos até 450 KB ficam salvos para download por toda a equipe.
-              </p>
-            </div>
+            <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
+              <Paperclip className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
+              <span>Anexos ({item.attachments.length})</span>
+            </h3>
             {allowAttach && (
               <div className="flex items-center gap-1.5 shrink-0">
                 <label
@@ -2297,16 +2494,400 @@ export function ActionDrawer({
             </ul>
           )}
         </div>
+          </>
+        )}
 
-        {/* Histórico / Log de Alterações */}
-        <div
-          data-testid="drawer-history"
-          className="border-t border-[#E4E6EB] dark:border-[#252C38] pt-4 space-y-2.5"
-        >
+        {/* Pendências e entraves (oculto para visualizadores) */}
+        {activeTab === 'entraves' && showImpedimentsSection && (
+          <div
+            data-testid="drawer-impediments"
+            className="space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-[#D97706] dark:text-[#FBBF24]" />
+                <span>
+                  Pendências e entraves ({openImpedimentsCount} em aberto
+                  {itemImpediments.length > openImpedimentsCount
+                    ? ` · ${itemImpediments.length} total`
+                    : ''}
+                  )
+                </span>
+              </h3>
+              {allowImpediments && !isAddingImpediment && (
+                <button
+                  type="button"
+                  data-testid="add-impediment-btn"
+                  onClick={() => setIsAddingImpediment(true)}
+                  className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Registrar entrave</span>
+                </button>
+              )}
+            </div>
+
+            {allowImpediments && isAddingImpediment && (
+              <form
+                onSubmit={handleAddImpedimentSubmit}
+                data-testid="add-impediment-form"
+                className="p-2.5 border border-[#FDE68A] dark:border-[#B45309]/60 bg-[#FFFBEB]/60 dark:bg-[#451A03]/25 rounded-[2px] space-y-2"
+              >
+                <label
+                  htmlFor="new-impediment-desc"
+                  className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1]"
+                >
+                  Descrição da pendência ou entrave
+                </label>
+                <textarea
+                  id="new-impediment-desc"
+                  data-testid="new-impediment-textarea"
+                  rows={2}
+                  autoFocus
+                  value={newImpedimentDesc}
+                  onChange={(e) => setNewImpedimentDesc(e.target.value)}
+                  placeholder="Descreva o impedimento, pendência ou dependência externa..."
+                  className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-[#4B5563] dark:text-[#94A3B8]">
+                      Com quem ocorreu:
+                    </span>
+                    <BreakdownAllocatorPicker
+                      value={newImpedimentParty}
+                      users={users}
+                      usersById={usersById}
+                      variant="drawer"
+                      ariaLabel="Com quem ocorreu o entrave"
+                      popoverTitle="Com quem ocorreu o entrave"
+                      emptyLabel="Ninguém"
+                      clearLabel="Ninguém"
+                      dataTestId="new-impediment-party-picker"
+                      onChange={setNewImpedimentParty}
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAddingImpediment(false);
+                        setNewImpedimentDesc('');
+                        setNewImpedimentParty(EMPTY_BREAKDOWN_ALLOCATION);
+                      }}
+                      className="px-2.5 py-1 text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      data-testid="submit-impediment-btn"
+                      disabled={!newImpedimentDesc.trim()}
+                      className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-45 rounded-[2px] cursor-pointer"
+                    >
+                      Registrar
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {itemImpediments.length === 0 ? (
+              <p className="text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
+                Nenhuma pendência ou entrave registrado nesta atividade.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {itemImpediments.map((imp) => {
+                  const party = resolveImpedimentParty(imp, usersById);
+                  const isEditing = editingImpedimentId === imp.id;
+
+                  if (isEditing && allowImpediments) {
+                    return (
+                      <li
+                        key={imp.id}
+                        className="p-2.5 border border-[#93C5FD] dark:border-[#1D4ED8]/60 bg-[#EFF6FF]/40 dark:bg-[#172554]/25 rounded-[2px]"
+                      >
+                        <form onSubmit={handleSaveEditImpediment} className="space-y-2">
+                          <textarea
+                            rows={2}
+                            autoFocus
+                            value={editingImpedimentDesc}
+                            onChange={(e) => setEditingImpedimentDesc(e.target.value)}
+                            aria-label="Editar descrição do entrave"
+                            className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB]"
+                          />
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[11px] text-[#4B5563] dark:text-[#94A3B8]">
+                                Com quem:
+                              </span>
+                              <BreakdownAllocatorPicker
+                                value={editingImpedimentParty}
+                                users={users}
+                                usersById={usersById}
+                                variant="drawer"
+                                ariaLabel="Editar parte envolvida no entrave"
+                                popoverTitle="Com quem ocorreu o entrave"
+                                emptyLabel="Ninguém"
+                                clearLabel="Ninguém"
+                                onChange={setEditingImpedimentParty}
+                              />
+                            </div>
+                            <div className="flex items-center gap-1.5 ml-auto">
+                              <button
+                                type="button"
+                                onClick={() => setEditingImpedimentId(null)}
+                                className="px-2 py-1 text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] rounded-[2px] cursor-pointer"
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={!editingImpedimentDesc.trim()}
+                                className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white disabled:opacity-45 rounded-[2px] cursor-pointer"
+                              >
+                                Salvar
+                              </button>
+                            </div>
+                          </div>
+                        </form>
+                      </li>
+                    );
+                  }
+
+                  return (
+                    <li
+                      key={imp.id}
+                      data-testid={`impediment-row-${imp.id}`}
+                      className={`px-3 py-2 border rounded-[2px] space-y-1.5 transition-opacity ${
+                        imp.resolved
+                          ? 'border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB]/80 dark:bg-[#161B22]/60 opacity-75'
+                          : 'border-[#FDE68A]/90 dark:border-[#B45309]/45 bg-[#FFFBEB]/45 dark:bg-[#451A03]/20'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p
+                            className={`text-[12px] leading-snug break-words ${
+                              imp.resolved
+                                ? 'line-through text-[#6B7280] dark:text-[#94A3B8]'
+                                : 'text-[#111827] dark:text-[#F1F5F9] font-medium'
+                            }`}
+                          >
+                            {imp.description}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
+                            <span
+                              className={
+                                imp.resolved
+                                  ? 'text-[#15803D] dark:text-[#86EFAC] font-medium'
+                                  : 'text-[#B45309] dark:text-[#FBBF24] font-medium'
+                              }
+                            >
+                              {imp.resolved ? 'Solucionado' : 'Em aberto'}
+                            </span>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-1">
+                              {party.type === 'external' && (
+                                <Building2 className="w-3 h-3 text-[#B45309] dark:text-[#FCD34D] shrink-0" />
+                              )}
+                              <span>
+                                Com:{' '}
+                                <strong className="font-medium text-[#374151] dark:text-[#CBD5E1]">
+                                  {party.label}
+                                </strong>
+                                {party.type === 'external' ? ' (Externo)' : party.type === 'internal' ? ' (Interno)' : ''}
+                              </span>
+                            </span>
+                          </div>
+                          <div className="text-[10px] font-mono text-[#9CA3AF] dark:text-[#64748B]">
+                            Registrado por {imp.createdByName} em {imp.createdAt}
+                            {imp.resolved && imp.resolvedAt
+                              ? ` · Solucionado em ${imp.resolvedAt}${imp.resolvedByName ? ` (${imp.resolvedByName})` : ''}`
+                              : ''}
+                          </div>
+                        </div>
+
+                        {allowImpediments && (
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              data-testid={`impediment-toggle-${imp.id}`}
+                              onClick={() => handleToggleImpedimentResolved(imp.id)}
+                              title={imp.resolved ? 'Reabrir entrave' : 'Concluir entrave'}
+                              aria-label={imp.resolved ? 'Reabrir entrave' : 'Concluir entrave'}
+                              className={`p-1 rounded-[2px] cursor-pointer transition-colors ${
+                                imp.resolved
+                                  ? 'text-[#15803D] dark:text-[#86EFAC] hover:bg-[#DCFCE7] dark:hover:bg-[#14532D]/50'
+                                  : 'text-[#6B7280] dark:text-[#94A3B8] hover:text-[#15803D] dark:hover:text-[#86EFAC] hover:bg-[#DCFCE7] dark:hover:bg-[#14532D]/50'
+                              }`}
+                            >
+                              {imp.resolved ? (
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`impediment-edit-${imp.id}`}
+                              onClick={() => handleStartEditImpediment(imp)}
+                              title="Editar entrave"
+                              aria-label="Editar entrave"
+                              className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#1D4ED8] dark:hover:text-[#93C5FD] hover:bg-[#EFF6FF] dark:hover:bg-[#1E2D4A] rounded-[2px] cursor-pointer transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`impediment-delete-${imp.id}`}
+                              onClick={() => handleDeleteImpediment(imp.id)}
+                              title="Excluir entrave"
+                              aria-label="Excluir entrave"
+                              className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] hover:bg-[#FEE2E2] dark:hover:bg-[#7F1D1D]/50 rounded-[2px] cursor-pointer transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {/* Comentários (único campo com suporte a @menções e notificações) */}
+        {activeTab === 'comentarios' && (
+          <div
+            data-testid="drawer-comments"
+            className="space-y-3"
+          >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA]" />
+              <span>Comentários ({itemComments.length})</span>
+            </h3>
+            {allowComments && !isAddingComment && (
+              <button
+                type="button"
+                data-testid="add-comment-btn"
+                onClick={() => setIsAddingComment(true)}
+                className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Comentar</span>
+              </button>
+            )}
+          </div>
+
+          {mentionedUsers.length > 0 && (
+            <div
+              data-testid="drawer-mentioned-users"
+              className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#4B5563] dark:text-[#94A3B8]"
+            >
+              <span className="inline-flex items-center gap-1 font-medium text-[#374151] dark:text-[#CBD5E1]">
+                <AtSign className="w-3 h-3 text-[#2563EB] dark:text-[#60A5FA]" />
+                <span>Mencionados:</span>
+              </span>
+              {mentionedUsers.map((u) => (
+                <span
+                  key={u.id}
+                  title={`${u.name} (${ROLE_METADATA[u.role].label})`}
+                  className="px-1.5 py-0.5 text-[11px] font-mono text-[#1D4ED8] dark:text-[#93C5FD] bg-[#EFF6FF] dark:bg-[#172554]/55 border border-[#BFDBFE] dark:border-[#1D4ED8]/45 rounded-[2px]"
+                >
+                  @{getUserMentionHandle(u, users)}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {allowComments && isAddingComment && (
+            <form
+              onSubmit={handleCommentSubmit}
+              className="p-2.5 border border-[#CBD5E1] dark:border-[#303847] bg-[#F8FAFC] dark:bg-[#1A1F28] rounded-[2px] space-y-2"
+            >
+              <label
+                htmlFor="drawer-comment-input"
+                className="block text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1]"
+              >
+                Novo comentário
+              </label>
+              <MentionTextarea
+                id="drawer-comment-input"
+                testId="drawer-comment-textarea"
+                rows={2}
+                autoFocus
+                value={commentText}
+                onChange={setCommentText}
+                users={users}
+                placeholder="Ex.: @camila.ferreira pode validar o contrato enviado hoje?"
+                className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
+              />
+              <div className="flex justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddingComment(false);
+                    setCommentText('');
+                  }}
+                  className="px-2.5 py-1 text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  data-testid="submit-comment-btn"
+                  disabled={!commentText.trim()}
+                  className="px-2.5 py-1 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] disabled:opacity-45 rounded-[2px] cursor-pointer"
+                >
+                  Publicar
+                </button>
+              </div>
+            </form>
+          )}
+
+          {itemComments.length === 0 ? (
+            <p className="text-[12px] text-[#9CA3AF] dark:text-[#64748B]">
+              Nenhum comentário registrado ainda.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {itemComments.map((c) => (
+                <li
+                  key={c.id}
+                  data-testid={`comment-row-${c.id}`}
+                  className="px-3 py-2 border border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] rounded-[2px] text-[11.5px]"
+                >
+                  <div className="flex items-center justify-between text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                    <span className="font-semibold text-[#111827] dark:text-[#F1F5F9]">
+                      {c.actorName}
+                    </span>
+                    <span className="font-mono tabular-nums">{c.timestamp}</span>
+                  </div>
+                  <div className="mt-1 text-[#374151] dark:text-[#CBD5E1] whitespace-pre-wrap break-words">
+                    <MentionHighlightedText text={c.text} users={users} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        )}
+
+        {/* Histórico (somente registro, sem menções/notificações) */}
+        {activeTab === 'historico' && (
+          <div
+            data-testid="drawer-history"
+            className="space-y-3"
+          >
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
-              <span>Histórico e Comentários ({item.history.length})</span>
+              <span>Histórico ({item.history.length})</span>
             </h3>
             {allowManualHistory && !isAddingMovement && (
               <button
@@ -2316,7 +2897,7 @@ export function ActionDrawer({
                 className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] rounded-[2px] flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
-                <span>Adicionar movimentação</span>
+                <span>Adicionar registro</span>
               </button>
             )}
           </div>
@@ -2332,16 +2913,14 @@ export function ActionDrawer({
               >
                 Descreva a movimentação realizada
               </label>
-              <MentionTextarea
+              <textarea
                 id="manual-movement-note"
-                testId="manual-movement-textarea"
+                data-testid="manual-movement-textarea"
                 rows={2}
                 autoFocus
                 value={movementNote}
-                onChange={setMovementNote}
-                users={users}
-                placeholder="Ex.: @camila.ferreira pode validar o contrato enviado hoje?"
-                helperHint="Use @usuário para mencionar alguém e enviar uma notificação direta."
+                onChange={(e) => setMovementNote(e.target.value)}
+                placeholder="Registre a movimentação ou atualização no histórico (sem envio de notificações)..."
                 className="w-full px-2.5 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
               />
               <div className="flex justify-end gap-1.5">
@@ -2382,15 +2961,162 @@ export function ActionDrawer({
                     <span className="font-mono tabular-nums">{h.timestamp}</span>
                   </div>
                   <div className="mt-0.5 text-[#374151] dark:text-[#CBD5E1] break-words">
-                    <span className="font-medium">{h.action}:</span>{' '}
-                    <MentionHighlightedText text={h.detail} users={users} />
+                    <span className="font-medium">{h.action}:</span> {h.detail}
                   </div>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+          </div>
+        )}
       </div>
+
+      {/* Barra inferior de abas (Registro / Comentários / Entraves / Histórico) */}
+      <nav
+        role="tablist"
+        aria-label="Abas de detalhamento da atividade"
+        data-testid="drawer-bottom-tabs"
+        className={`shrink-0 border-t border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] grid ${
+          showImpedimentsSection ? 'grid-cols-4' : 'grid-cols-3'
+        }`}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'registro'}
+          aria-label="Registro"
+          data-testid="drawer-tab-registro"
+          onClick={() => setActiveTab('registro')}
+          className={`relative group h-8 px-1.5 flex items-center justify-center gap-1 border-t-2 transition-colors cursor-pointer ${
+            activeTab === 'registro'
+              ? 'border-t-[#111827] dark:border-t-[#60A5FA] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]'
+              : 'border-t-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F1F5F9] hover:bg-[#F3F4F6]/70 dark:hover:bg-[#232A36]'
+          }`}
+        >
+          <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+          <span
+            role="tooltip"
+            className="pointer-events-none select-none absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 z-50 px-2 py-0.5 text-[11px] font-medium leading-tight whitespace-nowrap rounded-[4px] bg-[#111827] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] shadow-md opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-visible:opacity-100 group-focus-visible:visible transition-opacity duration-150"
+          >
+            Registro
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'comentarios'}
+          aria-label={
+            itemComments.length > 0 ? `Comentários (${itemComments.length})` : 'Comentários'
+          }
+          data-testid="drawer-tab-comentarios"
+          onClick={() => setActiveTab('comentarios')}
+          className={`relative group h-8 px-1.5 flex items-center justify-center gap-1 border-t-2 transition-colors cursor-pointer ${
+            activeTab === 'comentarios'
+              ? 'border-t-[#111827] dark:border-t-[#60A5FA] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]'
+              : 'border-t-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F1F5F9] hover:bg-[#F3F4F6]/70 dark:hover:bg-[#232A36]'
+          }`}
+        >
+          <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+          {itemComments.length > 0 && (
+            <span className="font-mono text-[10px] leading-none opacity-80 tabular-nums">
+              {itemComments.length}
+            </span>
+          )}
+          <span
+            role="tooltip"
+            className="pointer-events-none select-none absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 z-50 px-2 py-0.5 text-[11px] font-medium leading-tight whitespace-nowrap rounded-[4px] bg-[#111827] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] shadow-md opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-visible:opacity-100 group-focus-visible:visible transition-opacity duration-150"
+          >
+            {itemComments.length > 0 ? `Comentários (${itemComments.length})` : 'Comentários'}
+          </span>
+        </button>
+
+        {showImpedimentsSection && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'entraves'}
+            aria-label={
+              openImpedimentsCount > 0
+                ? `Entraves (${openImpedimentsCount} em aberto)`
+                : itemImpediments.length > 0
+                  ? `Entraves (${itemImpediments.length})`
+                  : 'Entraves'
+            }
+            data-testid="drawer-tab-entraves"
+            onClick={() => setActiveTab('entraves')}
+            className={`relative group h-8 px-1.5 flex items-center justify-center gap-1 border-t-2 transition-colors cursor-pointer ${
+              activeTab === 'entraves'
+                ? 'border-t-[#111827] dark:border-t-[#60A5FA] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]'
+                : 'border-t-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F1F5F9] hover:bg-[#F3F4F6]/70 dark:hover:bg-[#232A36]'
+            }`}
+          >
+            <AlertTriangle
+              className={`w-3.5 h-3.5 ${
+                openImpedimentsCount > 0 ? 'text-[#D97706] dark:text-[#FBBF24]' : ''
+              }`}
+              aria-hidden="true"
+            />
+            {openImpedimentsCount > 0 ? (
+              <span className="font-mono text-[10px] leading-none text-[#B45309] dark:text-[#FBBF24] tabular-nums">
+                {openImpedimentsCount}
+              </span>
+            ) : itemImpediments.length > 0 ? (
+              <span className="font-mono text-[10px] leading-none opacity-75 tabular-nums">
+                {itemImpediments.length}
+              </span>
+            ) : null}
+            <span
+              role="tooltip"
+              className="pointer-events-none select-none absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 z-50 px-2 py-0.5 text-[11px] font-medium leading-tight whitespace-nowrap rounded-[4px] bg-[#111827] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] shadow-md opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-visible:opacity-100 group-focus-visible:visible transition-opacity duration-150"
+            >
+              {openImpedimentsCount > 0
+                ? `Entraves (${openImpedimentsCount} em aberto)`
+                : itemImpediments.length > 0
+                  ? `Entraves (${itemImpediments.length})`
+                  : 'Entraves'}
+            </span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'historico'}
+          aria-label={
+            item.history.length > 0 ? `Histórico (${item.history.length})` : 'Histórico'
+          }
+          data-testid="drawer-tab-historico"
+          onClick={() => setActiveTab('historico')}
+          className={`relative group h-8 px-1.5 flex items-center justify-center gap-1 border-t-2 transition-colors cursor-pointer ${
+            activeTab === 'historico'
+              ? 'border-t-[#111827] dark:border-t-[#60A5FA] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]'
+              : 'border-t-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F1F5F9] hover:bg-[#F3F4F6]/70 dark:hover:bg-[#232A36]'
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+          {item.history.length > 0 && (
+            <span className="font-mono text-[10px] leading-none opacity-80 tabular-nums">
+              {item.history.length}
+            </span>
+          )}
+          <span
+            role="tooltip"
+            className="pointer-events-none select-none absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 z-50 px-2 py-0.5 text-[11px] font-medium leading-tight whitespace-nowrap rounded-[4px] bg-[#111827] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] shadow-md opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-visible:opacity-100 group-focus-visible:visible transition-opacity duration-150"
+          >
+            {item.history.length > 0 ? `Histórico (${item.history.length})` : 'Histórico'}
+          </span>
+        </button>
+      </nav>
+
+      {assumePromptOpen && (
+        <AssumeToCompleteModal
+          itemName={item.name}
+          canAssume={allowAssume}
+          onAssume={() => onAssumeItem(item.id)}
+          onClose={() => setAssumePromptOpen(false)}
+        />
+      )}
     </div>
   );
 }

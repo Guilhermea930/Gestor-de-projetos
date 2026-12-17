@@ -98,6 +98,19 @@
         "manuallyDisabled": {
           "type": "boolean"
         },
+        "effortConfig": {
+          "type": "object",
+          "properties": {
+            "PP": { "type": "number" },
+            "P": { "type": "number" },
+            "M": { "type": "number" },
+            "G": { "type": "number" },
+            "GG": { "type": "number" },
+            "dailyWorkHours": { "type": "number" },
+            "idealMinHours": { "type": "number" },
+            "idealMaxHours": { "type": "number" }
+          }
+        },
         "ownerUid": {
           "type": "string",
           "minLength": 1,
@@ -539,6 +552,17 @@
         "versioned": {
           "type": "boolean"
         },
+        "archived": {
+          "type": "boolean"
+        },
+        "archivedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "archivedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
         "ownerUid": {
           "type": "string",
           "minLength": 1,
@@ -667,6 +691,13 @@
         "order": {
           "type": "number"
         },
+        "effortSize": {
+          "type": "string",
+          "enum": ["PP", "P", "M", "G", "GG", "manual"]
+        },
+        "estimatedHours": {
+          "type": "number"
+        },
         "blockedByIds": {
           "type": "array"
         },
@@ -717,6 +748,39 @@
         "mentionedUids": {
           "type": "array",
           "items": { "type": "string" }
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "maxLength": 128 },
+              "timestamp": { "type": "string", "maxLength": 32 },
+              "actorId": { "type": "string", "maxLength": 128 },
+              "actorName": { "type": "string", "maxLength": 120 },
+              "text": { "type": "string", "maxLength": 1500 }
+            }
+          }
+        },
+        "impediments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "maxLength": 128 },
+              "description": { "type": "string", "maxLength": 1000 },
+              "resolved": { "type": "boolean" },
+              "partyType": { "type": "string", "enum": ["internal", "external"] },
+              "partyUserId": { "type": "string", "maxLength": 128 },
+              "partyExternalName": { "type": "string", "maxLength": 120 },
+              "createdAt": { "type": "string", "maxLength": 32 },
+              "createdById": { "type": "string", "maxLength": 128 },
+              "createdByName": { "type": "string", "maxLength": 120 },
+              "updatedAt": { "type": "string", "maxLength": 32 },
+              "resolvedAt": { "type": "string", "maxLength": 32 },
+              "resolvedByName": { "type": "string", "maxLength": 120 }
+            }
+          }
         }
       },
       "required": [

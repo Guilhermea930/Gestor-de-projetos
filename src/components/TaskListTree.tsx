@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  AlertTriangle,
+  Archive,
   ArrowRight,
   Check,
   CheckSquare,
@@ -22,7 +24,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import type { ComputedProgress, ItemType, ListViewMode, Project, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
+import type { ComputedProgress, EffortConfig, ItemType, ListViewMode, Project, ScheduleStatus, TaskList, User, WorkItem } from '../types/pm';
 import { getDependencySummary } from '../domain/dependencies';
 import {
   collectExpandableItemIds,
@@ -40,21 +42,25 @@ import {
 import { formatDurationCompact, getTotalDedicatedSeconds } from '../domain/timeTracking';
 import {
   ROLE_METADATA,
+  canArchiveProjectLists,
   canAssumeItem,
   canCreateItems,
   canCreateItemsInList,
   canDeleteItems,
   canDeleteProjectLists,
   canEditBreakdown,
+  canEditOperationalFields,
   canEditScheduleStructure,
   canManageProjectLists,
   canReassignTask,
   canToggleCompletion,
+  canViewImpediments,
   getAllowedItemTypesForList,
   getAssignableUsers,
   getListType,
   isListVersioned,
 } from '../domain/permissions';
+import { getImpedimentTooltipSummary, hasOpenImpediments } from '../domain/impediments';
 import { RECURRENCE_SHORT_LABEL, canItemUseRecurrence } from '../domain/recurrence';
 import {
   applyBreakdownAllocation,
@@ -62,10 +68,14 @@ import {
   type BreakdownAllocationValue,
 } from '../domain/breakdownAllocation';
 import { computeAssistantRecommendation } from '../domain/workload';
+import { DEFAULT_EFFORT_CONFIG, formatEffortHours } from '../domain/effortAllocation';
 import { AssigneePicker } from './AssigneePicker';
+import { AssumeToCompleteModal } from './AssumeToCompleteModal';
 import { BreakdownAllocatorPicker } from './BreakdownAllocatorPicker';
 import { DateInputBR } from './DateInputBR';
+import { EffortPicker } from './EffortPicker';
 import { HoverTooltip } from './HoverTooltip';
+import { LIST_TYPE_SHORT_LABEL, ListTypeIcon } from './ListTypeIcon';
 import { ViewModeMenuButton } from './ViewModeMenuButton';
 import { isoToBR } from '../utils/dateInput';
 import {
@@ -116,6 +126,7 @@ interface TaskListTreeProps {
   }) => void;
   onOpenCreateList: () => void;
   onOpenEditList?: (list: TaskList) => void;
+  onOpenArchiveList?: (list: TaskList) => void;
   onOpenDeleteList?: (list: TaskList) => void;
   onDeleteItem: (itemId: string) => void;
   onMoveWorkItem?: (draggedId: string, targetId: string, position: MovePosition) => void;
@@ -126,6 +137,8 @@ interface TaskListTreeProps {
   onChangeListViewMode?: (mode: ListViewMode) => void;
   onExportTasksPDF?: () => void;
   onSaveListAsTemplate?: (list: TaskList) => void;
+  renderScheduleControl?: (list: TaskList) => ReactNode;
+  effortConfig?: EffortConfig;
 }
 
 export function TaskListTree({
@@ -149,6 +162,7 @@ export function TaskListTree({
   onOpenCreateItem,
   onOpenCreateList,
   onOpenEditList,
+  onOpenArchiveList,
   onOpenDeleteList,
   onDeleteItem,
   onMoveWorkItem,
@@ -159,6 +173,8 @@ export function TaskListTree({
   onChangeListViewMode,
   onExportTasksPDF,
   onSaveListAsTemplate,
+  renderScheduleControl,
+  effortConfig = DEFAULT_EFFORT_CONFIG,
 }: TaskListTreeProps) {
   const [collapsedNodes, setCollapsedNodes] = useState<Record<string, boolean>>({});
   const [quickDraftTitles, setQuickDraftTitles] = useState<Record<string, string>>({});
@@ -168,6 +184,7 @@ export function TaskListTree({
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ itemId: string; position: MovePosition } | null>(null);
   const [openCreateMenuListId, setOpenCreateMenuListId] = useState<string | null>(null);
+  const [assumePromptItem, setAssumePromptItem] = useState<WorkItem | null>(null);
   const createMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -192,6 +209,7 @@ export function TaskListTree({
 
   const canCreate = canCreateItems(currentUser.role, project, currentUser);
   const canEditProjectLists = canManageProjectLists(currentUser.role, project, currentUser);
+  const canArchiveListsForProject = canArchiveProjectLists(currentUser.role, project, currentUser);
   const canDeleteListsForProject = canDeleteProjectLists(currentUser.role, project, currentUser);
   const allowReassign = canReassignTask(currentUser.role, project, currentUser);
   const assignableUsers = useMemo(() => getAssignableUsers(users), [users]);
@@ -389,18 +407,20 @@ export function TaskListTree({
                   );
                   onMoveWorkItem(sourceId, item.id, pos);
                 }}
-                className={`group grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-2 border-b border-[#E5E7EB] dark:border-[#252C38] text-[12px] transition-all ${
+                className={`group grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 border-l-[3px] border-b text-[12px] transition-all ${
+                  item.itemType === 'etapa' ? 'py-2.5' : 'py-2'
+                } ${
                   dropPosition === 'before'
-                    ? 'border-t-2 border-t-[#2563EB]'
+                    ? 'border-t-2 border-t-[#2563EB] border-l-transparent border-b-[#E5E7EB] dark:border-b-[#252C38]'
                     : dropPosition === 'after'
-                      ? 'border-b-2 border-b-[#2563EB]'
+                      ? 'border-b-2 border-b-[#2563EB] border-l-transparent'
                       : dropPosition === 'inside'
-                        ? 'ring-1 ring-inset ring-[#2563EB] bg-[#EFF6FF] dark:bg-[#172554]/55'
+                        ? 'ring-1 ring-inset ring-[#2563EB] bg-[#EFF6FF] dark:bg-[#172554]/55 border-l-[#2563EB] border-b-[#E5E7EB] dark:border-b-[#252C38]'
                         : isSelected
-                          ? 'bg-[#EFF6FF] dark:bg-[#172554]/55 hover:bg-[#DBEAFE]/60'
+                          ? 'bg-[#EFF6FF] dark:bg-[#172554]/55 hover:bg-[#DBEAFE]/60 border-l-[#2563EB] border-b-[#E5E7EB] dark:border-b-[#252C38]'
                           : item.itemType === 'etapa'
-                            ? 'bg-[#F8FAFC] dark:bg-[#1A1F28] hover:bg-[#F1F5F9]'
-                            : 'bg-white dark:bg-[#161B22] hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
+                            ? 'bg-[#F1F5F9]/90 dark:bg-[#1C2330] hover:bg-[#E7EEF7]/90 dark:hover:bg-[#222C3D] border-l-[#64748B]/60 dark:border-l-[#60A5FA]/55 border-b-[#D5DDE8] dark:border-b-[#2B3548]'
+                            : 'bg-white dark:bg-[#161B22] hover:bg-[#F9FAFB] dark:hover:bg-[#202632] border-l-transparent border-b-[#E5E7EB] dark:border-b-[#252C38]'
                 } ${
                   draggedItemId === item.id
                     ? 'opacity-50'
@@ -469,43 +489,57 @@ export function TaskListTree({
                   )}
 
                   {/* Checkbox de conclusão (oculto para perfil visualizador) */}
-                  {!isVisualizador && (
-                    <button
-                      type="button"
-                      disabled={!allowComplete}
-                      onClick={() => onToggleComplete(item.id)}
-                      title={
-                        !prog.isCompleted && depSummary.isFinishBlocked
-                          ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                          : !prog.isCompleted && checklistBlock.blocked
-                            ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
-                            : !isExecutor
-                              ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                  {!isVisualizador && (() => {
+                    const canPromptAssume =
+                      !isExecutor && allowAssume && (prog.isCompleted || !isFinishBlocked);
+                    return (
+                      <button
+                        type="button"
+                        disabled={!allowComplete && !canPromptAssume}
+                        onClick={() => {
+                          if (!isExecutor) {
+                            if (allowAssume) {
+                              setAssumePromptItem(item);
+                            }
+                            return;
+                          }
+                          onToggleComplete(item.id);
+                        }}
+                        title={
+                          !prog.isCompleted && depSummary.isFinishBlocked
+                            ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
+                            : !prog.isCompleted && checklistBlock.blocked
+                              ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
                               : undefined
-                      }
-                      aria-label={
-                        !prog.isCompleted && isFinishBlocked
-                          ? `${item.name} bloqueada para conclusão`
-                          : prog.isCompleted
-                            ? `Desmarcar conclusão de ${item.name}`
-                            : `Concluir ${item.name}`
-                      }
-                      className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
-                        prog.isCompleted
-                          ? 'bg-[#5CA87B] border-[#5CA87B] text-white'
-                          : isFinishBlocked
-                            ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
-                            : allowComplete
-                              ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
-                              : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
-                      }`}
-                    >
-                      {prog.isCompleted ? (
-                        <Check className="w-3 h-3 stroke-[2.5]" />
-                      ) : isFinishBlocked ? (
-                        <Lock className="w-2.5 h-2.5" />
-                      ) : null}
-                    </button>
+                        }
+                        aria-label={
+                          !prog.isCompleted && isFinishBlocked
+                            ? `${item.name} bloqueada para conclusão`
+                            : prog.isCompleted
+                              ? `Desmarcar conclusão de ${item.name}`
+                              : `Concluir ${item.name}`
+                        }
+                        className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
+                          prog.isCompleted
+                            ? 'bg-[#5CA87B] border-[#5CA87B] text-white cursor-pointer'
+                            : isFinishBlocked
+                              ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
+                              : allowComplete || canPromptAssume
+                                ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
+                                : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
+                        }`}
+                      >
+                        {prog.isCompleted ? (
+                          <Check className="w-3 h-3 stroke-[2.5]" />
+                        ) : isFinishBlocked ? (
+                          <Lock className="w-2.5 h-2.5" />
+                        ) : null}
+                      </button>
+                    );
+                  })()}
+
+                  {item.itemType === 'etapa' && (
+                    <Layers className="w-3.5 h-3.5 text-[#475569] dark:text-[#93C5FD] shrink-0" />
                   )}
 
                   {item.itemType === 'marco' && (
@@ -513,7 +547,13 @@ export function TaskListTree({
                   )}
 
                   <div className="min-w-0 flex-1 flex items-center gap-1.5">
-                    <span className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8] shrink-0">
+                    <span
+                      className={`font-mono uppercase shrink-0 ${
+                        item.itemType === 'etapa'
+                          ? 'text-[10px] font-semibold tracking-[0.03em] text-[#475569] dark:text-[#94A3B8]'
+                          : 'text-[9.5px] text-[#9CA3AF] dark:text-[#64748B]'
+                      }`}
+                    >
                       {ITEM_TYPE_LABEL[item.itemType]}
                     </span>
                     {item.itemType === 'etapa' &&
@@ -532,12 +572,24 @@ export function TaskListTree({
                       onClick={() => onOpenItem(item.id)}
                       className={`text-left truncate hover:text-[#2563EB] dark:hover:text-[#93C5FD] cursor-pointer ${
                         item.itemType === 'etapa'
-                          ? 'font-semibold text-[#111827] dark:text-[#F1F5F9]'
-                          : 'font-medium text-[#1F2937] dark:text-[#E2E8F0]'
+                          ? 'text-[12.5px] font-semibold tracking-[-0.01em] text-[#0F172A] dark:text-[#F8FAFC]'
+                          : item.itemType === 'marco'
+                            ? 'text-[12px] font-medium text-[#1F2937] dark:text-[#E2E8F0]'
+                            : 'text-[12px] font-normal text-[#1F2937] dark:text-[#E2E8F0]'
                       } ${prog.isCompleted ? 'line-through text-[#6B7280] dark:text-[#94A3B8]' : ''}`}
                     >
                       {item.name}
                     </button>
+                    {canViewImpediments(currentUser.role) && hasOpenImpediments(item) && (
+                      <span
+                        data-testid={`impediment-indicator-${item.id}`}
+                        title={getImpedimentTooltipSummary(item)}
+                        aria-label={getImpedimentTooltipSummary(item)}
+                        className="inline-flex items-center text-[#D97706]/80 dark:text-[#FBBF24]/80 shrink-0"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                    )}
                     {isGestor && prog.isCompleted && dedicatedSeconds > 0 && (
                       <span
                         data-testid={`completed-time-${item.id}`}
@@ -604,6 +656,40 @@ export function TaskListTree({
                         <Paperclip className="w-3 h-3" />
                         {item.attachments.length}
                       </span>
+                    )}
+                    {!hasChildren && (
+                      <EffortPicker
+                        variant="compact-inline"
+                        align="left"
+                        effortSize={item.effortSize ?? null}
+                        estimatedHours={item.estimatedHours ?? null}
+                        effortConfig={effortConfig}
+                        disabled={
+                          !canEditOperationalFields(
+                            currentUser.role,
+                            item,
+                            currentUser.id,
+                            project
+                          )
+                        }
+                        itemName={item.name}
+                        testId={`row-effort-picker-${item.id}`}
+                        onChange={(next) => {
+                          onUpdateItem(
+                            item.id,
+                            {
+                              effortSize: next.effortSize,
+                              estimatedHours: next.estimatedHours,
+                            },
+                            next.effortSize ? 'Esforço atualizado' : 'Esforço removido',
+                            next.effortSize && next.estimatedHours !== null
+                              ? next.effortSize === 'manual'
+                                ? `Esforço manual definido para ${formatEffortHours(next.estimatedHours)} úteis.`
+                                : `Esforço definido para ${next.effortSize} (${formatEffortHours(next.estimatedHours)} úteis).`
+                              : 'Estimativa de esforço removida.'
+                          );
+                        }}
+                      />
                     )}
                   </div>
                   </div>
@@ -866,7 +952,7 @@ export function TaskListTree({
                     <div
                       key={sub.id}
                       data-testid={`breakdown-row-${item.id}-${sub.id}`}
-                      className={`grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-1.5 border-b border-[#EEF0F3] dark:border-[#1E2430] bg-[#FAFBFC] dark:bg-[#131820] hover:bg-[#F3F4F6]/80 dark:hover:bg-[#1C222E] text-[12px] transition-all ${
+                      className={`grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-1.5 border-l-[3px] border-l-transparent border-b border-[#EEF0F3] dark:border-[#1E2430] bg-[#FAFBFC] dark:bg-[#131820] hover:bg-[#F3F4F6]/80 dark:hover:bg-[#1C222E] text-[12px] transition-all ${
                         subDone ? 'opacity-55 hover:opacity-85' : ''
                       }`}
                     >
@@ -1094,41 +1180,22 @@ export function TaskListTree({
           >
             {/* Cabeçalho da Lista */}
             <div className="relative z-10 px-3 py-2.5 bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] rounded-t-[4px] flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <HoverTooltip label={LIST_TYPE_SHORT_LABEL[listType]} align="left">
+                  <span
+                    data-testid={
+                      listType === 'cronograma'
+                        ? `list-type-badge-${list.id}`
+                        : `list-unversioned-badge-${list.id}`
+                    }
+                    className="inline-flex items-center justify-center shrink-0"
+                  >
+                    <ListTypeIcon listType={listType} showTitle={false} />
+                  </span>
+                </HoverTooltip>
                 <h3 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] truncate">
                   {list.name}
                 </h3>
-                {listType === 'cronograma' ? (
-                  <span
-                    data-testid={`list-type-badge-${list.id}`}
-                    className="px-1.5 py-0.5 text-[10px] font-medium border border-[#BFDBFE] dark:border-[#1D4ED8]/50 bg-[#EFF6FF] dark:bg-[#172554]/55 text-[#1D4ED8] dark:text-[#93C5FD] rounded-[2px] shrink-0"
-                  >
-                    Lista Cronograma
-                  </span>
-                ) : listType === 'tarefas_adicionais' ? (
-                  <span
-                    data-testid={`list-unversioned-badge-${list.id}`}
-                    className="px-1.5 py-0.5 text-[10px] font-medium border border-[#CBD5E1] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#475569] dark:text-[#94A3B8] rounded-[2px] shrink-0"
-                  >
-                    Tarefas adicionais · sem versionamento
-                  </span>
-                ) : (
-                  <span
-                    data-testid={`list-unversioned-badge-${list.id}`}
-                    className="px-1.5 py-0.5 text-[10px] font-medium border border-[#E5E7EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] text-[#6B7280] dark:text-[#94A3B8] rounded-[2px] shrink-0"
-                  >
-                    Ações extras · sem versionamento · fora dos relatórios · só tarefas
-                  </span>
-                )}
-                {canCreate && !canCreateForList && (
-                  <span
-                    data-testid={`list-locked-insert-badge-${list.id}`}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium border border-[#CBD5E1] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#475569] dark:text-[#94A3B8] rounded-[2px] shrink-0"
-                  >
-                    <Lock className="w-2.5 h-2.5" />
-                    <span>Inclusões bloqueadas</span>
-                  </span>
-                )}
                 {canEditProjectLists && onOpenEditList && (
                   <button
                     type="button"
@@ -1139,6 +1206,18 @@ export function TaskListTree({
                     className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#E5E7EB] dark:hover:bg-[#2A3241] rounded-[2px] cursor-pointer shrink-0"
                   >
                     <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {canArchiveListsForProject && onOpenArchiveList && (
+                  <button
+                    type="button"
+                    data-testid={`archive-list-btn-${list.id}`}
+                    onClick={() => onOpenArchiveList(list)}
+                    aria-label={`Arquivar lista ${list.name}`}
+                    title="Arquivar lista"
+                    className="p-1 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#E5E7EB] dark:hover:bg-[#2A3241] rounded-[2px] cursor-pointer shrink-0"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
                   </button>
                 )}
                 {canDeleteListsForProject && onOpenDeleteList && (
@@ -1215,6 +1294,7 @@ export function TaskListTree({
                       <FileDown className="w-3.5 h-3.5" />
                     </button>
                   )}
+                  {listType === 'cronograma' && renderScheduleControl?.(list)}
                   {listViewMode && onChangeListViewMode && (
                     <ViewModeMenuButton
                       mode={listViewMode}
@@ -1316,7 +1396,7 @@ export function TaskListTree({
             <div className="overflow-x-auto rounded-b-[4px]">
               <div className="min-w-[980px]">
                 {/* Cabeçalho das Colunas */}
-                <div className="grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-1.5 bg-[#FAFAFA] dark:bg-[#1A1F28] border-b border-[#E5E7EB] dark:border-[#252C38] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
+                <div className="grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-1.5 border-l-[3px] border-l-transparent bg-[#FAFAFA] dark:bg-[#1A1F28] border-b border-[#E5E7EB] dark:border-[#252C38] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                   <div className="flex items-center">
                     {canSelectForBulk && listItems.length > 0 && (() => {
                       const listItemIds = listItems.map((it) => it.id);
@@ -1379,7 +1459,7 @@ export function TaskListTree({
                     return (
                       <div
                         data-testid={`quick-add-row-${list.id}`}
-                        className="grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-2 border-b border-[#E5E7EB] dark:border-[#252C38] bg-[#FAFAFA] dark:bg-[#1A1F28] hover:bg-[#F3F4F6]/60 text-[12px]"
+                        className="grid grid-cols-[minmax(260px,1fr)_135px_108px_76px_195px_172px] items-center px-3 py-2 border-l-[3px] border-l-transparent border-b border-[#E5E7EB] dark:border-[#252C38] bg-[#FAFAFA] dark:bg-[#1A1F28] hover:bg-[#F3F4F6]/60 text-[12px]"
                       >
                         <div className="flex items-center gap-1.5 min-w-0 pr-3 col-span-6">
                           <span className="w-4 shrink-0" />
@@ -1436,6 +1516,18 @@ export function TaskListTree({
           </section>
         );
       })}
+
+      {assumePromptItem && (
+        <AssumeToCompleteModal
+          itemName={assumePromptItem.name}
+          canAssume={
+            canAssumeItem(currentUser.role, project, currentUser) &&
+            assumePromptItem.assigneeId !== currentUser.id
+          }
+          onAssume={() => onAssumeItem(assumePromptItem.id)}
+          onClose={() => setAssumePromptItem(null)}
+        />
+      )}
     </div>
   );
 }

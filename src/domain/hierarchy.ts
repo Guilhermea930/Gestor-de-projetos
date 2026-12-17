@@ -313,12 +313,13 @@ export function reconcileChecklistMutation(params: {
   itemId: string;
   isFinishBlocked: boolean;
   todayISO: string;
+  impedimentResolveMeta?: ImpedimentAutoResolveMeta;
 }): {
   nextItems: WorkItem[];
   autoCompleted: boolean;
   autoReopened: boolean;
 } {
-  const { items, itemId, isFinishBlocked, todayISO } = params;
+  const { items, itemId, isFinishBlocked, todayISO, impedimentResolveMeta } = params;
   const { itemsById, childrenMap } = buildTreeMaps(items);
   const target = itemsById[itemId];
   if (!target || target.status === 'encerrado') {
@@ -336,7 +337,12 @@ export function reconcileChecklistMutation(params: {
   if (!target.completed && !chk.hasPending && !isFinishBlocked) {
     const kids = childrenMap[itemId] ?? [];
     if (kids.length > 0) {
-      const reconciled = reconcileAncestorCompletion(items, [itemId], todayISO);
+      const reconciled = reconcileAncestorCompletion(
+        items,
+        [itemId],
+        todayISO,
+        impedimentResolveMeta
+      );
       const updatedTarget = reconciled.find((i) => i.id === itemId);
       return {
         nextItems: reconciled,
@@ -355,6 +361,7 @@ export function reconcileChecklistMutation(params: {
     if (hasAllBreakdownsDone) {
       const completed = toggleWorkItemCompletion(items, itemId, true, todayISO, {
         syncBreakdownItems: false,
+        impedimentResolveMeta,
       });
       return { nextItems: completed, autoCompleted: true, autoReopened: false };
     }
@@ -498,10 +505,49 @@ export function computeCollectionProgress(
   };
 }
 
+export interface ImpedimentAutoResolveMeta {
+  resolvedAt?: string;
+  resolvedByName?: string;
+}
+
+/**
+ * Marks all open impediments on a WorkItem as resolved.
+ * Already-resolved impediments keep their original resolution metadata intact.
+ * Returns the original item reference if there are no open impediments.
+ */
+export function resolveOpenImpedimentsOnItem(
+  item: WorkItem,
+  meta?: ImpedimentAutoResolveMeta
+): WorkItem {
+  if (!Array.isArray(item.impediments) || item.impediments.length === 0) {
+    return item;
+  }
+  const hasOpen = item.impediments.some((imp) => !imp.resolved);
+  if (!hasOpen) return item;
+
+  const resolvedAt = meta?.resolvedAt?.trim() || undefined;
+  const resolvedByName = meta?.resolvedByName?.trim() || undefined;
+
+  return {
+    ...item,
+    impediments: item.impediments.map((imp) =>
+      imp.resolved
+        ? imp
+        : {
+            ...imp,
+            resolved: true,
+            ...(resolvedAt ? { resolvedAt } : {}),
+            ...(resolvedByName ? { resolvedByName } : {}),
+          }
+    ),
+  };
+}
+
 /**
  * Reconciles completion/status of ancestor items (e.g. Etapas) based on their direct children.
  * Walks bottom-up from affected parent IDs up to root ancestors:
- * - If all direct children are completed -> marks ancestor completed ('concluido') with completedDate.
+ * - If all direct children are completed -> marks ancestor completed ('concluido') with completedDate
+ *   and automatically resolves any open impediments on that ancestor.
  * - If any direct child is not completed -> reopens ancestor ('em_andamento' if any child has progress,
  *   else 'pendente' if previously 'concluido') and clears completedDate.
  * - Preserves explicitly 'encerrado' ancestors and never auto-completes childless parents.
@@ -509,7 +555,8 @@ export function computeCollectionProgress(
 export function reconcileAncestorCompletion(
   items: WorkItem[],
   affectedParentIds: Iterable<string | null | undefined>,
-  completedDateISO?: string
+  completedDateISO?: string,
+  impedimentResolveMeta?: ImpedimentAutoResolveMeta
 ): WorkItem[] {
   const { itemsById, childrenMap } = buildTreeMaps(items);
   const effectiveDoneDate =
@@ -572,14 +619,18 @@ export function reconcileAncestorCompletion(
           ? 'pendente'
           : parent.status;
     const nextCompletedDate = canCompleteParent ? (parent.completedDate ?? effectiveDoneDate) : null;
+    const resolvedParent = canCompleteParent
+      ? resolveOpenImpedimentsOnItem(parent, impedimentResolveMeta)
+      : parent;
 
     if (
       parent.completed !== nextCompleted ||
       parent.status !== nextStatus ||
-      (parent.completedDate ?? null) !== nextCompletedDate
+      (parent.completedDate ?? null) !== nextCompletedDate ||
+      resolvedParent.impediments !== parent.impediments
     ) {
       updatedMap[ancestorId] = {
-        ...parent,
+        ...resolvedParent,
         completed: nextCompleted,
         status: nextStatus,
         completedDate: nextCompletedDate,
@@ -594,9 +645,10 @@ export function reconcileAncestorCompletion(
 /**
  * Toggles completion of an item and propagates state consistently:
  * - Downward: if parent is manually marked completed/uncompleted, all descendants align
- *   (including leaf assentamentos when completing or reopening a 100%-checked breakdown).
+ *   (including leaf assentamentos when completing or reopening a 100%-checked breakdown),
+ *   and completing automatically resolves all open impediments on affected items.
  * - Upward: parent recalculates whether all its direct children are completed;
- *   if all children are completed -> parent.completed = true & status = 'concluido'.
+ *   if all children are completed -> parent.completed = true & status = 'concluido' (also resolving open impediments).
  *   if any child is not completed -> parent.completed = false (unless it has no children).
  */
 export function toggleWorkItemCompletion(
@@ -604,7 +656,10 @@ export function toggleWorkItemCompletion(
   targetId: string,
   nextCompleted?: boolean,
   completedDateISO?: string,
-  options?: { syncBreakdownItems?: boolean }
+  options?: {
+    syncBreakdownItems?: boolean;
+    impedimentResolveMeta?: ImpedimentAutoResolveMeta;
+  }
 ): WorkItem[] {
   const { itemsById, childrenMap } = buildTreeMaps(items);
   const target = itemsById[targetId];
@@ -641,7 +696,7 @@ export function toggleWorkItemCompletion(
       }
     }
 
-    updatedMap[id] = {
+    const baseUpdated: WorkItem = {
       ...current,
       completed: value,
       status: value ? 'concluido' : current.status === 'concluido' ? 'em_andamento' : current.status,
@@ -650,6 +705,9 @@ export function toggleWorkItemCompletion(
         ? { breakdownItems: nextBreakdownItems }
         : {}),
     };
+    updatedMap[id] = value
+      ? resolveOpenImpedimentsOnItem(baseUpdated, options?.impedimentResolveMeta)
+      : baseUpdated;
     for (const kid of kids) {
       applyDownward(kid.id, value);
     }
@@ -659,7 +717,12 @@ export function toggleWorkItemCompletion(
 
   // 2. Propagate upward to ancestors
   const afterDownward = items.map((item) => updatedMap[item.id]);
-  return reconcileAncestorCompletion(afterDownward, [target.parentId], completedDateISO);
+  return reconcileAncestorCompletion(
+    afterDownward,
+    [target.parentId],
+    completedDateISO,
+    options?.impedimentResolveMeta
+  );
 }
 
 /**

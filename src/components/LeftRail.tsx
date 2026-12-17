@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Building2,
   Check,
   CheckSquare,
@@ -13,6 +14,7 @@ import {
 import type { Role, Tenant, User } from '../types/pm';
 import {
   ROLE_METADATA,
+  canAccessImpedimentsPanel,
   canInviteUsers,
   canManageTemplates,
   canManageTenants,
@@ -25,6 +27,7 @@ export type MainSection =
   | 'team'
   | 'scope'
   | 'personal'
+  | 'impediments'
   | 'templates'
   | 'teams'
   | 'tenants'
@@ -151,6 +154,20 @@ export function LeftRail({
                     <span>Próprias</span>
                   </button>
                 </>
+              )}
+
+              {canAccessImpedimentsPanel(currentUser.role) && (
+                <button
+                  type="button"
+                  data-testid="rail-impediments-btn"
+                  onClick={() => onSelectSection('impediments')}
+                  className={navButtonClass(activeSection === 'impediments')}
+                  aria-label="Painel de Entraves"
+                  title="Painel de Entraves"
+                >
+                  <AlertTriangle className="w-4 h-4 mb-1" />
+                  <span>Entraves</span>
+                </button>
               )}
 
               <button

@@ -7,10 +7,12 @@ import {
   MANUAL_FAQ_ITEMS,
   MANUAL_ROLE_PROFILES,
   MANUAL_SCREENSHOTS,
+  MANUAL_SCREEN_GUIDES,
   MANUAL_SECTIONS,
   PERMISSION_MATRIX_ROWS,
   SPREADSHEET_MOLDE_COLUMNS,
   filterManualContent,
+  getManualScreenGuidesBySection,
   getManualScreenshotsBySection,
 } from '../domain/manualData';
 import {
@@ -78,6 +80,74 @@ export function UserManualView({
     return filtered.matchedFaqItems;
   }, [filtered.isFiltering, filtered.matchedFaqItems]);
 
+  const matchedScreenGuideIdSet = useMemo(
+    () => new Set(filtered.matchedScreenGuideIds),
+    [filtered.matchedScreenGuideIds]
+  );
+
+  const renderScreenGuides = (sectionId: string) => {
+    const allGuides = getManualScreenGuidesBySection(sectionId);
+    if (allGuides.length === 0) return null;
+
+    const matchingGuides = filtered.isFiltering
+      ? allGuides.filter((guide) => matchedScreenGuideIdSet.has(guide.id))
+      : allGuides;
+    const guidesToRender = matchingGuides.length > 0 ? matchingGuides : allGuides;
+
+    return (
+      <div className="space-y-4 pt-2 border-t border-[#E4E6EB] dark:border-[#252C38]">
+        {guidesToRender.map((guide) => (
+          <div
+            key={guide.id}
+            data-testid={`manual-screen-guide-${guide.id}`}
+            className="border border-[#E4E6EB] dark:border-[#252C38] rounded-[4px] overflow-hidden bg-[#FCFDFF] dark:bg-[#0E1117]/60"
+          >
+            <div className="px-4 py-3 bg-[#F8F9FB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] space-y-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-[13.5px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
+                  {guide.screenName}
+                </h3>
+                <span className="text-[11.5px] text-[#6B7280] dark:text-[#94A3B8]">
+                  Onde encontrar: {guide.whereToFind}
+                </span>
+              </div>
+              <p className="text-[12.5px] text-[#4B5563] dark:text-[#94A3B8] leading-relaxed">
+                {guide.purpose}
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left border-collapse text-[12px]">
+                <thead>
+                  <tr className="bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] text-[#4B5563] dark:text-[#94A3B8]">
+                    <th className="py-2 px-3.5 font-semibold w-[26%]">Botão / Controle</th>
+                    <th className="py-2 px-3.5 font-semibold w-[22%]">Quem pode usar</th>
+                    <th className="py-2 px-3.5 font-semibold w-[52%]">Como usar</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E4E6EB] dark:divide-[#252C38] text-[#374151] dark:text-[#CBD5E1] bg-white dark:bg-[#161B22]/80">
+                  {guide.buttons.map((btn) => (
+                    <tr
+                      key={btn.name}
+                      className="hover:bg-[#F9FAFB] dark:hover:bg-[#1C212B]/50"
+                    >
+                      <td className="py-2.5 px-3.5 align-top font-semibold text-[#111827] dark:text-[#F1F5F9]">
+                        {btn.name}
+                      </td>
+                      <td className="py-2.5 px-3.5 align-top text-[#4B5563] dark:text-[#94A3B8]">
+                        {btn.whoCanUse}
+                      </td>
+                      <td className="py-2.5 px-3.5 align-top leading-relaxed">{btn.howToUse}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   return (
     <div
       ref={scrollContainerRef}
@@ -116,9 +186,9 @@ export function UserManualView({
               </h1>
 
               <p className="text-[13px] sm:text-[14px] text-[#4B5563] dark:text-[#94A3B8] leading-relaxed">
-                Consulte aqui todas as funcionalidades do sistema, regras de perfis e permissões,
-                governança de cronogramas, significado de cada campo de atividade, importação por
-                planilha e respostas rápidas para dúvidas do dia a dia.
+                Consulte aqui o guia completo de cada tela do sistema, todos os botões disponíveis e
+                como usá-los, além das regras de perfis, governança de cronogramas, glossário de
+                campos, importação por planilha e prints atualizados.
               </p>
             </div>
 
@@ -172,7 +242,7 @@ export function UserManualView({
                 data-testid="manual-search-input"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar dúvida, campo ou funcionalidade (ex.: notificações, menções, assentamentos, planilha)..."
+                placeholder="Buscar tela, botão, campo ou dúvida (ex.: filtros, aplicar, alocado com, assumir, painel da equipe)..."
                 className="w-full h-9 pl-9 pr-8 text-[13px] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] bg-[#F8F9FB] dark:bg-[#0E1117] text-[#111827] dark:text-[#F1F5F9] placeholder:text-[#6B7280] dark:placeholder:text-[#64748B] focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
               />
               {query && (
@@ -190,7 +260,7 @@ export function UserManualView({
             <div className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
               {filtered.isFiltering
                 ? `${filtered.totalMatches} de ${MANUAL_SECTIONS.length} seções correspondem à busca`
-                : `${MANUAL_SECTIONS.length} seções · ${ACTIVITY_FIELD_GLOSSARY.length} campos · ${MANUAL_SCREENSHOTS.length} prints comentados`}
+                : `${MANUAL_SECTIONS.length} seções · ${MANUAL_SCREEN_GUIDES.length} guias de telas · ${MANUAL_SCREENSHOTS.length} prints atualizados`}
             </div>
           </div>
         </header>
@@ -295,7 +365,7 @@ export function UserManualView({
               >
                 <div className="pb-3 border-b border-[#E4E6EB] dark:border-[#252C38]">
                   <h2 className="text-[17px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                    01. Visão Geral e Navegação
+                    01. Visão Geral, Navegação e Botões Globais
                   </h2>
                   <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-1">
                     O MainProject organiza projetos, cronogramas e equipes em ambientes isolados por
@@ -373,6 +443,8 @@ export function UserManualView({
                     </ul>
                   </div>
                 </div>
+
+                {renderScreenGuides('visao-geral')}
 
                 <div className="space-y-4">
                   {getManualScreenshotsBySection('visao-geral').map((shot) => (
@@ -525,28 +597,36 @@ export function UserManualView({
               >
                 <div className="pb-3 border-b border-[#E4E6EB] dark:border-[#252C38]">
                   <h2 className="text-[17px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                    03. Equipes, Projetos e Visões Globais
+                    03. Equipes, Painel da Equipe, Painel de Entraves, Tarefas, Demandas Próprias e
+                    Pontos Focais
                   </h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-[13px] text-[#374151] dark:text-[#CBD5E1] leading-relaxed">
                   <div className="space-y-1.5">
                     <h3 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                      Equipes e Projetos
+                      Equipes e Painel da Equipe (Alocação e Superlotação)
                     </h3>
                     <p>
-                      Equipes agrupam projetos de uma mesma frente, cliente ou departamento. Cada
-                      projeto reúne membros vinculados, Operadores Responsáveis, Visão Geral,
-                      Planejamento PMBOK, Pontos Focais e Listas de atividades.
+                      Equipes agrupam projetos de uma mesma frente, cliente ou departamento. No{' '}
+                      <strong>Painel da Equipe</strong> (exclusivo para Gestores), o gráfico de{' '}
+                      <strong>Alocação e Superlotação em Horas Úteis</strong> cruza barras de carga
+                      e linha de tendência com a <strong>Faixa ideal (4h–6h/dia)</strong> —
+                      destacando em vermelho dias ou semanas superlotados (&gt;6h) e em azul
+                      períodos subaproveitados (&lt;4h), com filtro por funcionário, visão{' '}
+                      <em>Por dia</em> ou <em>Por semana</em> e botão <em>Parâmetros</em> para
+                      ajustar <code>PP/P/M/G/GG</code>.
                     </p>
                   </div>
                   <div className="space-y-1.5">
                     <h3 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                      Pontos Focais
+                      Painel de Entraves
                     </h3>
                     <p>
-                      Cadastro rápido dos contatos-chave do projeto (nome, papel/área, e-mail,
-                      telefone e observações). Fica acessível a todos os participantes do projeto —
-                      inclusive Assistentes e Visualizadores.
+                      Acessível pela barra esquerda para <strong>Operadores</strong> (entraves dos
+                      seus projetos) e <strong>Gestores</strong> (todos os projetos), com filtros
+                      por com quem ocorreu o entrave (ente interno, externo ou sem vínculo), equipe,
+                      projeto e status (em aberto ou solucionado). Totalmente oculto para
+                      Visualizadores.
                     </p>
                   </div>
                   <div className="space-y-1.5">
@@ -558,21 +638,24 @@ export function UserManualView({
                       tarefas dos projetos acessíveis ao usuário, com filtros por equipe, projeto,
                       status, prioridade, responsável, prazo/atraso e busca) e{' '}
                       <strong>Menções</strong> (todas as atividades em que você foi citado com{' '}
-                      <code>@usuário</code> — inclusive de projetos aos quais você não possui acesso
-                      direto, marcadas como <em>Externo</em>).
+                      <code>@usuário</code> na Descrição ou na aba <em>Comentários</em> — inclusive
+                      de projetos externos).
                     </p>
                   </div>
                   <div className="space-y-1.5">
                     <h3 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                      Demandas Próprias
+                      Demandas Próprias e Pontos Focais
                     </h3>
                     <p>
-                      Painel individual para tarefas rápidas e lembretes fora dos cronogramas
-                      formais de projeto. Disponível para Gestores, Operadores e Assistentes (não
-                      disponível para Visualizadores).
+                      <strong>Demandas Próprias</strong> é o painel individual de tarefas rápidas
+                      (disponível para Gestores, Operadores e Assistentes). Já{' '}
+                      <strong>Pontos Focais</strong> centraliza os contatos-chave do projeto para
+                      todos os participantes — inclusive Assistentes e Visualizadores.
                     </p>
                   </div>
                 </div>
+
+                {renderScreenGuides('estrutura-trabalho')}
 
                 <div className="space-y-4">
                   {getManualScreenshotsBySection('estrutura-trabalho').map((shot) => (
@@ -675,6 +758,8 @@ export function UserManualView({
                   </p>
                 </div>
 
+                {renderScreenGuides('planejamento-pmbok')}
+
                 {getManualScreenshotsBySection('planejamento-pmbok').map((shot) => (
                   <ManualScreenshotFigure
                     key={shot.id}
@@ -696,8 +781,10 @@ export function UserManualView({
                     05. Tipos de Lista e Governança de Cronograma
                   </h2>
                   <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-1">
-                    Cada projeto aceita múltiplas listas, classificadas em 3 tipos conforme o nível
-                    de formalidade e presença em relatórios.
+                    Cada projeto aceita múltiplas listas, classificadas em 3 tipos identificados de
+                    forma discreta por um pequeno círculo colorido no ícone (mantendo destaque de cor
+                    na Lista Cronograma) e com indicador enxuto de governança na própria barra do
+                    cronograma.
                   </p>
                 </div>
 
@@ -795,6 +882,8 @@ export function UserManualView({
                   </p>
                 </div>
 
+                {renderScreenGuides('listas-cronograma')}
+
                 {getManualScreenshotsBySection('listas-cronograma').map((shot) => (
                   <ManualScreenshotFigure
                     key={shot.id}
@@ -823,16 +912,20 @@ export function UserManualView({
                       Lista em Árvore
                     </h3>
                     <p>
-                      Exibe Etapas, Tarefas, Sub-tarefas e Marcos com expandir/recolher, arrastar e
-                      soltar para reordenar/mover, filtros combinados e barra de{' '}
-                      <strong>ações em lote</strong> (status, mover lista e exclusão).
+                      Exibe Etapas (com destaque visual sutil sobre Tarefas), Sub-tarefas e Marcos,
+                      símbolo discreto de atenção (⚠) quando há entrave em aberto, estimativa de
+                      esforço em 1 clique (<code>PP/P/M/G/GG/Manual</code>), barras de progresso
+                      pastéis hierárquicas, linhas concluídas levemente esmaecidas, arrastar e
+                      soltar, botão <strong>Filtros → Aplicar</strong> e{' '}
+                      <strong>ações em lote</strong>.
                     </p>
                   </div>
                   <div className="space-y-1">
                     <h3 className="font-semibold text-[#111827] dark:text-[#F1F5F9]">Kanban</h3>
                     <p>
                       Colunas por status (Pendente, Em andamento, Em revisão, Concluído e
-                      Encerrado), respeitando bloqueios de dependência e a regra do executor único.
+                      Encerrado), com sinalização discreta de entrave aberto (⚠), ajuste rápido de
+                      esforço em 1 clique e respeito a bloqueios e à regra do executor único.
                     </p>
                   </div>
                   <div className="space-y-1">
@@ -892,6 +985,8 @@ export function UserManualView({
                   </ol>
                 </div>
 
+                {renderScreenGuides('visualizacoes-progresso')}
+
                 <div className="space-y-4 pt-1">
                   {getManualScreenshotsBySection('visualizacoes-progresso').map((shot) => (
                     <ManualScreenshotFigure
@@ -912,12 +1007,17 @@ export function UserManualView({
               >
                 <div className="pb-3 border-b border-[#E4E6EB] dark:border-[#252C38]">
                   <h2 className="text-[17px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                    07. Glossário Completo dos Campos de uma Atividade
+                    07. Painel de Detalhes (4 Abas Inferiores) e Glossário de Campos
                   </h2>
                   <p className="text-[13px] text-[#4B5563] dark:text-[#94A3B8] mt-1">
-                    Referência detalhada de cada campo exibido no Painel de Detalhes da Atividade.
+                    O Painel de Detalhes organiza a atividade em 4 abas compactas por ícone na base
+                    (com nome exibido ao passar o mouse): <strong>Registro</strong>,{' '}
+                    <strong>Comentários</strong> (com @menções), <strong>Entraves</strong> (oculto
+                    para Visualizadores) e <strong>Histórico</strong> (apenas registro cronológico).
                   </p>
                 </div>
+
+                {renderScreenGuides('glossario-campos')}
 
                 <div className="space-y-4">
                   {getManualScreenshotsBySection('glossario-campos').map((shot) => (
@@ -1065,6 +1165,8 @@ export function UserManualView({
                   </div>
                 </div>
 
+                {renderScreenGuides('modelos-planilha')}
+
                 <div className="space-y-4">
                   {getManualScreenshotsBySection('modelos-planilha').map((shot) => (
                     <ManualScreenshotFigure
@@ -1085,7 +1187,7 @@ export function UserManualView({
               >
                 <div className="pb-3 border-b border-[#E4E6EB] dark:border-[#252C38]">
                   <h2 className="text-[17px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                    09. Relatórios e Resumo Diário por E-mail
+                    09. Usuários, Cotas, Relatórios e Resumo Diário por E-mail
                   </h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-[13px] text-[#374151] dark:text-[#CBD5E1] leading-relaxed">
@@ -1095,8 +1197,9 @@ export function UserManualView({
                     </h3>
                     <p>
                       Consolidado executivo do projeto com saúde geral, KPIs, progresso por lista
-                      (exclui <em>Ações extras</em>), entregas concluídas, atrasos, próximos marcos
-                      e riscos. Pronto para visualização, impressão e exportação em PDF.
+                      (exclui <em>Ações extras</em>), entregas concluídas, atrasos, próximos marcos,
+                      riscos e opção configurável para <strong>incluir ou ocultar Pendências e Entraves</strong>{' '}
+                      conforme o público do documento.
                     </p>
                   </div>
                   <div className="space-y-1.5">
@@ -1106,7 +1209,8 @@ export function UserManualView({
                     <p>
                       Gráficos de evolução, distribuição por status/prioridade e carga por
                       responsável na aba Visão Geral, sempre considerando Listas Cronograma e
-                      Tarefas adicionais.
+                      Tarefas adicionais, também com opção de incluir ou omitir{' '}
+                      <em>Pendências e Entraves</em> na exportação.
                     </p>
                   </div>
                   <div className="space-y-1.5">
@@ -1119,6 +1223,18 @@ export function UserManualView({
                       Gestores podem gerenciar também os envios de toda a equipe.
                     </p>
                   </div>
+                </div>
+
+                {renderScreenGuides('relatorios-email')}
+
+                <div className="space-y-4">
+                  {getManualScreenshotsBySection('relatorios-email').map((shot) => (
+                    <ManualScreenshotFigure
+                      key={shot.id}
+                      screenshot={shot}
+                      onExpand={setLightboxScreenshotId}
+                    />
+                  ))}
                 </div>
               </section>
             )}

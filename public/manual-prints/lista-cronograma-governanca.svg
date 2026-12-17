@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.14"/>
+    </filter>
+    <filter id="shadowSm" x="-5%" y="-5%" width="115%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+  <rect width="1280" height="760" fill="#F8F9FB"/>
+
+  <!-- LeftRail -->
+  <rect x="0" y="0" width="58" height="760" fill="#18191C"/>
+  <rect x="15" y="10" width="28" height="28" rx="4" fill="#2563EB"/>
+  <text x="29" y="28.5" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFFFFF">MP</text>
+  <line x1="0" y1="48" x2="58" y2="48" stroke="#272A30"/>
+
+  <g transform="translate(0, 68)">
+    <rect x="0" y="0" width="58" height="42" fill="#26282D"/>
+    <rect x="55" y="0" width="3" height="42" fill="#3B82F6"/>
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#FFFFFF">Projetos</text>
+  </g>
+  <g transform="translate(0, 114)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Tarefas</text>
+  </g>
+  <g transform="translate(0, 160)">
+    <path d="M29 6.5 L37 19 H21 Z" fill="none" stroke="#9CA3AF" stroke-width="1.5" stroke-linejoin="round"/>
+    <line x1="29" y1="11.5" x2="29" y2="14.8" stroke="#9CA3AF" stroke-width="1.4"/>
+    <circle cx="29" cy="17" r="0.8" fill="#9CA3AF"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Entraves</text>
+  </g>
+  <g transform="translate(0, 206)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Próprias</text>
+  </g>
+  <g transform="translate(0, 252)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Equipes</text>
+  </g>
+  <g transform="translate(0, 298)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Modelos</text>
+  </g>
+  <g transform="translate(0, 344)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Usuários</text>
+  </g>
+  <line x1="0" y1="696" x2="58" y2="696" stroke="#272A30"/>
+  <rect x="15" y="714" width="28" height="28" rx="3" fill="#374151"/>
+  <text x="29" y="732" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">GA</text>
+
+  <!-- Sidebar with discreet colored list-type circles -->
+  <rect x="58" y="0" width="234" height="760" fill="#F7F8FA"/>
+  <line x1="292" y1="0" x2="292" y2="760" stroke="#E4E6EB"/>
+  <rect x="58" y="0" width="234" height="48" fill="#FFFFFF"/>
+  <line x1="58" y1="48" x2="292" y2="48" stroke="#E4E6EB"/>
+  <text x="72" y="29" font-size="12.5" font-weight="600" fill="#111827">Neoconsig GRC</text>
+  <rect x="208" y="12" width="70" height="24" rx="4" fill="#18191C"/>
+  <text x="243" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">+ Equipe</text>
+
+  <text x="72" y="72" font-size="10.5" font-weight="600" fill="#6B7280">Visões Rápidas</text>
+  <text x="86" y="95" font-size="12" fill="#374151">Minhas tarefas</text>
+  <text x="86" y="118" font-size="12" fill="#374151">Todos os projetos</text>
+  <line x1="72" y1="132" x2="278" y2="132" stroke="#E4E6EB"/>
+
+  <text x="72" y="152" font-size="10.5" font-weight="600" fill="#6B7280">Equipes e Projetos</text>
+  <rect x="74" y="164" width="16" height="16" rx="3" fill="#DC2626"/>
+  <text x="82" y="176" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">E</text>
+  <text x="97" y="176" font-size="12" font-weight="600" fill="#111827">Equipe de GRC</text>
+
+  <rect x="68" y="186" width="212" height="26" rx="4" fill="#E8EEF8"/>
+  <text x="94" y="203" font-size="12" font-weight="600" fill="#1D4ED8">Neoconsig</text>
+  <!-- Small colored dots by list type: Blue=Cronograma, Emerald=Adicionais, Amber=Extras -->
+  <circle cx="98" cy="222" r="2.8" fill="#2563EB"/>
+  <text x="108" y="226" font-size="11.5" font-weight="600" fill="#1D4ED8">Atualização LGPD</text>
+  <circle cx="98" cy="242" r="2.8" fill="#059669"/>
+  <text x="108" y="246" font-size="11.5" fill="#4B5563">Demandas Jurídicas</text>
+  <circle cx="98" cy="262" r="2.8" fill="#D97706"/>
+  <text x="108" y="266" font-size="11.5" fill="#4B5563">Ações isoladas</text>
+
+  <!-- Subtle legend for colored dots in sidebar -->
+  <rect x="72" y="284" width="204" height="58" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="82" y="300" font-size="9.5" font-weight="600" fill="#6B7280">Identificação discreta por círculo:</text>
+  <circle cx="86" cy="314" r="2.8" fill="#2563EB"/>
+  <text x="95" y="317" font-size="10" fill="#374151">Cronograma</text>
+  <circle cx="164" cy="314" r="2.8" fill="#059669"/>
+  <text x="173" y="317" font-size="10" fill="#374151">Adicionais</text>
+  <circle cx="86" cy="331" r="2.8" fill="#D97706"/>
+  <text x="95" y="334" font-size="10" fill="#374151">Ações extras (fora dos relatórios)</text>
+
+  <!-- TopBar -->
+  <rect x="292" y="0" width="988" height="48" fill="#FFFFFF"/>
+  <line x1="292" y1="48" x2="1280" y2="48" stroke="#E4E6EB"/>
+  <text x="312" y="29" font-size="13" font-weight="600" fill="#111827">Equipe de GRC / Neoconsig / Atualização LGPD</text>
+  <g transform="translate(1152, 10)">
+    <rect x="0" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <path d="M14 7.5a4 4 0 0 0-4 4v2.8l-1.2 1.7h10.4L18 14.3v-2.8a4 4 0 0 0-4-4zm-1.4 10.5a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="#374151" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="17" y="-4" width="16" height="15" rx="3" fill="#2563EB"/><text x="25" y="6.5" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#FFFFFF">1</text>
+    <rect x="36" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <circle cx="50" cy="14" r="6.5" fill="none" stroke="#374151" stroke-width="1.4"/>
+    <text x="50" y="17.5" text-anchor="middle" font-size="10" font-weight="700" fill="#374151">?</text>
+    <rect x="72" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <rect x="80" y="9" width="12" height="8" rx="1.5" fill="none" stroke="#374151" stroke-width="1.4"/>
+    <line x1="83" y1="20" x2="89" y2="20" stroke="#374151" stroke-width="1.4"/>
+  </g>
+
+  <!-- Project Tabs + Compact Discreet Governance Indicator in Toolbar -->
+  <rect x="292" y="48" width="988" height="44" fill="#FFFFFF"/>
+  <line x1="292" y1="92" x2="1280" y2="92" stroke="#E4E6EB"/>
+  <text x="314" y="74" font-size="12.5" font-weight="500" fill="#6B7280">Visão Geral</text>
+  <text x="404" y="74" font-size="12.5" font-weight="500" fill="#6B7280">Planejamento</text>
+  <text x="506" y="74" font-size="12.5" font-weight="500" fill="#6B7280">Pontos Focais</text>
+  <text x="614" y="74" font-size="12.5" font-weight="600" fill="#111827">Listas do Projeto</text>
+  <rect x="614" y="89" width="102" height="3" fill="#2563EB"/>
+
+  <!-- Discreet Inline Governance Controls + View Switcher (No large banner!) -->
+  <g transform="translate(766, 56)">
+    <!-- Compact discreet schedule status icon/chip -->
+    <rect x="0" y="0" width="136" height="28" rx="4" fill="#F8FAFC" stroke="#CBD5E1"/>
+    <rect x="10" y="10" width="8" height="7" rx="1.5" fill="none" stroke="#2563EB" stroke-width="1.4"/>
+    <path d="M12 10 V8 A2 2 0 0 1 16 8 V10" fill="none" stroke="#2563EB" stroke-width="1.4"/>
+    <text x="24" y="18" font-size="11" font-weight="600" fill="#374151">Em vigor · v2</text>
+    <rect x="142" y="0" width="86" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <text x="185" y="18" text-anchor="middle" font-size="11" font-weight="500" fill="#374151">Modificar</text>
+    <!-- View Switcher -->
+    <rect x="236" y="0" width="166" height="28" rx="4" fill="#F3F4F6" stroke="#E5E7EB"/>
+    <rect x="238" y="2" width="54" height="24" rx="3" fill="#FFFFFF"/>
+    <text x="265" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">Lista</text>
+    <text x="319" y="18" text-anchor="middle" font-size="11" fill="#6B7280">Kanban</text>
+    <text x="374" y="18" text-anchor="middle" font-size="11" fill="#6B7280">Gantt</text>
+    <rect x="410" y="0" width="84" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <text x="452" y="18" text-anchor="middle" font-size="11" font-weight="500" fill="#374151">Filtros</text>
+  </g>
+
+  <!-- List Selector Strip with small colored circles (no verbose badge) -->
+  <g transform="translate(314, 104)">
+    <rect x="0" y="0" width="154" height="30" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+    <circle cx="14" cy="15" r="3" fill="#2563EB"/>
+    <text x="24" y="19" font-size="11.5" font-weight="600" fill="#1D4ED8">Atualização LGPD</text>
+
+    <rect x="162" y="0" width="152" height="30" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+    <circle cx="176" cy="15" r="3" fill="#059669"/>
+    <text x="186" y="19" font-size="11.5" font-weight="500" fill="#374151">Demandas Jurídicas</text>
+
+    <rect x="322" y="0" width="124" height="30" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+    <circle cx="336" cy="15" r="3" fill="#D97706"/>
+    <text x="346" y="19" font-size="11.5" font-weight="500" fill="#374151">Ações isoladas</text>
+
+    <rect x="454" y="0" width="94" height="30" rx="4" fill="#FFFFFF" stroke="#D1D5DB" stroke-dasharray="3 2"/>
+    <text x="501" y="19" text-anchor="middle" font-size="11.5" font-weight="500" fill="#4B5563">+ Nova Lista</text>
+  </g>
+
+  <!-- Main Tree Card -->
+  <rect x="314" y="146" width="946" height="592" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <!-- List Header Bar (clean, no large blue badge) -->
+  <rect x="314" y="146" width="946" height="44" rx="4" fill="#FFFFFF"/>
+  <line x1="314" y1="190" x2="1260" y2="190" stroke="#E4E6EB"/>
+  <circle cx="334" cy="168" r="3.5" fill="#2563EB"/>
+  <text x="346" y="173" font-size="14" font-weight="600" fill="#111827">Atualização LGPD</text>
+  <text x="480" y="172" class="mono" font-size="11.5" fill="#6B7280">Progresso: 58% · 7 atividades</text>
+  <rect x="1158" y="155" width="86" height="26" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1201" y="172" text-anchor="middle" font-size="11" font-weight="500" fill="#374151">Histórico v2</text>
+
+  <!-- Table Column Header -->
+  <rect x="315" y="191" width="944" height="30" fill="#F9FAFB"/>
+  <line x1="314" y1="221" x2="1260" y2="221" stroke="#E4E6EB"/>
+  <text x="342" y="210" font-size="10.5" font-weight="600" fill="#6B7280">ETAPA / ATIVIDADE / MARCO</text>
+  <text x="738" y="210" font-size="10.5" font-weight="600" fill="#6B7280">ESFORÇO</text>
+  <text x="820" y="210" font-size="10.5" font-weight="600" fill="#6B7280">STATUS</text>
+  <text x="952" y="210" font-size="10.5" font-weight="600" fill="#6B7280">PROGRESSO</text>
+  <text x="1084" y="210" font-size="10.5" font-weight="600" fill="#6B7280">PRAZO</text>
+  <text x="1174" y="210" font-size="10.5" font-weight="600" fill="#6B7280">RESPONSÁVEL</text>
+
+  <!-- Row 1: ETAPA (Subtle distinct stage styling: tinted bg + left accent bar + semibold) -->
+  <rect x="315" y="222" width="944" height="44" fill="#F4F6FA"/>
+  <rect x="315" y="222" width="3" height="44" fill="#475569"/>
+  <line x1="314" y1="266" x2="1260" y2="266" stroke="#E4E6EB"/>
+  <text x="330" y="248" font-size="12" fill="#475569">▾</text>
+  <text x="348" y="248" font-size="12.5" font-weight="700" fill="#0F172A">1. Etapa: Mapeamento de Dados e Inventário</text>
+  <text x="646" y="248" class="mono" font-size="10.5" fill="#64748B">Peso 2</text>
+  <text x="738" y="248" class="mono" font-size="11" fill="#94A3B8">—</text>
+  <circle cx="826" cy="244" r="3.5" fill="#3B82F6"/>
+  <text x="836" y="248" font-size="11.5" font-weight="500" fill="#374151">Em andamento</text>
+  <rect x="952" y="240" width="74" height="7" rx="3.5" fill="#E2E8F0"/>
+  <rect x="952" y="240" width="48" height="7" rx="3.5" fill="#6BBF8E"/>
+  <text x="1032" y="248" class="mono" font-size="11" font-weight="600" fill="#334155">65%</text>
+  <text x="1084" y="248" class="mono" font-size="11" fill="#475569">28/05/2026</text>
+  <text x="1174" y="248" font-size="11.5" fill="#475569">Guilherme</text>
+
+  <!-- Row 2: Task inside Etapa with discreet amber ⚠ impediment icon + 1-click effort tag -->
+  <rect x="315" y="267" width="944" height="42" fill="#FFFFFF"/>
+  <line x1="314" y1="309" x2="1260" y2="309" stroke="#F1F5F9"/>
+  <circle cx="364" cy="288" r="5" fill="none" stroke="#9CA3AF" stroke-width="1.4"/>
+  <text x="378" y="292" font-size="12.5" fill="#111827">Levantar fluxo de dados com área Jurídica</text>
+  <!-- Discreet amber attention icon for open impediment -->
+  <g transform="translate(632, 281)">
+    <path d="M6 1 L11.5 11 H0.5 Z" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-linejoin="round"/>
+    <line x1="6" y1="4.5" x2="6" y2="7.5" stroke="#B45309" stroke-width="1.2"/>
+    <circle cx="6" cy="9.2" r="0.65" fill="#B45309"/>
+  </g>
+  <!-- 1-click discreet effort button -->
+  <rect x="738" y="277" width="52" height="22" rx="3" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="764" y="292" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#334155">G · 8h</text>
+  <circle cx="826" cy="288" r="3.5" fill="#3B82F6"/>
+  <text x="836" y="292" font-size="11.5" fill="#374151">Em andamento</text>
+  <rect x="952" y="285" width="74" height="5" rx="2.5" fill="#E5E7EB"/>
+  <rect x="952" y="285" width="44" height="5" rx="2.5" fill="#86CFA6"/>
+  <text x="1032" y="292" class="mono" font-size="10.5" fill="#6B7280">60%</text>
+  <text x="1084" y="292" class="mono" font-size="11" fill="#4B5563">20/05/2026</text>
+  <text x="1174" y="292" font-size="11.5" fill="#374151">Camila</text>
+
+  <!-- Row 3: Task with open 1-click Effort Picker popover -->
+  <rect x="315" y="310" width="944" height="42" fill="#FAFBFC"/>
+  <line x1="314" y1="352" x2="1260" y2="352" stroke="#F1F5F9"/>
+  <circle cx="364" cy="331" r="5" fill="none" stroke="#9CA3AF" stroke-width="1.4"/>
+  <text x="378" y="335" font-size="12.5" fill="#111827">Validar matriz de bases legais e consentimento</text>
+  <!-- Active Effort Picker Button -->
+  <rect x="738" y="320" width="52" height="22" rx="3" fill="#EFF6FF" stroke="#2563EB"/>
+  <text x="764" y="335" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#1D4ED8">M · 4h</text>
+  <circle cx="826" cy="331" r="3.5" fill="#9CA3AF"/>
+  <text x="836" y="335" font-size="11.5" fill="#374151">Pendente</text>
+  <rect x="952" y="328" width="74" height="5" rx="2.5" fill="#E5E7EB"/>
+  <text x="1032" y="335" class="mono" font-size="10.5" fill="#6B7280">0%</text>
+  <text x="1084" y="335" class="mono" font-size="11" fill="#4B5563">22/05/2026</text>
+  <text x="1174" y="335" font-size="11.5" fill="#374151">Camila</text>
+
+  <!-- Floating 1-click Effort Popover -->
+  <g transform="translate(656, 346)" filter="url(#shadow)">
+    <rect x="0" y="0" width="248" height="74" rx="5" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <text x="10" y="18" font-size="10" font-weight="600" fill="#475569">Esforço estimado (1 clique · horas úteis)</text>
+    <rect x="10" y="26" width="34" height="22" rx="3" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="27" y="40" text-anchor="middle" class="mono" font-size="10" font-weight="600" fill="#374151">PP</text>
+    <rect x="48" y="26" width="34" height="22" rx="3" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="65" y="40" text-anchor="middle" class="mono" font-size="10" font-weight="600" fill="#374151">P</text>
+    <rect x="86" y="26" width="34" height="22" rx="3" fill="#18191C"/>
+    <text x="103" y="40" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#FFFFFF">M</text>
+    <rect x="124" y="26" width="34" height="22" rx="3" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="141" y="40" text-anchor="middle" class="mono" font-size="10" font-weight="600" fill="#374151">G</text>
+    <rect x="162" y="26" width="34" height="22" rx="3" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="179" y="40" text-anchor="middle" class="mono" font-size="10" font-weight="600" fill="#374151">GG</text>
+    <rect x="200" y="26" width="38" height="22" rx="3" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="219" y="40" text-anchor="middle" font-size="9.5" font-weight="600" fill="#374151">Man.</text>
+    <text x="10" y="64" class="mono" font-size="9.5" fill="#6B7280">PP 1h · P 2h · M 4h · G 8h · GG 16h</text>
+  </g>
+
+  <!-- Row 4: Completed Task (dimmed) -->
+  <rect x="315" y="353" width="944" height="42" fill="#FFFFFF"/>
+  <line x1="314" y1="395" x2="1260" y2="395" stroke="#F1F5F9"/>
+  <circle cx="364" cy="374" r="5" fill="#10B981"/>
+  <path d="M361.5 374 L363.2 375.8 L366.8 372" fill="none" stroke="#FFFFFF" stroke-width="1.3"/>
+  <text x="378" y="378" font-size="12.5" fill="#9CA3AF" text-decoration="line-through">Consolidar diagnóstico inicial de privacidade</text>
+  <text x="952" y="378" class="mono" font-size="10.5" fill="#9CA3AF">100%</text>
+  <text x="1084" y="378" class="mono" font-size="11" fill="#9CA3AF">12/05/2026</text>
+  <text x="1174" y="378" font-size="11.5" fill="#9CA3AF">Lucas</text>
+
+  <!-- Row 5: Second ETAPA -->
+  <rect x="315" y="438" width="944" height="44" fill="#F4F6FA"/>
+  <rect x="315" y="438" width="3" height="44" fill="#475569"/>
+  <line x1="314" y1="482" x2="1260" y2="482" stroke="#E4E6EB"/>
+  <text x="330" y="464" font-size="12" fill="#475569">▾</text>
+  <text x="348" y="464" font-size="12.5" font-weight="700" fill="#0F172A">2. Etapa: Políticas, Contratos e Adequação Técnica</text>
+  <text x="676" y="464" class="mono" font-size="10.5" fill="#64748B">Peso 1</text>
+  <text x="738" y="464" class="mono" font-size="11" fill="#94A3B8">—</text>
+  <circle cx="826" cy="460" r="3.5" fill="#3B82F6"/>
+  <text x="836" y="464" font-size="11.5" font-weight="500" fill="#374151">Em andamento</text>
+  <rect x="952" y="456" width="74" height="7" rx="3.5" fill="#E2E8F0"/>
+  <rect x="952" y="456" width="26" height="7" rx="3.5" fill="#6BBF8E"/>
+  <text x="1032" y="464" class="mono" font-size="11" font-weight="600" fill="#334155">35%</text>
+  <text x="1084" y="464" class="mono" font-size="11" fill="#475569">05/06/2026</text>
+  <text x="1174" y="464" font-size="11.5" fill="#475569">Camila</text>
+
+  <!-- Row 6: Task with unestimated effort ("—") -->
+  <rect x="315" y="483" width="944" height="42" fill="#FFFFFF"/>
+  <line x1="314" y1="525" x2="1260" y2="525" stroke="#F1F5F9"/>
+  <circle cx="364" cy="504" r="5" fill="none" stroke="#9CA3AF" stroke-width="1.4"/>
+  <text x="378" y="508" font-size="12.5" fill="#111827">Publicar Política de Privacidade revisada no portal</text>
+  <rect x="738" y="493" width="52" height="22" rx="3" fill="#FFFFFF" stroke="#E2E8F0" stroke-dasharray="2 2"/>
+  <text x="764" y="508" text-anchor="middle" font-size="10" fill="#94A3B8">+ h</text>
+  <circle cx="826" cy="504" r="3.5" fill="#9CA3AF"/>
+  <text x="836" y="508" font-size="11.5" fill="#374151">Pendente</text>
+  <rect x="952" y="501" width="74" height="5" rx="2.5" fill="#E5E7EB"/>
+  <text x="1032" y="508" class="mono" font-size="10.5" fill="#6B7280">0%</text>
+  <text x="1084" y="508" class="mono" font-size="11" fill="#4B5563">02/06/2026</text>
+  <text x="1174" y="508" font-size="11.5" fill="#374151">Lucas</text>
+
+  <!-- Row 7: Milestone -->
+  <rect x="315" y="526" width="944" height="42" fill="#FFFFFF"/>
+  <line x1="314" y1="568" x2="1260" y2="568" stroke="#E4E6EB"/>
+  <polygon points="364,541 370,547 364,553 358,547" fill="#D97706"/>
+  <text x="378" y="551" font-size="12.5" font-weight="600" fill="#111827">Marco: Aprovação do Comitê de Privacidade</text>
+  <rect x="738" y="536" width="52" height="22" rx="3" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="764" y="551" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#334155">P · 2h</text>
+  <circle cx="826" cy="547" r="3.5" fill="#9CA3AF"/>
+  <text x="836" y="551" font-size="11.5" fill="#374151">Pendente</text>
+  <text x="952" y="551" class="mono" font-size="10.5" fill="#6B7280">0%</text>
+  <text x="1084" y="551" class="mono" font-size="11" fill="#4B5563">05/06/2026</text>
+  <text x="1174" y="551" font-size="11.5" fill="#374151">Guilherme</text>
+
+  <!-- Callout Strip at Bottom of Card -->
+  <rect x="330" y="662" width="914" height="58" rx="4" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="346" y="684" font-size="11.5" font-weight="600" fill="#111827">Destaques discretos na Lista em Árvore:</text>
+  <text x="346" y="704" font-size="11" fill="#4B5563">• Círculo colorido identifica o tipo da lista · Status do cronograma discreto na barra superior · Etapas com destaque sutil sobre tarefas · ⚠ sinaliza entrave aberto · Esforço em 1 clique.</text>
+</svg>

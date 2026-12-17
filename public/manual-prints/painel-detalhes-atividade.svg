@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+    <filter id="shadowSm" x="-5%" y="-5%" width="115%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+  <rect width="1280" height="760" fill="#F8F9FB"/>
+
+  <!-- LeftRail -->
+  <rect x="0" y="0" width="58" height="760" fill="#18191C"/>
+  <rect x="15" y="10" width="28" height="28" rx="4" fill="#2563EB"/>
+  <text x="29" y="28.5" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFFFFF">MP</text>
+  <line x1="0" y1="48" x2="58" y2="48" stroke="#272A30"/>
+  <g transform="translate(0, 68)">
+    <rect x="0" y="0" width="58" height="42" fill="#26282D"/>
+    <rect x="55" y="0" width="3" height="42" fill="#3B82F6"/>
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#FFFFFF">Projetos</text>
+  </g>
+  <g transform="translate(0, 114)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Tarefas</text>
+  </g>
+  <g transform="translate(0, 160)">
+    <path d="M29 6.5 L37 19 H21 Z" fill="none" stroke="#9CA3AF" stroke-width="1.5" stroke-linejoin="round"/>
+    <line x1="29" y1="11.5" x2="29" y2="14.8" stroke="#9CA3AF" stroke-width="1.4"/>
+    <circle cx="29" cy="17" r="0.8" fill="#9CA3AF"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Entraves</text>
+  </g>
+
+  <!-- Dimmed Background Workspace -->
+  <rect x="58" y="0" width="702" height="760" fill="#FFFFFF"/>
+  <rect x="58" y="0" width="702" height="48" fill="#FFFFFF"/>
+  <line x1="58" y1="48" x2="760" y2="48" stroke="#E4E6EB"/>
+  <text x="80" y="29" font-size="13" font-weight="600" fill="#111827">Equipe de GRC / Neoconsig / Atualização LGPD</text>
+  <rect x="80" y="74" width="650" height="42" rx="4" fill="#F4F6FA" stroke="#E4E6EB"/>
+  <text x="96" y="100" font-size="12.5" font-weight="700" fill="#0F172A">1. Etapa: Mapeamento de Dados e Inventário</text>
+  <rect x="80" y="124" width="650" height="42" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+  <text x="96" y="150" font-size="12.5" font-weight="600" fill="#1D4ED8">Levantar fluxo de dados com área Jurídica</text>
+  <rect x="80" y="174" width="650" height="42" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="96" y="200" font-size="12.5" fill="#374151">Validar matriz de bases legais e consentimento</text>
+
+  <!-- Callout Card on Left explaining Assume-to-Complete Pop-up -->
+  <g transform="translate(86, 480)" filter="url(#shadowSm)">
+    <rect x="0" y="0" width="520" height="196" rx="5" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <rect x="0" y="0" width="520" height="34" rx="5" fill="#F8FAFC"/>
+    <line x1="0" y1="34" x2="520" y2="34" stroke="#E2E8F0"/>
+    <text x="16" y="22" font-size="11.5" font-weight="700" fill="#111827">Regra limpa do Executor Único (Pop-up sob demanda)</text>
+    <text x="16" y="56" font-size="11.5" fill="#374151">O painel não exibe alertas fixos enquanto você consulta uma tarefa de outro colega.</text>
+    <text x="16" y="74" font-size="11.5" fill="#374151">Somente ao tentar concluir ou encerrar sem ser o executor, surge o diálogo:</text>
+    <rect x="16" y="90" width="488" height="88" rx="4" fill="#FFFBEB" stroke="#FDE68A"/>
+    <text x="30" y="112" font-size="12" font-weight="700" fill="#92400E">Assumir atividade para concluir</text>
+    <text x="30" y="130" font-size="11" fill="#78350F">Esta atividade está atribuída a Camila Ferreira. Deseja assumi-la e marcar como concluída?</text>
+    <rect x="30" y="142" width="160" height="26" rx="4" fill="#18191C"/>
+    <text x="110" y="159" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">Assumir e Concluir</text>
+    <rect x="198" y="142" width="84" height="26" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <text x="240" y="159" text-anchor="middle" font-size="11" fill="#374151">Cancelar</text>
+  </g>
+
+  <rect x="58" y="0" width="702" height="760" fill="#0F172A" fill-opacity="0.10"/>
+
+  <!-- ActionDrawer (Right 520px, x=760..1280) -->
+  <rect x="760" y="0" width="520" height="760" fill="#FFFFFF" filter="url(#shadow)"/>
+  <line x1="760" y1="0" x2="760" y2="760" stroke="#D1D5DB"/>
+
+  <!-- Drawer Header -->
+  <rect x="760" y="0" width="520" height="58" fill="#FFFFFF"/>
+  <line x1="760" y1="58" x2="1280" y2="58" stroke="#E4E6EB"/>
+  <text x="782" y="25" font-size="10.5" font-weight="600" fill="#6B7280">TAREFA · ATUALIZAÇÃO LGPD</text>
+  <text x="782" y="45" font-size="14.5" font-weight="700" fill="#111827">Levantar fluxo de dados com área Jurídica</text>
+  <rect x="1238" y="15" width="26" height="26" rx="4" fill="#F3F4F6"/>
+  <text x="1251" y="33" text-anchor="middle" font-size="13" fill="#4B5563">×</text>
+
+  <!-- Drawer Body: Tab "Registro" (Clean, no spam helper texts!) -->
+  <!-- Status + Priority -->
+  <text x="782" y="80" font-size="11" font-weight="600" fill="#4B5563">Status</text>
+  <rect x="782" y="86" width="228" height="32" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <circle cx="796" cy="102" r="4" fill="#3B82F6"/>
+  <text x="808" y="106" font-size="12" fill="#111827">Em andamento ▾</text>
+
+  <text x="1026" y="80" font-size="11" font-weight="600" fill="#4B5563">Prioridade</text>
+  <rect x="1026" y="86" width="232" height="32" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1038" y="106" font-size="12" fill="#DC2626" font-weight="600">Alta ▾</text>
+
+  <!-- Dates (Clean — NO helper text under Data de finalização) -->
+  <text x="782" y="138" font-size="11" font-weight="600" fill="#4B5563">Data de início</text>
+  <rect x="782" y="144" width="228" height="32" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="794" y="164" class="mono" font-size="12" fill="#111827">15/05/2026</text>
+
+  <text x="1026" y="138" font-size="11" font-weight="600" fill="#4B5563">Data de finalização</text>
+  <rect x="1026" y="144" width="232" height="32" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1038" y="164" class="mono" font-size="12" fill="#111827">20/05/2026</text>
+
+  <!-- Responsável + Alocado com -->
+  <text x="782" y="198" font-size="11" font-weight="600" fill="#4B5563">Responsável (Executor)</text>
+  <rect x="782" y="204" width="228" height="32" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="794" y="224" font-size="12" fill="#111827">Camila Ferreira ▾</text>
+
+  <text x="1026" y="198" font-size="11" font-weight="600" fill="#4B5563">Alocado com</text>
+  <rect x="1026" y="204" width="232" height="32" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1038" y="224" font-size="12" fill="#111827">Jurídico (Externo) ▾</text>
+
+  <!-- NEW: Esforço Estimado (horas úteis) 1-Click Strip -->
+  <rect x="782" y="250" width="476" height="86" rx="4" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="796" y="270" font-size="11.5" font-weight="700" fill="#111827">Esforço estimado (horas úteis)</text>
+  <text x="1244" y="270" text-anchor="end" class="mono" font-size="10.5" fill="#059669">Restante: 6,5h (1,5h reg.)</text>
+
+  <!-- 1-click preset buttons -->
+  <g transform="translate(796, 282)">
+    <rect x="0" y="0" width="66" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <text x="33" y="18" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#374151">PP · 1h</text>
+
+    <rect x="72" y="0" width="66" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <text x="105" y="18" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#374151">P · 2h</text>
+
+    <rect x="144" y="0" width="66" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <text x="177" y="18" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#374151">M · 4h</text>
+
+    <rect x="216" y="0" width="66" height="28" rx="4" fill="#18191C"/>
+    <text x="249" y="18" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#FFFFFF">G · 8h</text>
+
+    <rect x="288" y="0" width="76" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <text x="326" y="18" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#374151">GG · 16h</text>
+
+    <rect x="370" y="0" width="78" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <text x="409" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#374151">Manual</text>
+  </g>
+  <text x="796" y="328" font-size="10" fill="#6B7280">Usado no gráfico de alocação do Painel da Equipe (horas úteis ÷ 8h/dia até o vencimento).</text>
+
+  <!-- Descrição -->
+  <text x="782" y="356" font-size="11" font-weight="600" fill="#4B5563">Descrição</text>
+  <rect x="782" y="362" width="476" height="58" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="794" y="382" font-size="11.5" fill="#374151">Mapear dados pessoais coletados nos contratos com órgãos conveniados e</text>
+  <text x="794" y="400" font-size="11.5" fill="#374151">validar base legal junto ao time jurídico antes da revisão do inventário.</text>
+
+  <!-- Timer + Anexos (Clean, no spam helper text) -->
+  <rect x="782" y="434" width="232" height="58" rx="4" fill="#F9FAFB" stroke="#E4E6EB"/>
+  <text x="794" y="454" font-size="11" font-weight="600" fill="#4B5563">Cronômetro (Timer)</text>
+  <text x="794" y="478" class="mono" font-size="15" font-weight="700" fill="#111827">01:30:00</text>
+  <rect x="928" y="458" width="74" height="24" rx="4" fill="#18191C"/>
+  <text x="965" y="474" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">▶ Iniciar</text>
+
+  <rect x="1026" y="434" width="232" height="58" rx="4" fill="#F9FAFB" stroke="#E4E6EB"/>
+  <text x="1038" y="454" font-size="11" font-weight="600" fill="#4B5563">Anexos</text>
+  <text x="1038" y="476" font-size="11.5" fill="#2563EB">matriz_fluxo_v1.pdf</text>
+  <rect x="1192" y="458" width="54" height="24" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1219" y="474" text-anchor="middle" font-size="10.5" font-weight="600" fill="#374151">+ Anexar</text>
+
+  <!-- Assentamentos Compact Summary -->
+  <rect x="782" y="506" width="476" height="84" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="796" y="528" font-size="11.5" font-weight="600" fill="#111827">Assentamentos (60% concluído)</text>
+  <text x="796" y="550" font-size="11.5" fill="#059669">✓ Coleta de formulários com TI (60%)</text>
+  <text x="796" y="572" font-size="11.5" fill="#374151">○ Validação final com Jurídico (40%)</text>
+
+  <!-- Action Buttons -->
+  <rect x="782" y="612" width="166" height="34" rx="4" fill="#10B981"/>
+  <text x="865" y="633" text-anchor="middle" font-size="12" font-weight="600" fill="#FFFFFF">✓ Concluir Atividade</text>
+  <rect x="958" y="612" width="136" height="34" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1026" y="633" text-anchor="middle" font-size="12" font-weight="500" fill="#374151">Encerrar</text>
+
+  <!-- Tooltip preview over compact bottom icon tabs -->
+  <g transform="translate(1038, 676)" filter="url(#shadowSm)">
+    <rect x="0" y="0" width="84" height="24" rx="4" fill="#18191C"/>
+    <text x="42" y="16" text-anchor="middle" font-size="10.5" font-weight="600" fill="#FFFFFF">Entraves (1)</text>
+  </g>
+
+  <!-- COMPACT 4 BOTTOM ICON TABS (Registro / Comentários / Entraves / Histórico) -->
+  <rect x="760" y="708" width="520" height="52" fill="#F9FAFB"/>
+  <line x1="760" y1="708" x2="1280" y2="708" stroke="#E4E6EB"/>
+
+  <!-- Tab 1: Registro (Active) -->
+  <rect x="772" y="716" width="118" height="36" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+  <rect x="823" y="726" width="16" height="16" rx="2" fill="none" stroke="#1D4ED8" stroke-width="1.6"/>
+  <line x1="827" y1="732" x2="835" y2="732" stroke="#1D4ED8" stroke-width="1.4"/>
+  <line x1="827" y1="736" x2="833" y2="736" stroke="#1D4ED8" stroke-width="1.4"/>
+
+  <!-- Tab 2: Comentários (Icon + count) -->
+  <rect x="898" y="716" width="118" height="36" rx="4" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <path d="M949 727 h14 a2 2 0 0 1 2 2 v8 a2 2 0 0 1-2 2 h-8 l-4 3 v-3 h-2 a2 2 0 0 1-2-2 v-8 a2 2 0 0 1 2-2 z" fill="none" stroke="#4B5563" stroke-width="1.5"/>
+  <rect x="969" y="722" width="16" height="14" rx="3" fill="#E5E7EB"/>
+  <text x="977" y="732" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#374151">2</text>
+
+  <!-- Tab 3: Entraves (Icon + amber count) -->
+  <rect x="1024" y="716" width="118" height="36" rx="4" fill="#FFFFFF" stroke="#FCD34D"/>
+  <path d="M1081 726 L1089 740 H1073 Z" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5" stroke-linejoin="round"/>
+  <line x1="1081" y1="731" x2="1081" y2="735" stroke="#B45309" stroke-width="1.4"/>
+  <rect x="1095" y="722" width="16" height="14" rx="3" fill="#FEF3C7"/>
+  <text x="1103" y="732" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#B45309">1</text>
+
+  <!-- Tab 4: Histórico (Clock Icon) -->
+  <rect x="1150" y="716" width="118" height="36" rx="4" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <circle cx="1209" cy="734" r="7.5" fill="none" stroke="#4B5563" stroke-width="1.5"/>
+  <polyline points="1209,730 1209,734.5 1212.5,736" fill="none" stroke="#4B5563" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

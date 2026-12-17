@@ -18,6 +18,7 @@ import {
   parseDateUTC,
 } from './hierarchy';
 import { getListType, isListIncludedInReports } from './permissions';
+import { resolveImpedimentParty } from './impediments';
 import { getEffectiveItemStatus } from './views';
 
 export const REPORT_LIST_TYPE_LABEL: Record<ListType, string> = {
@@ -127,6 +128,21 @@ export interface ReportListSection {
   delayedItems: ReportActivityRow[];
 }
 
+export interface ReportImpedimentRow {
+  id: string;
+  itemId: string;
+  itemName: string;
+  itemTypeLabel: string;
+  containerName: string;
+  description: string;
+  partyLabel: string;
+  partyType: 'none' | 'internal' | 'external';
+  resolved: boolean;
+  statusLabel: string;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
 export interface OverviewReportData {
   reportType: OverviewReportType;
   scopeKind: 'projeto' | 'equipe';
@@ -136,6 +152,8 @@ export interface OverviewReportData {
   generatedAt: string;
   authorName: string;
   attentionPoints?: string;
+  includeImpediments: boolean;
+  impediments: ReportImpedimentRow[];
   baseline: BaselineReportSummary;
   plannedItems: ReportActivityRow[];
   completedItems: ReportActivityRow[];
@@ -482,6 +500,7 @@ export function buildOverviewReportData(params: {
   authorName: string;
   delayReasons?: Record<string, string>;
   attentionPoints?: string;
+  includeImpediments?: boolean;
 }): OverviewReportData {
   const {
     reportType,
@@ -501,6 +520,7 @@ export function buildOverviewReportData(params: {
     authorName,
     delayReasons = {},
     attentionPoints = '',
+    includeImpediments = false,
   } = params;
 
   const excludedListIds = new Set(
@@ -774,6 +794,40 @@ export function buildOverviewReportData(params: {
     );
   }
 
+  const impediments: ReportImpedimentRow[] = [];
+  if (includeImpediments) {
+    for (const item of reportItems) {
+      const itemImps = item.impediments ?? [];
+      if (itemImps.length === 0) continue;
+      const listName = listsById[item.listId]?.name ?? 'Lista';
+      const projectName = projectsById[item.projectId]?.name ?? 'Projeto';
+      const containerName =
+        scopeKind === 'equipe' ? `${projectName} · ${listName}` : listName;
+      for (const imp of itemImps) {
+        const party = resolveImpedimentParty(imp, usersById);
+        impediments.push({
+          id: imp.id,
+          itemId: item.id,
+          itemName: item.name,
+          itemTypeLabel: ITEM_TYPE_LABEL[item.itemType],
+          containerName,
+          description: imp.description,
+          partyLabel:
+            party.type === 'external' ? `${party.label} (Externo)` : party.label,
+          partyType: party.type,
+          resolved: imp.resolved,
+          statusLabel: imp.resolved ? 'Solucionado' : 'Em aberto',
+          createdAt: imp.createdAt,
+          resolvedAt: imp.resolvedAt ?? undefined,
+        });
+      }
+    }
+    impediments.sort((a, b) => {
+      if (a.resolved !== b.resolved) return a.resolved ? 1 : -1;
+      return (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+    });
+  }
+
   return {
     reportType,
     scopeKind,
@@ -783,6 +837,8 @@ export function buildOverviewReportData(params: {
     generatedAt,
     authorName,
     attentionPoints: attentionPoints.trim() || undefined,
+    includeImpediments,
+    impediments,
     baseline,
     plannedItems,
     completedItems,
@@ -905,6 +961,20 @@ export function buildOverviewReportMarkdown(report: OverviewReportData): string 
       }
     }
 
+    if (report.includeImpediments) {
+      lines.push('## Pendências e Entraves');
+      if (report.impediments.length === 0) {
+        lines.push('- Nenhuma pendência ou entrave registrado para este escopo.');
+      } else {
+        for (const imp of report.impediments) {
+          lines.push(
+            `- [${imp.statusLabel}] **${imp.description}** · Com: ${imp.partyLabel} · Atividade: [${imp.itemTypeLabel}] ${imp.itemName} (${imp.containerName})`
+          );
+        }
+      }
+      lines.push('');
+    }
+
     if (report.attentionPoints) {
       lines.push('## Pontos de Atenção');
       lines.push(report.attentionPoints);
@@ -1003,6 +1073,20 @@ export function buildOverviewReportMarkdown(report: OverviewReportData): string 
         lines.push('');
       }
     }
+  }
+
+  if (report.includeImpediments) {
+    lines.push('## Pendências e Entraves');
+    if (report.impediments.length === 0) {
+      lines.push('- Nenhuma pendência ou entrave registrado para este escopo.');
+    } else {
+      for (const imp of report.impediments) {
+        lines.push(
+          `- [${imp.statusLabel}] **${imp.description}** · Com: ${imp.partyLabel} · Atividade: [${imp.itemTypeLabel}] ${imp.itemName} (${imp.containerName})`
+        );
+      }
+    }
+    lines.push('');
   }
 
   if (report.attentionPoints) {

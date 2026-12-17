@@ -36,8 +36,7 @@ service cloud.firestore {
     }
 
     function isOptId(data, field) {
-      let v = data.get(field, null);
-      return v == null || (v is string && v.size() <= 128 && v.matches('^[a-zA-Z0-9_\\-]+$'));
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= 128 && data[field].matches('^[a-zA-Z0-9_\\-]+$'));
     }
 
     function isNullOrStr(val, maxLen) {
@@ -52,6 +51,11 @@ service cloud.firestore {
     function isOptBool(data, field) {
       let v = data.get(field, null);
       return v == null || v is bool;
+    }
+
+    function isOptList(data, field, maxLen) {
+      let v = data.get(field, null);
+      return v == null || (v is list && v.size() <= maxLen);
     }
 
     function isValidEmail(email) {
@@ -100,6 +104,41 @@ service cloud.firestore {
       return v == null || (v is map && isValidRecurrenceMap(v));
     }
 
+    function isValidEffortNumber(v, minVal, maxVal) {
+      return v is number && v >= minVal && v <= maxVal;
+    }
+
+    function isValidEffortConfigMap(v) {
+      let cKeys = v.keys();
+      return cKeys.hasAll(['PP', 'P', 'M', 'G', 'GG', 'dailyWorkHours', 'idealMinHours', 'idealMaxHours'])
+        && cKeys.hasOnly(['PP', 'P', 'M', 'G', 'GG', 'dailyWorkHours', 'idealMinHours', 'idealMaxHours'])
+        && isValidEffortNumber(v.PP, 0.25, 500)
+        && isValidEffortNumber(v.P, 0.25, 500)
+        && isValidEffortNumber(v.M, 0.25, 500)
+        && isValidEffortNumber(v.G, 0.25, 500)
+        && isValidEffortNumber(v.GG, 0.25, 500)
+        && isValidEffortNumber(v.dailyWorkHours, 1, 24)
+        && isValidEffortNumber(v.idealMinHours, 0, 24)
+        && isValidEffortNumber(v.idealMaxHours, 0, 24)
+        && v.idealMinHours <= v.idealMaxHours
+        && v.idealMaxHours <= v.dailyWorkHours;
+    }
+
+    function isOptEffortConfig(data) {
+      let v = data.get('effortConfig', null);
+      return v == null || (v is map && isValidEffortConfigMap(v));
+    }
+
+    function isOptEffortSize(data) {
+      let v = data.get('effortSize', null);
+      return v == null || (v is string && v in ['PP', 'P', 'M', 'G', 'GG', 'manual']);
+    }
+
+    function isOptEstimatedHours(data) {
+      let v = data.get('estimatedHours', null);
+      return v == null || (v is number && v >= 0 && v <= 2000);
+    }
+
     function isOwner(uid) {
       return isAuthed() && request.auth.uid == uid;
     }
@@ -144,12 +183,14 @@ service cloud.firestore {
     }
 
     function matchesProjectResponsible(m, p) {
-      return ('responsibleUids' in p && request.auth.uid in p.responsibleUids) ||
+      return ('responsibleUids' in p && p.responsibleUids is list && request.auth.uid in p.responsibleUids) ||
         (
           'profileId' in m &&
           m.profileId is string &&
           'memberIds' in p &&
+          p.memberIds is list &&
           'responsibleOperatorIds' in p &&
+          p.responsibleOperatorIds is list &&
           m.profileId in p.memberIds &&
           m.profileId in p.responsibleOperatorIds
         );
@@ -178,7 +219,7 @@ service cloud.firestore {
     function checkGestorOrResponsible(m, tenantId, projectId) {
       return m.status == 'ativo' && (
         m.role == 'gestor' ||
-        isResponsibleOperatorData(m, tenantId, projectId)
+        (m.role == 'operador' && isProjectResponsibleForMember(m, tenantId, projectId))
       );
     }
 
@@ -188,16 +229,21 @@ service cloud.firestore {
     }
 
     function isGestorOrResponsibleOperator(tenantId, projectId) {
-      return isBootstrappedAdmin() || (isAuthed() && hasGestorOrResponsibleMember(tenantId, projectId)) || isAdmin();
+      return isAuthed() && (
+        ('email' in request.auth.token && request.auth.token.email.lower() == 'guilhermeacosta.pf@gmail.com') ||
+        hasGestorOrResponsibleMember(tenantId, projectId) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
     }
 
     function matchesProjectOperatorLink(m, p) {
-      return ('associatedUids' in p && request.auth.uid in p.associatedUids) ||
-        ('responsibleUids' in p && request.auth.uid in p.responsibleUids) ||
+      return ('associatedUids' in p && p.associatedUids is list && request.auth.uid in p.associatedUids) ||
+        ('responsibleUids' in p && p.responsibleUids is list && request.auth.uid in p.responsibleUids) ||
         (
           'profileId' in m &&
           m.profileId is string &&
           'memberIds' in p &&
+          p.memberIds is list &&
           m.profileId in p.memberIds
         );
     }
@@ -309,15 +355,15 @@ service cloud.firestore {
     }
 
     function isWorkItemScheduleUnchanged(newData, oldData) {
-      return newData.listId == oldData.listId
-        && newData.get('parentId', null) == oldData.get('parentId', null)
-        && newData.itemType == oldData.itemType
-        && newData.name == oldData.name
-        && newData.get('weight', null) == oldData.get('weight', null)
-        && newData.get('startDate', null) == oldData.get('startDate', null)
+      return newData.name == oldData.name
         && newData.get('dueDate', null) == oldData.get('dueDate', null)
+        && newData.get('startDate', null) == oldData.get('startDate', null)
         && newData.get('assigneeId', null) == oldData.get('assigneeId', null)
+        && newData.listId == oldData.listId
         && newData.order == oldData.order
+        && newData.get('parentId', null) == oldData.get('parentId', null)
+        && newData.get('weight', null) == oldData.get('weight', null)
+        && newData.itemType == oldData.itemType
         && newData.get('blockedByIds', null) == oldData.get('blockedByIds', null)
         && newData.get('dependencies', null) == oldData.get('dependencies', null)
         && newData.memberUids == oldData.memberUids;
@@ -325,12 +371,12 @@ service cloud.firestore {
 
     function isValidWorkItemUpdateForMember(m, tenantId, newData, oldData) {
       return m.status == 'ativo' && (
+        // Tier 2b: Linked Operador, Assistente, or Gestor operational execution & log edit only (schedule fields locked)
+        (m.role in ['gestor', 'operador', 'assistente'] && isWorkItemScheduleUnchanged(newData, oldData)) ||
         // Tier 1: Gestor full schedule & assignee edit (within same project)
-        (m.role == 'gestor' && isSameProjectList(tenantId, newData.listId, oldData.listId, oldData.projectId)) ||
+        (m.role == 'gestor' && isValidWorkItemSchedule(newData) && isSameProjectList(tenantId, newData.listId, oldData.listId, oldData.projectId)) ||
         // Tier 1b: Project-responsible Operador full schedule & assignee edit (within same project)
-        (m.role == 'operador' && isSameProjectList(tenantId, newData.listId, oldData.listId, oldData.projectId) && isProjectResponsibleForMember(m, tenantId, oldData.projectId)) ||
-        // Tier 2b: Linked Operador or Assistente operational execution & log edit only (schedule fields locked)
-        (m.role in ['operador', 'assistente'] && isWorkItemScheduleUnchanged(newData, oldData))
+        (m.role == 'operador' && isValidWorkItemSchedule(newData) && isSameProjectList(tenantId, newData.listId, oldData.listId, oldData.projectId) && isProjectResponsibleForMember(m, tenantId, oldData.projectId))
       );
     }
 
@@ -386,7 +432,7 @@ service cloud.firestore {
         ])
         && keys.hasOnly([
           'id', 'name', 'slug', 'expiresAt', 'maxOperationUsers', 'maxViewerUsers',
-          'manuallyDisabled', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+          'manuallyDisabled', 'effortConfig', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
         ])
         && data.id == tenantId
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
@@ -395,6 +441,7 @@ service cloud.firestore {
         && data.maxOperationUsers is number && data.maxOperationUsers >= 1 && data.maxOperationUsers <= 1000
         && data.maxViewerUsers is number && data.maxViewerUsers >= 0 && data.maxViewerUsers <= 1000
         && data.manuallyDisabled is bool
+        && isOptEffortConfig(data)
         && isValidId(data.ownerUid)
         && isStringList(data.memberUids, 25)
         && data.createdAt is timestamp
@@ -528,7 +575,8 @@ service cloud.firestore {
         ])
         && keys.hasOnly([
           'id', 'tenantId', 'projectId', 'name', 'description', 'order',
-          'listType', 'versioned', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
+          'listType', 'versioned', 'archived', 'archivedAt', 'archivedBy',
+          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
         ])
         && data.id == listId
         && data.tenantId == tenantId
@@ -538,6 +586,9 @@ service cloud.firestore {
         && data.order is number && data.order >= 0 && data.order <= 10000
         && (!('listType' in data) || data.listType in ['cronograma', 'tarefas_adicionais', 'acoes_extras'])
         && isOptBool(data, 'versioned')
+        && isOptBool(data, 'archived')
+        && isOptStr(data, 'archivedAt', 40)
+        && isOptStr(data, 'archivedBy', 120)
         && isValidId(data.ownerUid)
         && isStringList(data.memberUids, 25)
         && data.createdAt is timestamp
@@ -545,53 +596,64 @@ service cloud.firestore {
     }
 
     function isValidWorkItem(data, tenantId, itemId) {
+      return isValidWorkItemIdentity(data, tenantId, itemId)
+        && isValidWorkItemOperational(data)
+        && isValidWorkItemSchedule(data);
+    }
+
+    function isValidWorkItemIdentity(data, tenantId, itemId) {
+      return data.id == itemId
+        && data.tenantId == tenantId
+        && data.projectId is string && data.projectId.size() <= 128
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkItemOperational(data) {
       let keys = data.keys();
-      return keys.hasAll([
-          'id', 'tenantId', 'listId', 'projectId', 'itemType', 'name',
-          'description', 'checklist', 'priority', 'status', 'completed',
-          'attachments', 'history', 'order',
-          'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
-        ])
-        && keys.hasOnly([
+      return keys.hasOnly([
           'id', 'tenantId', 'listId', 'projectId', 'parentId', 'itemType', 'name',
           'weight', 'startDate', 'dueDate', 'completedDate', 'assigneeId', 'description',
           'checklist', 'breakdownEnabled', 'breakdownItems', 'priority',
-          'status', 'completed', 'attachments', 'timeLogs', 'history', 'order',
+          'status', 'completed', 'attachments', 'timeLogs', 'history', 'comments', 'impediments', 'order',
+          'effortSize', 'estimatedHours',
           'blockedByIds', 'dependencies', 'recurrence', 'mentionedProfileIds', 'mentionedUids',
           'ownerUid', 'memberUids', 'createdAt', 'updatedAt'
         ])
-        && data.id == itemId
-        && data.tenantId == tenantId
-        && isValidId(data.listId)
-        && isValidId(data.projectId)
-        && isOptId(data, 'parentId')
+        && isOptStr(data, 'completedDate', 20)
+        && data.description is string && data.description.size() <= 4000
+        && data.checklist is list && data.checklist.size() <= 50
+        && isOptBool(data, 'breakdownEnabled')
+        && isOptList(data, 'breakdownItems', 50)
+        && data.priority in ['baixa', 'normal', 'alta', 'urgente']
+        && data.status in ['pendente', 'em_andamento', 'revisao', 'concluido', 'encerrado']
+        && data.completed is bool
+        && data.attachments is list && data.attachments.size() <= 30
+        && isOptList(data, 'timeLogs', 80)
+        && data.history is list && data.history.size() <= 200
+        && isOptList(data, 'comments', 150)
+        && isOptList(data, 'impediments', 50)
+        && isOptEffortSize(data)
+        && isOptEstimatedHours(data)
+        && isOptRecurrence(data)
+        && isOptList(data, 'mentionedProfileIds', 25)
+        && isOptList(data, 'mentionedUids', 25);
+    }
+
+    function isValidWorkItemSchedule(data) {
+      return data.listId is string && data.listId.size() <= 128
+        && isOptStr(data, 'parentId', 128)
         && data.itemType in ['etapa', 'tarefa', 'marco']
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 240
         && isOptWeight(data)
         && isOptStr(data, 'startDate', 20)
         && isOptStr(data, 'dueDate', 20)
-        && isOptStr(data, 'completedDate', 20)
-        && isOptId(data, 'assigneeId')
-        && data.description is string && data.description.size() <= 4000
-        && isMapList(data.checklist, 50)
-        && isOptBool(data, 'breakdownEnabled')
-        && isOptMapList(data, 'breakdownItems', 50)
-        && data.priority in ['baixa', 'normal', 'alta', 'urgente']
-        && data.status in ['pendente', 'em_andamento', 'revisao', 'concluido', 'encerrado']
-        && data.completed is bool
-        && isMapList(data.attachments, 30)
-        && isOptMapList(data, 'timeLogs', 80)
-        && isMapList(data.history, 200)
+        && isOptStr(data, 'assigneeId', 128)
         && data.order is number && data.order >= 0 && data.order <= 100000
         && isOptStrList(data, 'blockedByIds', 30)
         && isOptMapList(data, 'dependencies', 30)
-        && isOptRecurrence(data)
-        && isOptStrList(data, 'mentionedProfileIds', 25)
-        && isOptStrList(data, 'mentionedUids', 25)
-        && isValidId(data.ownerUid)
-        && isStringList(data.memberUids, 25)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.memberUids is list && data.memberUids.size() <= 25;
     }
 
     function isValidListTemplate(data, tenantId, templateId) {
@@ -925,8 +987,12 @@ service cloud.firestore {
             isAdmin()
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'slug', 'expiresAt', 'maxOperationUsers',
-              'maxViewerUsers', 'manuallyDisabled', 'memberUids', 'updatedAt'
+              'maxViewerUsers', 'manuallyDisabled', 'effortConfig', 'memberUids', 'updatedAt'
             ])
+          ) ||
+          (
+            isTenantGestor(tenantId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['effortConfig', 'updatedAt'])
           ) ||
           (
             isTenantActiveMember(tenantId)
@@ -1156,7 +1222,8 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'description', 'order', 'listType', 'versioned', 'memberUids', 'updatedAt'
+            'name', 'description', 'order', 'listType', 'versioned',
+            'archived', 'archivedAt', 'archivedBy', 'memberUids', 'updatedAt'
           ])
           && isGestorOrResponsibleOperator(tenantId, existing().projectId);
         allow delete: if isValidId(tenantId) && isValidId(listId) && isGestorOrProjectOperator(tenantId, existing().projectId);
@@ -1174,25 +1241,31 @@ service cloud.firestore {
         allow create: if isValidId(tenantId)
           && isValidId(itemId)
           && isAuthed()
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
           && isValidWorkItem(incoming(), tenantId, itemId)
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
           && (
             isGestorOrResponsibleOperator(tenantId, incoming().projectId) ||
-            canCreateRecurringWorkItem(tenantId, incoming())
+            canCreateRecurringWorkItem(tenantId, request.resource.data)
           )
-          && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(incoming().projectId))
-          && exists(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(incoming().listId));
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/projects/$(request.resource.data.projectId))
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/lists/$(request.resource.data.listId));
         allow update: if isValidId(tenantId)
           && isValidId(itemId)
           && isAuthed()
-          && isWorkItemImmutableUnchanged(incoming(), existing())
-          && incoming().updatedAt == request.time
-          && isValidWorkItem(incoming(), tenantId, itemId)
+          && isWorkItemImmutableUnchanged(request.resource.data, resource.data)
+          && request.resource.data.updatedAt == request.time
+          && isValidWorkItemOperational(request.resource.data)
           && (
-            isBootstrappedAdmin() ||
-            canUpdateWorkItem(tenantId, incoming(), existing()) ||
-            exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+            (
+              ('email' in request.auth.token && request.auth.token.email.lower() == 'guilhermeacosta.pf@gmail.com') &&
+              (isWorkItemScheduleUnchanged(request.resource.data, resource.data) || isValidWorkItemSchedule(request.resource.data))
+            ) ||
+            canUpdateWorkItem(tenantId, request.resource.data, resource.data) ||
+            (
+              exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+              (isWorkItemScheduleUnchanged(request.resource.data, resource.data) || isValidWorkItemSchedule(request.resource.data))
+            )
           );
         allow delete: if isValidId(tenantId)
           && isValidId(itemId)

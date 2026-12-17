@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Archive,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -53,6 +54,7 @@ import {
 import { ITEM_TYPE_LABEL, todayISOString } from '../utils/format';
 import { AssigneePicker, AssistantWorkloadHint } from './AssigneePicker';
 import { DateInputBR } from './DateInputBR';
+import { ListTypeIcon } from './ListTypeIcon';
 import { MentionTextarea } from './MentionTextarea';
 
 export type ModalState =
@@ -64,6 +66,7 @@ export type ModalState =
   | { kind: 'delete-project'; projectId: string }
   | { kind: 'create-list'; projectId: string }
   | { kind: 'edit-list'; listId: string }
+  | { kind: 'archive-list'; listId: string }
   | { kind: 'delete-list'; listId: string }
   | {
       kind: 'create-item';
@@ -126,6 +129,9 @@ interface CreateModalsProps {
     listType: ListType;
     versioned: boolean;
   }) => void;
+  onArchiveList?: (listId: string) => void;
+  onRequestArchiveList?: (listId: string) => void;
+  canArchiveList?: (list: TaskList) => boolean;
   onDeleteList?: (listId: string) => void;
   onRequestDeleteList?: (listId: string) => void;
   canDeleteList?: (list: TaskList) => boolean;
@@ -165,6 +171,9 @@ export function CreateModals({
   onDeleteProject,
   onCreateList,
   onUpdateList,
+  onArchiveList,
+  onRequestArchiveList,
+  canArchiveList,
   onDeleteList,
   onRequestDeleteList,
   canDeleteList,
@@ -180,6 +189,8 @@ export function CreateModals({
     modal.kind === 'delete-project' ? projects.find((p) => p.id === modal.projectId) : undefined;
   const editingList =
     modal.kind === 'edit-list' ? lists.find((l) => l.id === modal.listId) : undefined;
+  const archivingList =
+    modal.kind === 'archive-list' ? lists.find((l) => l.id === modal.listId) : undefined;
   const deletingList =
     modal.kind === 'delete-list' ? lists.find((l) => l.id === modal.listId) : undefined;
 
@@ -187,6 +198,7 @@ export function CreateModals({
   if (modal.kind === 'edit-project' && !editingProject) return null;
   if (modal.kind === 'delete-project' && !deletingProject) return null;
   if (modal.kind === 'edit-list' && !editingList) return null;
+  if (modal.kind === 'archive-list' && !archivingList) return null;
   if (modal.kind === 'delete-list' && !deletingList) return null;
 
   return (
@@ -252,12 +264,38 @@ export function CreateModals({
           <EditListForm
             key={editingList.id}
             list={editingList}
+            canArchive={Boolean(!editingList.archived && canArchiveList?.(editingList) && onRequestArchiveList)}
+            onRequestArchive={
+              onRequestArchiveList ? () => onRequestArchiveList(editingList.id) : undefined
+            }
             canDelete={Boolean(canDeleteList?.(editingList) && onRequestDeleteList)}
             onRequestDelete={
               onRequestDeleteList ? () => onRequestDeleteList(editingList.id) : undefined
             }
             onClose={onClose}
             onSubmit={(data) => onUpdateList?.(data)}
+          />
+        )}
+        {modal.kind === 'archive-list' && archivingList && (
+          <ArchiveListConfirm
+            list={archivingList}
+            project={projects.find((p) => p.id === archivingList.projectId)}
+            pendingCount={
+              items.filter(
+                (i) =>
+                  i.listId === archivingList.id &&
+                  !(progressMap?.[i.id]?.isCompleted ?? i.completed)
+              ).length
+            }
+            completedCount={
+              items.filter(
+                (i) =>
+                  i.listId === archivingList.id &&
+                  Boolean(progressMap?.[i.id]?.isCompleted ?? i.completed)
+              ).length
+            }
+            onClose={onClose}
+            onConfirm={() => onArchiveList?.(archivingList.id)}
           />
         )}
         {modal.kind === 'delete-list' && deletingList && (
@@ -1065,6 +1103,68 @@ function DeleteListConfirm({
   );
 }
 
+function ArchiveListConfirm({
+  list,
+  project,
+  pendingCount,
+  completedCount,
+  onClose,
+  onConfirm,
+}: {
+  list: TaskList;
+  project: Project | undefined;
+  pendingCount: number;
+  completedCount: number;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div>
+      <ModalHeader title="Arquivar Lista" onClose={onClose} />
+      <div className="p-4 space-y-2.5 text-[12px] text-[#374151] dark:text-[#CBD5E1]">
+        <p>
+          Deseja arquivar a lista{' '}
+          <strong className="text-[#111827] dark:text-[#F1F5F9]">{list.name}</strong>
+          {project ? ` do projeto ${project.name}` : ''}?
+        </p>
+        <div className="p-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px] space-y-1.5 text-[11px] leading-relaxed">
+          <p>
+            • As <strong>{pendingCount}</strong> atividade(s) pendente(s), comentários, menções,
+            entraves e registros desta lista deixarão de aparecer em todas as visualizações e
+            relatórios.
+          </p>
+          <p>
+            • As <strong>{completedCount}</strong> operação(ões) já concluída(s) continuarão
+            registradas no histórico de atividades feitas.
+          </p>
+          <p>
+            • Apenas o papel administrativo do projeto poderá consultar a lista arquivada e
+            desarquivá-la quando precisar.
+          </p>
+        </div>
+      </div>
+      <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-1.5 text-[12px] border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          data-testid="confirm-archive-list-btn"
+          onClick={onConfirm}
+          className="px-3 py-1.5 text-[12px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+        >
+          <Archive className="w-3.5 h-3.5" />
+          <span>Arquivar Lista</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const LIST_TYPE_OPTIONS: Array<{
   value: ListType;
   label: string;
@@ -1128,7 +1228,10 @@ function ListTypeSelector({
                   : 'border-[#E4E6EB] dark:border-[#252C38] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F9FAFB] dark:hover:bg-[#202632]'
               }`}
             >
-              <span className="text-[12px] font-semibold">{opt.label}</span>
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <ListTypeIcon listType={opt.value} size="md" showTitle={false} />
+                <span className="text-[12px] font-semibold">{opt.label}</span>
+              </span>
               <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">{opt.tag}</span>
             </button>
           );
@@ -1494,12 +1597,16 @@ function CreateListForm({
 
 function EditListForm({
   list,
+  canArchive = false,
+  onRequestArchive,
   canDelete = false,
   onRequestDelete,
   onClose,
   onSubmit,
 }: {
   list: TaskList;
+  canArchive?: boolean;
+  onRequestArchive?: () => void;
   canDelete?: boolean;
   onRequestDelete?: () => void;
   onClose: () => void;
@@ -1557,7 +1664,18 @@ function EditListForm({
         <ListTypeSelector value={listType} onChange={setListType} idPrefix="edit-list" />
       </div>
       <div className="px-4 py-3 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] flex items-center justify-between gap-2 shrink-0">
-        <div>
+        <div className="flex items-center gap-1.5">
+          {canArchive && onRequestArchive && (
+            <button
+              type="button"
+              data-testid="edit-list-archive-btn"
+              onClick={onRequestArchive}
+              className="px-2.5 py-1.5 text-[12px] font-medium text-[#4B5563] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] flex items-center gap-1.5 cursor-pointer"
+            >
+              <Archive className="w-3.5 h-3.5" />
+              <span>Arquivar</span>
+            </button>
+          )}
           {canDelete && onRequestDelete && (
             <button
               type="button"

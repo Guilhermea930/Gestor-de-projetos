@@ -16,7 +16,7 @@ export interface MentionContextPreview {
   actorName: string;
   timestamp: string;
   snippet: string;
-  source: 'history' | 'description';
+  source: 'comment' | 'history' | 'description';
 }
 
 export function normalizeMentionToken(raw: string): string {
@@ -188,10 +188,13 @@ export function extractMentionedUsers(text: string, users: User[]): User[] {
 
 /**
  * Aggregates mentioned profile IDs and Firebase UIDs for a WorkItem across its stored
- * arrays, description, and history entries.
+ * arrays and comment entries (somente Comentários geram novas menções).
  */
 export function collectWorkItemMentions(
-  item: Pick<WorkItem, 'description' | 'history' | 'mentionedProfileIds' | 'mentionedUids'>,
+  item: Pick<
+    WorkItem,
+    'comments' | 'description' | 'history' | 'mentionedProfileIds' | 'mentionedUids'
+  >,
   users: User[],
   resolveUserUid?: (profileId: string) => string | null
 ): { mentionedProfileIds: string[]; mentionedUids: string[] } {
@@ -210,14 +213,9 @@ export function collectWorkItemMentions(
     }
   }
 
-  const texts: string[] = [];
-  if (item.description) texts.push(item.description);
-  for (const entry of item.history ?? []) {
-    if (entry.detail) texts.push(entry.detail);
-  }
-
-  for (const t of texts) {
-    for (const user of extractMentionedUsers(t, users)) {
+  for (const comment of item.comments ?? []) {
+    if (!comment.text) continue;
+    for (const user of extractMentionedUsers(comment.text, users)) {
       profileIds.add(user.id);
     }
   }
@@ -236,7 +234,10 @@ export function collectWorkItemMentions(
 }
 
 export function isUserMentionedInItem(
-  item: Pick<WorkItem, 'description' | 'history' | 'mentionedProfileIds' | 'mentionedUids'>,
+  item: Pick<
+    WorkItem,
+    'comments' | 'description' | 'history' | 'mentionedProfileIds' | 'mentionedUids'
+  >,
   user: Pick<User, 'id' | 'uid' | 'name' | 'initials' | 'role' | 'status'>,
   allUsers?: User[]
 ): boolean {
@@ -244,11 +245,11 @@ export function isUserMentionedInItem(
   if (user.uid && item.mentionedUids?.includes(user.uid)) return true;
 
   const candidateList = allUsers && allUsers.length > 0 ? allUsers : [user as User];
-  if (item.description && extractMentionedUsers(item.description, candidateList).some((u) => u.id === user.id)) {
-    return true;
-  }
-  for (const entry of item.history ?? []) {
-    if (entry.detail && extractMentionedUsers(entry.detail, candidateList).some((u) => u.id === user.id)) {
+  for (const comment of item.comments ?? []) {
+    if (
+      comment.text &&
+      extractMentionedUsers(comment.text, candidateList).some((u) => u.id === user.id)
+    ) {
       return true;
     }
   }
@@ -256,32 +257,53 @@ export function isUserMentionedInItem(
 }
 
 export function findLatestMentionContext(
-  item: Pick<WorkItem, 'description' | 'history'>,
+  item: Pick<
+    WorkItem,
+    'comments' | 'description' | 'history' | 'mentionedProfileIds' | 'mentionedUids'
+  >,
   user: User,
   allUsers: User[]
 ): MentionContextPreview | null {
   const candidates = allUsers.length > 0 ? allUsers : [user];
-  for (const entry of item.history ?? []) {
-    if (!entry.detail) continue;
-    const mentioned = extractMentionedUsers(entry.detail, candidates);
+  for (const comment of item.comments ?? []) {
+    if (!comment.text) continue;
+    const mentioned = extractMentionedUsers(comment.text, candidates);
     if (mentioned.some((u) => u.id === user.id)) {
       return {
-        actorName: entry.actorName,
-        timestamp: entry.timestamp,
-        snippet: entry.detail.trim().slice(0, 220),
-        source: 'history',
+        actorName: comment.actorName,
+        timestamp: comment.timestamp,
+        snippet: comment.text.trim().slice(0, 220),
+        source: 'comment',
       };
     }
   }
-  if (item.description) {
-    const mentioned = extractMentionedUsers(item.description, candidates);
-    if (mentioned.some((u) => u.id === user.id)) {
-      return {
-        actorName: 'Descrição da atividade',
-        timestamp: '',
-        snippet: item.description.trim().slice(0, 220),
-        source: 'description',
-      };
+  // Fallback somente para itens legados já marcados com menção antes da separação
+  const hasLegacyStoredMention =
+    Boolean(item.mentionedProfileIds?.includes(user.id)) ||
+    Boolean(user.uid && item.mentionedUids?.includes(user.uid));
+  if (hasLegacyStoredMention) {
+    for (const entry of item.history ?? []) {
+      if (!entry.detail) continue;
+      const mentioned = extractMentionedUsers(entry.detail, candidates);
+      if (mentioned.some((u) => u.id === user.id)) {
+        return {
+          actorName: entry.actorName,
+          timestamp: entry.timestamp,
+          snippet: entry.detail.trim().slice(0, 220),
+          source: 'history',
+        };
+      }
+    }
+    if (item.description) {
+      const mentioned = extractMentionedUsers(item.description, candidates);
+      if (mentioned.some((u) => u.id === user.id)) {
+        return {
+          actorName: 'Descrição da atividade',
+          timestamp: '',
+          snippet: item.description.trim().slice(0, 220),
+          source: 'description',
+        };
+      }
     }
   }
   return null;

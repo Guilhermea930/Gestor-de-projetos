@@ -30,6 +30,8 @@ export function cloneProjectItemsSnapshot(
       breakdownItems: (i.breakdownItems ?? []).map((b) => ({ ...b })),
       attachments: i.attachments.map((a) => ({ ...a })),
       history: i.history.map((h) => ({ ...h })),
+      comments: (i.comments ?? []).map((c) => ({ ...c })),
+      impediments: (i.impediments ?? []).map((imp) => ({ ...imp })),
       blockedByIds: [...(i.blockedByIds ?? [])],
       dependencies: (i.dependencies ?? []).map((d) => ({ ...d })),
     }));

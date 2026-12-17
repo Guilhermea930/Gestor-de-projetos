@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Diamond, FileDown, Printer, X } from 'lucide-react';
+import { AlertTriangle, Diamond, FileDown, Printer, X } from 'lucide-react';
 import type {
   ComputedProgress,
   Project,
@@ -26,6 +26,7 @@ interface ExecutiveStatusReportModalProps {
   governance?: ProjectScheduleGovernance;
   authorName: string;
   referenceDateISO: string;
+  canIncludeImpediments?: boolean;
   onClose: () => void;
 }
 
@@ -41,11 +42,18 @@ export function ExecutiveStatusReportModal({
   governance,
   authorName,
   referenceDateISO,
+  canIncludeImpediments = true,
   onClose,
 }: ExecutiveStatusReportModalProps) {
   const [executiveNotes, setExecutiveNotes] = useState('');
+  const [includeImpediments, setIncludeImpediments] = useState(false);
   const [generatedAt] = useState(() => nowTimestamp());
   const [snapshotNowMs] = useState(() => Date.now());
+
+  const totalImpedimentsCount = useMemo(
+    () => projectItems.reduce((acc, it) => acc + (it.impediments?.length ?? 0), 0),
+    [projectItems]
+  );
 
   useEffect(() => {
     const handleKey = (ev: KeyboardEvent) => {
@@ -72,6 +80,7 @@ export function ExecutiveStatusReportModal({
         generatedAt,
         nowMs: snapshotNowMs,
         executiveNotes,
+        includeImpediments: canIncludeImpediments && includeImpediments,
       }),
     [
       project,
@@ -88,6 +97,8 @@ export function ExecutiveStatusReportModal({
       generatedAt,
       snapshotNowMs,
       executiveNotes,
+      canIncludeImpediments,
+      includeImpediments,
     ]
   );
 
@@ -155,14 +166,28 @@ export function ExecutiveStatusReportModal({
           </div>
         </div>
 
-        {/* Comentário executivo opcional (oculto na impressão; seu conteúdo entra no documento abaixo) */}
-        <div className="px-5 py-3 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] shrink-0 print:hidden">
-          <label
-            htmlFor="executive-status-notes"
-            className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8] mb-1"
-          >
-            Considerações Executivas / Próximos Passos (opcional — incluído no PDF e impressão)
-          </label>
+        {/* Comentário executivo e opções (ocultos na impressão; seu conteúdo entra no documento abaixo) */}
+        <div className="px-5 py-3 bg-white dark:bg-[#161B22] border-b border-[#E4E6EB] dark:border-[#252C38] shrink-0 print:hidden space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="executive-status-notes"
+              className="block text-[11px] font-medium text-[#4B5563] dark:text-[#94A3B8]"
+            >
+              Considerações Executivas / Próximos Passos (opcional — incluído no PDF e impressão)
+            </label>
+            {canIncludeImpediments && (
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  data-testid="executive-include-impediments-checkbox"
+                  checked={includeImpediments}
+                  onChange={(e) => setIncludeImpediments(e.target.checked)}
+                  className="w-3.5 h-3.5 accent-[#18191C] rounded-[2px] cursor-pointer"
+                />
+                <span>Incluir pendências e entraves ({totalImpedimentsCount})</span>
+              </label>
+            )}
+          </div>
           <textarea
             id="executive-status-notes"
             rows={2}
@@ -539,6 +564,66 @@ export function ExecutiveStatusReportModal({
               )}
             </section>
           </div>
+
+          {/* Pendências e Entraves (opcional) */}
+          {report.includeImpediments && (
+            <section
+              data-testid="executive-impediments-section"
+              className="space-y-2"
+            >
+              <h3 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-[#D97706] dark:text-[#FBBF24]" />
+                <span>Pendências e Entraves ({report.impediments.length})</span>
+              </h3>
+              {report.impediments.length === 0 ? (
+                <p className="text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
+                  Nenhuma pendência ou entrave registrado neste projeto.
+                </p>
+              ) : (
+                <div className="overflow-x-auto border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]">
+                  <table className="w-full text-left border-collapse text-[12px]">
+                    <thead>
+                      <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                        <th className="px-3 py-2 font-medium w-[110px]">Situação</th>
+                        <th className="px-3 py-2 font-medium">Pendência / Entrave</th>
+                        <th className="px-3 py-2 font-medium w-[170px]">Com quem ocorreu</th>
+                        <th className="px-3 py-2 font-medium w-[220px]">Atividade / Lista</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F3F5] dark:divide-[#1E2430]">
+                      {report.impediments.map((imp) => (
+                        <tr key={`${imp.itemId}:${imp.id}`}>
+                          <td
+                            className={`px-3 py-2 font-medium whitespace-nowrap ${
+                              imp.resolved
+                                ? 'text-[#16A34A] dark:text-[#4ADE80]'
+                                : 'text-[#D97706] dark:text-[#FBBF24]'
+                            }`}
+                          >
+                            {imp.statusLabel}
+                          </td>
+                          <td className="px-3 py-2 text-[#111827] dark:text-[#F1F5F9]">
+                            {imp.description}
+                          </td>
+                          <td className="px-3 py-2 text-[#4B5563] dark:text-[#94A3B8]">
+                            {imp.partyLabel}
+                          </td>
+                          <td className="px-3 py-2 text-[#4B5563] dark:text-[#94A3B8]">
+                            <span className="font-medium text-[#111827] dark:text-[#F1F5F9]">
+                              [{imp.itemTypeLabel}] {imp.itemName}
+                            </span>
+                            <div className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
+                              {imp.listName}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </div>
     </div>

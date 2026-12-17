@@ -30,6 +30,7 @@ export interface TeamMemberCompletedActivity {
   projectName: string;
   completionDateISO: string | null;
   dedicatedSeconds: number;
+  archivedList?: boolean;
 }
 
 export interface TeamMemberExecutionRow {
@@ -135,8 +136,10 @@ export function resolveTeamPeriodWindow(
 
 export function computeTeamExecutionPanel(params: {
   team: Team;
+  teams?: Team[];
   projects: Project[];
   items: WorkItem[];
+  archivedCompletedItems?: WorkItem[];
   progressMap: Record<string, ComputedProgress>;
   users: User[];
   activity: ActivityEntry[];
@@ -147,8 +150,10 @@ export function computeTeamExecutionPanel(params: {
 }): TeamExecutionPanelData {
   const {
     team,
+    teams,
     projects,
     items,
+    archivedCompletedItems = [],
     progressMap,
     users,
     activity,
@@ -158,18 +163,31 @@ export function computeTeamExecutionPanel(params: {
     nowMs = Date.now(),
   } = params;
 
+  const scopeTeams = teams && teams.length > 0 ? teams : [team];
+  const scopeTeamIds = new Set(scopeTeams.map((t) => t.id));
   const window = resolveTeamPeriodWindow(preset, referenceDateISO);
-  const teamProjects = projects.filter((p) => p.teamId === team.id);
+  const teamProjects = projects.filter((p) => scopeTeamIds.has(p.teamId));
   const teamProjectIds = new Set(teamProjects.map((p) => p.id));
   const projectsById = Object.fromEntries(teamProjects.map((p) => [p.id, p]));
   const teamItems = items.filter((i) => teamProjectIds.has(i.projectId));
+  const archivedTeamCompletedItems = archivedCompletedItems.filter((i) =>
+    teamProjectIds.has(i.projectId)
+  );
 
   const usersById = Object.fromEntries(users.map((u) => [u.id, u]));
-  const memberIdSet = new Set<string>(team.memberIds);
+  const memberIdSet = new Set<string>();
+  for (const tm of scopeTeams) {
+    for (const uid of tm.memberIds) memberIdSet.add(uid);
+  }
   for (const p of teamProjects) {
     for (const uid of p.memberIds) memberIdSet.add(uid);
   }
   for (const item of teamItems) {
+    if (item.assigneeId && usersById[item.assigneeId]) {
+      memberIdSet.add(item.assigneeId);
+    }
+  }
+  for (const item of archivedTeamCompletedItems) {
     if (item.assigneeId && usersById[item.assigneeId]) {
       memberIdSet.add(item.assigneeId);
     }
@@ -250,6 +268,46 @@ export function computeTeamExecutionPanel(params: {
         if (matchesDueFilter(item.dueDate, 'overdue', referenceDateISO)) {
           row.overdueCount += 1;
         }
+      }
+    } else if (completedInWindow) {
+      unassignedExecutedInPeriod += 1;
+    }
+  }
+
+  // Operações já concluídas de listas arquivadas permanecem no histórico de entregas feitas,
+  // sem somar pendências, atrasos ou itens ativos em aberto.
+  for (const item of archivedTeamCompletedItems) {
+    const prog = progressMap[item.id];
+    const isCompleted = prog?.isCompleted ?? item.completed;
+    if (!isCompleted) continue;
+    const completionDateISO = getItemCompletionDateISO(item, true, activity);
+    const completedInWindow = isInWindow(completionDateISO);
+
+    const itemDedicated = getTotalDedicatedSeconds(item.timeLogs, nowMs);
+    totalDedicatedSeconds += itemDedicated;
+
+    for (const log of item.timeLogs ?? []) {
+      const bucket = memberBuckets.get(log.userId);
+      if (bucket) {
+        const secs = Math.max(0, Math.round(log.accumulatedSeconds || 0));
+        bucket.dedicatedSecondsTotal += secs;
+      }
+    }
+
+    if (item.assigneeId && memberBuckets.has(item.assigneeId)) {
+      const row = memberBuckets.get(item.assigneeId)!;
+      if (completedInWindow) {
+        row.executedInPeriodCount += 1;
+        row.completedActivitiesInPeriod.push({
+          id: item.id,
+          kind: 'project',
+          title: item.name,
+          projectId: item.projectId,
+          projectName: projectsById[item.projectId]?.name ?? 'Projeto',
+          completionDateISO,
+          dedicatedSeconds: itemDedicated,
+          archivedList: true,
+        });
       }
     } else if (completedInWindow) {
       unassignedExecutedInPeriod += 1;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, AtSign, Check, CheckSquare, Diamond, Lock, Paperclip, UserPlus } from 'lucide-react';
+import { AlertTriangle, ArrowRight, AtSign, Check, CheckSquare, Diamond, Lock, Paperclip, UserPlus } from 'lucide-react';
 import type {
   ComputedProgress,
   Project,
@@ -19,10 +19,13 @@ import { findLatestMentionContext } from '../domain/mentions';
 import {
   canAssumeItem,
   canToggleCompletion,
+  canViewImpediments,
   isProjectVisibleToUser,
 } from '../domain/permissions';
+import { getImpedimentTooltipSummary, hasOpenImpediments } from '../domain/impediments';
 import { formatDurationCompact, getTotalDedicatedSeconds } from '../domain/timeTracking';
 import { getEffectiveItemStatus } from '../domain/views';
+import { AssumeToCompleteModal } from './AssumeToCompleteModal';
 import { MentionHighlightedText } from './MentionTextarea';
 import {
   ITEM_TYPE_LABEL,
@@ -80,6 +83,7 @@ export function ConsolidatedTasksView({
   onOpenItem,
 }: ConsolidatedTasksViewProps) {
   const [referenceNowMs] = useState<number>(() => Date.now());
+  const [assumePromptItem, setAssumePromptItem] = useState<WorkItem | null>(null);
   const { itemsById: allById, childrenMap: allChildrenMap } = buildTreeMaps(allItems);
   const allUsersList = useMemo(() => Object.values(usersById), [usersById]);
   const hasSearchQuery = searchQuery.trim().length > 0;
@@ -194,7 +198,7 @@ export function ConsolidatedTasksView({
           {displayedItems.length === 0 ? (
             <div className="p-8 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
               {isMentionsTab
-                ? 'Você ainda não foi mencionado(a) em nenhuma atividade. Quando alguém usar @usuário na descrição ou movimentações, a atividade aparecerá aqui.'
+                ? 'Você ainda não foi mencionado(a) em nenhuma atividade. Quando alguém usar @usuário nos comentários, a atividade aparecerá aqui.'
                 : 'Nenhuma tarefa encontrada para o escopo e filtros selecionados.'}
             </div>
           ) : (
@@ -242,42 +246,52 @@ export function ConsolidatedTasksView({
                   >
                   <div className="min-w-0 pr-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      {currentUser.role !== 'visualizador' && (
-                        <button
-                          type="button"
-                          disabled={!allowComplete}
-                          onClick={() => onToggleComplete(item.id)}
-                          title={
-                            !prog.isCompleted && depSummary.isFinishBlocked
-                              ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                              : !prog.isCompleted && checklistBlock.blocked
-                                ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
-                                : !isExecutor
-                                  ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                      {currentUser.role !== 'visualizador' && (() => {
+                        const canPromptAssume =
+                          !isExecutor && allowAssume && (prog.isCompleted || !isFinishBlocked);
+                        return (
+                          <button
+                            type="button"
+                            disabled={!allowComplete && !canPromptAssume}
+                            onClick={() => {
+                              if (!isExecutor) {
+                                if (allowAssume) {
+                                  setAssumePromptItem(item);
+                                }
+                                return;
+                              }
+                              onToggleComplete(item.id);
+                            }}
+                            title={
+                              !prog.isCompleted && depSummary.isFinishBlocked
+                                ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
+                                : !prog.isCompleted && checklistBlock.blocked
+                                  ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
                                   : undefined
-                          }
-                          aria-label={
-                            !prog.isCompleted && isFinishBlocked
-                              ? `${item.name} bloqueada para conclusão`
-                              : `Concluir ${item.name}`
-                          }
-                          className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 ${
-                            prog.isCompleted
-                              ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                              : isFinishBlocked
-                                ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
-                                : allowComplete
-                                  ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
-                                  : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
-                          }`}
-                        >
-                          {prog.isCompleted ? (
-                            <Check className="w-3 h-3 stroke-[2.5]" />
-                          ) : isFinishBlocked ? (
-                            <Lock className="w-2.5 h-2.5" />
-                          ) : null}
-                        </button>
-                      )}
+                            }
+                            aria-label={
+                              !prog.isCompleted && isFinishBlocked
+                                ? `${item.name} bloqueada para conclusão`
+                                : `Concluir ${item.name}`
+                            }
+                            className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                              prog.isCompleted
+                                ? 'bg-[#16A34A] border-[#16A34A] text-white cursor-pointer'
+                                : isFinishBlocked
+                                  ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
+                                  : allowComplete || canPromptAssume
+                                    ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
+                                    : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
+                            }`}
+                          >
+                            {prog.isCompleted ? (
+                              <Check className="w-3 h-3 stroke-[2.5]" />
+                            ) : isFinishBlocked ? (
+                              <Lock className="w-2.5 h-2.5" />
+                            ) : null}
+                          </button>
+                        );
+                      })()}
 
                       {item.itemType === 'marco' && (
                         <Diamond className="w-3 h-3 text-[#B45309] dark:text-[#FCD34D] shrink-0" />
@@ -295,6 +309,16 @@ export function ConsolidatedTasksView({
                       >
                         {item.name}
                       </button>
+                      {canViewImpediments(currentUser.role) && hasOpenImpediments(item) && (
+                        <span
+                          data-testid={`consolidated-impediment-indicator-${item.id}`}
+                          title={getImpedimentTooltipSummary(item)}
+                          aria-label={getImpedimentTooltipSummary(item)}
+                          className="inline-flex items-center text-[#D97706]/80 dark:text-[#FBBF24]/80 shrink-0"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                        </span>
+                      )}
                       {dedicatedSeconds > 0 && (
                         <span
                           data-testid={`consolidated-completed-time-${item.id}`}
@@ -469,6 +493,18 @@ export function ConsolidatedTasksView({
         )}
         </div>
       </div>
+
+      {assumePromptItem && (
+        <AssumeToCompleteModal
+          itemName={assumePromptItem.name}
+          canAssume={
+            canAssumeItem(currentUser.role, projectsById[assumePromptItem.projectId], currentUser) &&
+            assumePromptItem.assigneeId !== currentUser.id
+          }
+          onAssume={() => onAssumeItem(assumePromptItem.id)}
+          onClose={() => setAssumePromptItem(null)}
+        />
+      )}
     </div>
   );
 }

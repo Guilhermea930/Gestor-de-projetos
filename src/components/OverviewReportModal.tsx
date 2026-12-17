@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Check,
   Copy,
@@ -45,6 +46,7 @@ interface OverviewReportModalProps {
   activity: ActivityEntry[];
   referenceDateISO: string;
   authorName: string;
+  canIncludeImpediments?: boolean;
 }
 
 const REPORT_TYPE_OPTIONS: {
@@ -97,6 +99,7 @@ export function OverviewReportModal({
   activity,
   referenceDateISO,
   authorName,
+  canIncludeImpediments = true,
 }: OverviewReportModalProps) {
   const [step, setStep] = useState<'configure' | 'preview'>('configure');
   const [reportType, setReportType] = useState<OverviewReportType>('completo');
@@ -107,6 +110,7 @@ export function OverviewReportModal({
   );
   const [customEndISO, setCustomEndISO] = useState<string>(referenceDateISO);
   const [delayReasons, setDelayReasons] = useState<Record<string, string>>({});
+  const [includeImpediments, setIncludeImpediments] = useState(false);
   const [hasAttentionPoints, setHasAttentionPoints] = useState(false);
   const [attentionPoints, setAttentionPoints] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -115,6 +119,11 @@ export function OverviewReportModal({
     null
   );
   const [copied, setCopied] = useState(false);
+
+  const totalImpedimentsInScope = useMemo(
+    () => items.reduce((acc, it) => acc + (it.impediments?.length ?? 0), 0),
+    [items]
+  );
 
   const resolvedPeriod = useMemo(
     () =>
@@ -145,6 +154,7 @@ export function OverviewReportModal({
         authorName,
         delayReasons,
         attentionPoints: hasAttentionPoints ? attentionPoints : '',
+        includeImpediments: canIncludeImpediments && includeImpediments,
       }),
     [
       reportType,
@@ -164,6 +174,8 @@ export function OverviewReportModal({
       delayReasons,
       hasAttentionPoints,
       attentionPoints,
+      canIncludeImpediments,
+      includeImpediments,
     ]
   );
 
@@ -214,6 +226,7 @@ export function OverviewReportModal({
       authorName,
       delayReasons,
       attentionPoints: hasAttentionPoints ? attentionPoints : '',
+      includeImpediments: canIncludeImpediments && includeImpediments,
     });
     setGeneratedReport(finalized);
     setStep('preview');
@@ -554,6 +567,30 @@ export function OverviewReportModal({
             ) : (
               <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3.5 py-2.5 rounded-[2px] text-[12px] text-[#4B5563] dark:text-[#94A3B8]">
                 Nenhuma atividade em atraso identificada para este período.
+              </div>
+            )}
+
+            {/* Pendências e entraves (opcional — apenas para perfis com acesso) */}
+            {canIncludeImpediments && (
+              <div className="border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] p-3.5 rounded-[2px]">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    id="report-impediments-checkbox"
+                    data-testid="report-impediments-checkbox"
+                    type="checkbox"
+                    checked={includeImpediments}
+                    onChange={(e) => setIncludeImpediments(e.target.checked)}
+                    className="mt-0.5 w-3.5 h-3.5 accent-[#18191C] rounded-[2px] cursor-pointer"
+                  />
+                  <div>
+                    <span className="block text-[12px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
+                      Incluir pendências e entraves no relatório ({totalImpedimentsInScope})
+                    </span>
+                    <span className="block text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                      Anexa os registros de entraves das atividades com situação e parte envolvida.
+                    </span>
+                  </div>
+                </label>
               </div>
             )}
 
@@ -1673,6 +1710,66 @@ export function OverviewReportModal({
                         </div>
                       );
                     })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* PENDÊNCIAS E ENTRAVES (OPCIONAL) */}
+            {generatedReport.includeImpediments && (
+              <section
+                data-testid="report-impediments-preview"
+                className="space-y-2"
+              >
+                <h2 className="text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9] flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-[#D97706] dark:text-[#FBBF24]" />
+                  <span>Pendências e Entraves ({generatedReport.impediments.length})</span>
+                </h2>
+                {generatedReport.impediments.length === 0 ? (
+                  <p className="text-[12px] text-[#6B7280] dark:text-[#94A3B8] border border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] px-3 py-2 rounded-[2px]">
+                    Nenhuma pendência ou entrave registrado para este escopo.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto border border-[#E4E6EB] dark:border-[#252C38] rounded-[2px]">
+                    <table className="w-full text-left border-collapse text-[12px]">
+                      <thead>
+                        <tr className="bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                          <th className="px-3 py-2 font-medium w-[110px]">Situação</th>
+                          <th className="px-3 py-2 font-medium">Pendência / Entrave</th>
+                          <th className="px-3 py-2 font-medium w-[170px]">Com quem ocorreu</th>
+                          <th className="px-3 py-2 font-medium w-[230px]">Atividade / Origem</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F1F3F5] dark:divide-[#1E2430]">
+                        {generatedReport.impediments.map((imp) => (
+                          <tr key={`${imp.itemId}:${imp.id}`}>
+                            <td
+                              className={`px-3 py-2 font-medium whitespace-nowrap ${
+                                imp.resolved
+                                  ? 'text-[#15803D] dark:text-[#86EFAC]'
+                                  : 'text-[#B45309] dark:text-[#FBBF24]'
+                              }`}
+                            >
+                              {imp.statusLabel}
+                            </td>
+                            <td className="px-3 py-2 text-[#111827] dark:text-[#F1F5F9]">
+                              {imp.description}
+                            </td>
+                            <td className="px-3 py-2 text-[#4B5563] dark:text-[#94A3B8]">
+                              {imp.partyLabel}
+                            </td>
+                            <td className="px-3 py-2 text-[#4B5563] dark:text-[#94A3B8]">
+                              <span className="font-medium text-[#111827] dark:text-[#F1F5F9]">
+                                [{imp.itemTypeLabel}] {imp.itemName}
+                              </span>
+                              <div className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
+                                {imp.containerName}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </section>

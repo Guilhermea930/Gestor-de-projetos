@@ -36,12 +36,18 @@ import {
 } from './config';
 import {
   BLUEPRINT_LIMITS,
+  compactWorkItemForCreate,
   makeInviteDocId,
   resolveDocumentAccessUids,
   resolveListTypeForPayload,
   sanitizeBreakdownItemsForFirestore,
+  sanitizeCommentsForFirestore,
   sanitizeDependenciesForFirestore,
+  sanitizeEffortConfigForFirestore,
+  sanitizeEffortSizeForFirestore,
+  sanitizeEstimatedHoursForFirestore,
   sanitizeId,
+  sanitizeImpedimentsForFirestore,
   sanitizeMemberUids,
   sanitizeOptionalIsoDate,
   sanitizeRecurrenceForFirestore,
@@ -86,6 +92,8 @@ import type {
   UserNotification,
   WorkDependency,
   WorkItem,
+  WorkItemComment,
+  WorkItemImpediment,
   WorkItemRecurrence,
 } from '../types/pm';
 import { buildInviteAccessUrl } from '../domain/inviteLink';
@@ -777,6 +785,12 @@ export function subscribeTenantsForUser(
           maxOperationUsers: Number(raw.maxOperationUsers ?? 1),
           maxViewerUsers: Number(raw.maxViewerUsers ?? 0),
           manuallyDisabled: Boolean(raw.manuallyDisabled),
+          effortConfig:
+            raw.effortConfig && typeof raw.effortConfig === 'object'
+              ? sanitizeEffortConfigForFirestore(
+                  raw.effortConfig as Partial<NonNullable<Tenant['effortConfig']>>
+                )
+              : undefined,
           createdAt: typeof raw.expiresAt === 'string' ? raw.expiresAt : '2026-11-26',
         });
         const resolvedMeta = {
@@ -1170,6 +1184,9 @@ export function subscribeTenantWorkspace(
           order: Number(data.order ?? 0),
           listType,
           versioned: listType === 'cronograma',
+          archived: Boolean(data.archived),
+          archivedAt: typeof data.archivedAt === 'string' && data.archivedAt ? data.archivedAt : null,
+          archivedBy: typeof data.archivedBy === 'string' && data.archivedBy ? data.archivedBy : null,
         };
       })
     );
@@ -1217,7 +1234,17 @@ export function subscribeTenantWorkspace(
             ? (data.timeLogs as WorkItem['timeLogs'])
             : [],
           history: Array.isArray(data.history) ? (data.history as WorkItem['history']) : [],
+          comments: Array.isArray(data.comments)
+            ? sanitizeCommentsForFirestore(data.comments as WorkItemComment[])
+            : [],
+          impediments: Array.isArray(data.impediments)
+            ? sanitizeImpedimentsForFirestore(data.impediments as WorkItemImpediment[])
+            : [],
           order: Number(data.order ?? 0),
+          effortSize: sanitizeEffortSizeForFirestore(data.effortSize as WorkItem['effortSize']),
+          estimatedHours: sanitizeEstimatedHoursForFirestore(
+            typeof data.estimatedHours === 'number' ? data.estimatedHours : null
+          ),
           blockedByIds: syncedDeps.blockedByIds,
           dependencies: syncedDeps.dependencies,
           recurrence:
@@ -1622,6 +1649,22 @@ export async function updateTenantRulesInFirestore(
       clean.maxViewerUsers = Math.min(1000, Math.max(0, Math.floor(patch.maxViewerUsers)));
     if (patch.manuallyDisabled !== undefined) clean.manuallyDisabled = patch.manuallyDisabled;
     await updateDoc(doc(db, 'tenants', tenantId), clean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateTenantEffortConfigInFirestore(
+  tenantId: string,
+  effortConfig: NonNullable<Tenant['effortConfig']>
+) {
+  const cleanTenantId = sanitizeId(tenantId);
+  const path = `tenants/${cleanTenantId}`;
+  try {
+    await updateDoc(doc(db, 'tenants', cleanTenantId), {
+      effortConfig: sanitizeEffortConfigForFirestore(effortConfig),
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -2342,6 +2385,31 @@ export async function updateTaskListInFirestore(
       order: serialized.order,
       listType: serialized.listType,
       versioned: serialized.versioned,
+      archived: serialized.archived,
+      archivedAt: serialized.archivedAt,
+      archivedBy: serialized.archivedBy,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function setTaskListArchivedInFirestore(params: {
+  tenantId: string;
+  listId: string;
+  archived: boolean;
+  archivedAt?: string | null;
+  archivedBy?: string | null;
+}) {
+  const cleanTenantId = sanitizeId(params.tenantId);
+  const cleanListId = sanitizeId(params.listId);
+  const path = `tenants/${cleanTenantId}/lists/${cleanListId}`;
+  try {
+    await updateDoc(doc(db, 'tenants', cleanTenantId, 'lists', cleanListId), {
+      archived: Boolean(params.archived),
+      archivedAt: params.archived && params.archivedAt ? params.archivedAt.slice(0, 40) : null,
+      archivedBy: params.archived && params.archivedBy ? params.archivedBy.slice(0, 120) : null,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -2415,7 +2483,12 @@ async function safeInspectDoc(
   docRef: ReturnType<typeof doc>
 ): Promise<InspectedDocResult> {
   try {
-    const snap = await getDoc(docRef);
+    let snap;
+    try {
+      snap = await getDocFromServer(docRef);
+    } catch {
+      snap = await getDoc(docRef);
+    }
     return {
       readable: true,
       exists: snap.exists(),
@@ -2488,7 +2561,7 @@ export async function createWorkItemInFirestore(
 
   const writeItemDoc = () =>
     setDoc(doc(db, 'tenants', cleanTenantId, 'items', cleanItemId), {
-      ...serialized,
+      ...compactWorkItemForCreate(serialized),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -2613,7 +2686,9 @@ export async function createWorkItemsBatchInFirestore(
       for (const item of items) {
         const cleanItemId = sanitizeId(item.id);
         batch.set(doc(db, 'tenants', cleanTenantId, 'items', cleanItemId), {
-          ...serializeWorkItem(item, cleanTenantId, access.ownerUid, access.memberUids),
+          ...compactWorkItemForCreate(
+            serializeWorkItem(item, cleanTenantId, access.ownerUid, access.memberUids)
+          ),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -2867,25 +2942,28 @@ export async function updateWorkItemsBatchInFirestore(
       };
     });
 
+    const diagnosticPayload = {
+      error: finalError instanceof Error ? finalError.message : String(finalError),
+      rawTenantId: tenantId,
+      cleanTenantId,
+      targetPath: path,
+      isAdmin,
+      memberDoc: memberDoc.readable
+        ? {
+            exists: memberDoc.exists,
+            role: memberDoc.data?.role,
+            status: memberDoc.data?.status,
+            profileId: memberDoc.data?.profileId ?? null,
+            ownerUid: memberDoc.data?.ownerUid,
+            inviteId: memberDoc.data?.inviteId,
+          }
+        : memberDoc,
+      itemEvaluations,
+    };
+    const firstEval = itemEvaluations[0];
     console.error(
-      '[MainProject][Firestore][updateWorkItemsBatch] Falha na avaliação das regras:',
-      JSON.stringify({
-        error: finalError instanceof Error ? finalError.message : String(finalError),
-        rawTenantId: tenantId,
-        cleanTenantId,
-        targetPath: path,
-        memberDoc: memberDoc.readable
-          ? {
-              exists: memberDoc.exists,
-              role: memberDoc.data?.role,
-              status: memberDoc.data?.status,
-              profileId: memberDoc.data?.profileId ?? null,
-              ownerUid: memberDoc.data?.ownerUid,
-              inviteId: memberDoc.data?.inviteId,
-            }
-          : memberDoc,
-        itemEvaluations,
-      })
+      `[MainProject][Firestore][updateWorkItemsBatch] Diagnóstico: path=${path} verdict=${firstEval?.ruleEvaluation.ruleVerdict ?? 'unknown'} role=${String(memberDoc.data?.role ?? 'none')} status=${String(memberDoc.data?.status ?? 'none')} patchKeys=[${(firstEval?.patchKeys ?? []).join(',')}] failedChecks=[${(firstEval?.ruleEvaluation.failedChecks ?? []).join(' | ')}]`,
+      diagnosticPayload
     );
     const firstHint = itemEvaluations
       .map((ev) => formatRuleEvaluationDiagnosticHint(ev.ruleEvaluation))

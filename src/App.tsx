@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Building2,
   CheckSquare,
   Clock,
@@ -18,6 +19,7 @@ import type {
   DailyDigestConfig,
   DailyDigestDispatchLog,
   DependencyType,
+  EffortConfig,
   FilterState,
   ItemStatus,
   ItemType,
@@ -40,6 +42,7 @@ import type {
   UserNotification,
   WorkDependency,
   WorkItem,
+  WorkItemComment,
 } from './types/pm';
 import {
   addBlockingLink,
@@ -58,10 +61,16 @@ import {
   reconcileAncestorCompletion,
   reconcileChecklistMutation,
   resolveBreakdownCompletionTransition,
+  resolveOpenImpedimentsOnItem,
   toggleWorkItemCompletion,
   type MovePosition,
 } from './domain/hierarchy';
 import { hasUserRunningTimer } from './domain/timeTracking';
+import {
+  getMissingEffortItemsForUser,
+  isValidEffortSize,
+  normalizeEffortConfig,
+} from './domain/effortAllocation';
 import {
   applyBulkDelete,
   applyBulkMoveToList,
@@ -73,11 +82,14 @@ import {
 } from './domain/planning';
 import {
   ROLE_METADATA,
+  canAccessImpedimentsPanel,
+  canAddComment,
   canAddManualHistory,
   canAssumeItem,
   canBeAssignedToTask,
   canCreateItems,
   canCreateItemsInList,
+  canArchiveProjectLists,
   canDeleteItems,
   canDeleteProjectLists,
   canDeleteTemplates,
@@ -166,6 +178,8 @@ import { SuperAdminTenantsView } from './components/SuperAdminTenantsView';
 import { TenantUsersView, type InviteActionOutcome } from './components/TenantUsersView';
 import { DailyDigestModal } from './components/DailyDigestModal';
 import { PersonalDemandsView } from './components/PersonalDemandsView';
+import { ImpedimentsPanelView } from './components/ImpedimentsPanelView';
+import { MissingEffortReminderModal } from './components/MissingEffortReminderModal';
 import { UserManualView } from './components/UserManualView';
 import {
   InviteAccountMismatchScreen,
@@ -207,6 +221,7 @@ import {
   resetTenantUserBindingsInFirestore,
   saveActiveTenantPreference,
   saveDailyDigestConfigInFirestore,
+  setTaskListArchivedInFirestore,
   subscribeAllTenantRosters,
   subscribeTenantsForUser,
   subscribeTenantWorkspace,
@@ -218,6 +233,7 @@ import {
   updateTaskListInFirestore,
   updateTeamInFirestore,
   updateTemplateInFirestore,
+  updateTenantEffortConfigInFirestore,
   updateTenantRulesInFirestore,
   updateTenantUserRoleInFirestore,
   updateTenantUserStatusInFirestore,
@@ -331,6 +347,8 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [lists, setLists] = useState<TaskList[]>([]);
   const [items, setItemsRaw] = useState<WorkItem[]>([]);
+  const [hydratedItemsTenantId, setHydratedItemsTenantId] = useState<string | null>(null);
+  const [missingEffortModalIds, setMissingEffortModalIds] = useState<string[] | null>(null);
   const itemsRef = useRef<WorkItem[]>(items);
   itemsRef.current = items;
   const [templates, setTemplates] = useState<ListTemplate[]>([]);
@@ -662,6 +680,7 @@ export default function App() {
             ? itemsPersisterRef.current.mergeWithServerSnapshot(subscribedTenantId, deduplicated)
             : deduplicated;
           setItems(merged, 'onItems');
+          setHydratedItemsTenantId(subscribedTenantId);
         },
         onTemplates: (nextTemplates) => {
           if (!session.isCurrent()) return;
@@ -1203,6 +1222,10 @@ export default function App() {
   const activeTenant = activeWorkspaceTenantId
     ? tenants.find((t) => t.id === activeWorkspaceTenantId)
     : tenants.find((t) => t.id === subscribedTenantId);
+  const activeEffortConfig = useMemo(
+    () => normalizeEffortConfig(activeTenant?.effortConfig),
+    [activeTenant?.effortConfig]
+  );
   const isTenantBlocked =
     currentUser.role !== 'superadmin' &&
     Boolean(activeTenant) &&
@@ -1311,7 +1334,11 @@ export default function App() {
   const tenantProjects = useMemo(
     () =>
       activeWorkspaceTenantId
-        ? projects.filter((p) => p.tenantId === activeWorkspaceTenantId)
+        ? projects
+            .filter((p) => p.tenantId === activeWorkspaceTenantId)
+            .sort((a, b) =>
+              a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base', numeric: true })
+            )
         : [],
     [projects, activeWorkspaceTenantId]
   );
@@ -1329,9 +1356,29 @@ export default function App() {
     [lists, activeWorkspaceTenantId]
   );
 
+  const archivedListIds = useMemo(
+    () => new Set(tenantLists.filter((l) => Boolean(l.archived)).map((l) => l.id)),
+    [tenantLists]
+  );
+
+  const activeTenantLists = useMemo(
+    () => tenantLists.filter((l) => !l.archived),
+    [tenantLists]
+  );
+
   const tenantItems = useMemo(
     () => items.filter((i) => tenantProjectIds.has(i.projectId)),
     [items, tenantProjectIds]
+  );
+
+  const archivedItemIds = useMemo(
+    () => new Set(tenantItems.filter((i) => archivedListIds.has(i.listId)).map((i) => i.id)),
+    [tenantItems, archivedListIds]
+  );
+
+  const activeTenantItems = useMemo(
+    () => tenantItems.filter((i) => !archivedListIds.has(i.listId)),
+    [tenantItems, archivedListIds]
   );
 
   const tenantTemplates = useMemo(
@@ -1436,7 +1483,7 @@ export default function App() {
     activeSection !== 'tenants' &&
     workspaceActor.role !== 'visualizador' &&
     workspaceActor.role !== 'superadmin' &&
-    !hasUserRunningTimer(tenantItems, workspaceActor.id);
+    !hasUserRunningTimer(activeTenantItems, workspaceActor.id);
 
   const getProjectGovernance = (projectId: string): ProjectScheduleGovernance =>
     scheduleGovernances[projectId] ?? createInitialScheduleGovernance(projectId);
@@ -1521,16 +1568,67 @@ export default function App() {
 
   const progressMap = useMemo(() => computeAllProgress(tenantItems), [tenantItems]);
 
+  const archivedCompletedTenantItems = useMemo(
+    () =>
+      tenantItems.filter(
+        (i) => archivedListIds.has(i.listId) && (progressMap[i.id]?.isCompleted ?? i.completed)
+      ),
+    [tenantItems, archivedListIds, progressMap]
+  );
+
+  useEffect(() => {
+    if (
+      !activeWorkspaceTenantId ||
+      hydratedItemsTenantId !== activeWorkspaceTenantId ||
+      isTenantBlocked ||
+      workspaceActor.role !== 'operador'
+    ) {
+      return;
+    }
+    const storageKey = `effort_reminder_seen:${activeWorkspaceTenantId}:${workspaceActor.id}`;
+    try {
+      if (window.sessionStorage.getItem(storageKey) === '1') {
+        return;
+      }
+    } catch {
+      // sessionStorage pode estar indisponível em contextos restritos
+    }
+    const missing = getMissingEffortItemsForUser({
+      items: activeTenantItems,
+      projectsById,
+      user: workspaceActor,
+      progressMap,
+      effortConfig: activeEffortConfig,
+    });
+    if (missing.length > 0) {
+      try {
+        window.sessionStorage.setItem(storageKey, '1');
+      } catch {
+        // noop
+      }
+      setMissingEffortModalIds(missing.map((it) => it.id));
+    }
+  }, [
+    activeWorkspaceTenantId,
+    hydratedItemsTenantId,
+    isTenantBlocked,
+    workspaceActor,
+    activeTenantItems,
+    projectsById,
+    progressMap,
+    activeEffortConfig,
+  ]);
+
   const assignedProjectIdsForAssistente = useMemo(() => {
     if (workspaceActor.role !== 'assistente') return [];
     const set = new Set<string>();
-    for (const item of tenantItems) {
+    for (const item of activeTenantItems) {
       if (item.assigneeId === workspaceActor.id) {
         set.add(item.projectId);
       }
     }
     return Array.from(set);
-  }, [workspaceActor.role, workspaceActor.id, tenantItems]);
+  }, [workspaceActor.role, workspaceActor.id, activeTenantItems]);
 
   const visibleProjects = useMemo(() => {
     const assignedSet = new Set(assignedProjectIdsForAssistente);
@@ -1781,7 +1879,13 @@ export default function App() {
     ) {
       return;
     }
-    const toggledItems = toggleWorkItemCompletion(prevSnapshot, itemId, nextCompleted, todayISO);
+    const impedimentResolveMeta = {
+      resolvedAt: nowTimestamp(),
+      resolvedByName: workspaceActor.name,
+    };
+    const toggledItems = toggleWorkItemCompletion(prevSnapshot, itemId, nextCompleted, todayISO, {
+      impedimentResolveMeta,
+    });
     const { nextItems, spawnedItems } = nextCompleted
       ? applyRecurrenceSpawns(prevSnapshot, toggledItems, [itemId])
       : { nextItems: toggledItems, spawnedItems: [] };
@@ -1833,20 +1937,30 @@ export default function App() {
       if (depSummary.isFinishBlocked || getChecklistCompletionBlock(itemId, prevSnapshot).blocked) {
         return;
       }
+      const impedimentResolveMeta = {
+        resolvedAt: nowTimestamp(),
+        resolvedByName: workspaceActor.name,
+      };
       const toggledItems = !target.completed
-        ? toggleWorkItemCompletion(prevSnapshot, itemId, true, todayISO)
+        ? toggleWorkItemCompletion(prevSnapshot, itemId, true, todayISO, {
+            impedimentResolveMeta,
+          })
         : reconcileAncestorCompletion(
             prevSnapshot.map((it) =>
               it.id === itemId
-                ? {
-                    ...it,
-                    status: 'concluido' as const,
-                    completedDate: it.completedDate ?? todayISO,
-                  }
+                ? resolveOpenImpedimentsOnItem(
+                    {
+                      ...it,
+                      status: 'concluido' as const,
+                      completedDate: it.completedDate ?? todayISO,
+                    },
+                    impedimentResolveMeta
+                  )
                 : it
             ),
             [target.parentId],
-            todayISO
+            todayISO,
+            impedimentResolveMeta
           );
       const { nextItems, spawnedItems } = !target.completed
         ? applyRecurrenceSpawns(prevSnapshot, toggledItems, [itemId])
@@ -2052,6 +2166,25 @@ export default function App() {
       return;
     }
 
+    if (
+      patch.effortSize !== undefined &&
+      patch.effortSize !== null &&
+      !isValidEffortSize(patch.effortSize)
+    ) {
+      return;
+    }
+
+    if (
+      patch.estimatedHours !== undefined &&
+      patch.estimatedHours !== null &&
+      (typeof patch.estimatedHours !== 'number' ||
+        !Number.isFinite(patch.estimatedHours) ||
+        patch.estimatedHours < 0 ||
+        patch.estimatedHours > 2000)
+    ) {
+      return;
+    }
+
     const touchesOperational =
       patch.status !== undefined ||
       patch.priority !== undefined ||
@@ -2059,7 +2192,9 @@ export default function App() {
       patch.completed !== undefined ||
       patch.completedDate !== undefined ||
       patch.timeLogs !== undefined ||
-      patch.recurrence !== undefined;
+      patch.recurrence !== undefined ||
+      patch.effortSize !== undefined ||
+      patch.estimatedHours !== undefined;
     if (
       touchesOperational &&
       !canEditOperationalFields(
@@ -2109,18 +2244,6 @@ export default function App() {
     }
 
     const normalizedPatch: Partial<WorkItem> = { ...patch };
-    if (patch.description !== undefined) {
-      const mergedMentions = collectWorkItemMentions(
-        {
-          ...target,
-          description: patch.description,
-        },
-        tenantUsers,
-        resolveUserUid
-      );
-      normalizedPatch.mentionedProfileIds = mergedMentions.mentionedProfileIds;
-      normalizedPatch.mentionedUids = mergedMentions.mentionedUids;
-    }
     if (resultingItemType !== 'tarefa' && (target.recurrence || normalizedPatch.recurrence)) {
       normalizedPatch.recurrence = null;
     }
@@ -2146,6 +2269,10 @@ export default function App() {
     });
     const finalPatch = breakdownTransition.patch;
 
+    const impedimentResolveMeta = {
+      resolvedAt: nowTimestamp(),
+      resolvedByName: workspaceActor.name,
+    };
     let baseNextItems: WorkItem[];
     if (finalPatch.completed !== undefined && finalPatch.completed !== target.completed) {
       const merged = prevSnapshot.map((it) =>
@@ -2153,16 +2280,22 @@ export default function App() {
       );
       baseNextItems = toggleWorkItemCompletion(merged, itemId, finalPatch.completed, todayISO, {
         syncBreakdownItems: !breakdownTransition.autoReopened,
+        impedimentResolveMeta,
       });
     } else {
-      const mapped = prevSnapshot.map((it) =>
-        it.id === itemId ? { ...it, ...finalPatch } : it
-      );
+      const completesItem = finalPatch.status === 'concluido' || finalPatch.completed === true;
+      const mapped = prevSnapshot.map((it) => {
+        if (it.id !== itemId) return it;
+        const mergedItem = { ...it, ...finalPatch };
+        return completesItem
+          ? resolveOpenImpedimentsOnItem(mergedItem, impedimentResolveMeta)
+          : mergedItem;
+      });
       baseNextItems =
         finalPatch.status !== undefined ||
         finalPatch.breakdownItems !== undefined ||
         finalPatch.breakdownEnabled !== undefined
-          ? reconcileAncestorCompletion(mapped, [target.parentId], todayISO)
+          ? reconcileAncestorCompletion(mapped, [target.parentId], todayISO, impedimentResolveMeta)
           : mapped;
     }
 
@@ -2202,7 +2335,7 @@ export default function App() {
       persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
     }
 
-    // Emit notifications for reassignment and newly added @mentions in description
+    // Emit notifications for reassignment
     if (activeWorkspaceTenantId && firebaseUser) {
       const pendingNotifs: UserNotification[] = [];
       const stamp = nowTimestamp();
@@ -2230,27 +2363,6 @@ export default function App() {
           });
           if (asgNotif) pendingNotifs.push(asgNotif);
         }
-      }
-      if (patch.description !== undefined && patch.description !== target.description) {
-        const mentionNotifs = buildMentionNotifications({
-          tenantId: activeWorkspaceTenantId,
-          actor: workspaceActor,
-          actorUid: firebaseUser.uid,
-          text: patch.description,
-          previousText: target.description,
-          users: tenantUsers,
-          resolveUserUid,
-          item: {
-            id: target.id,
-            name: patch.name ?? target.name,
-            projectId: target.projectId,
-            listId: target.listId,
-          },
-          project: projectsById[target.projectId],
-          source: 'description',
-          timestamp: stamp,
-        });
-        pendingNotifs.push(...mentionNotifs);
       }
       if (pendingNotifs.length > 0) {
         dispatchNotifications(pendingNotifs);
@@ -2598,6 +2710,10 @@ export default function App() {
       itemId,
       isFinishBlocked: false,
       todayISO,
+      impedimentResolveMeta: {
+        resolvedAt: nowTimestamp(),
+        resolvedByName: workspaceActor.name,
+      },
     });
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleAddChecklist');
@@ -2653,6 +2769,10 @@ export default function App() {
       itemId,
       isFinishBlocked,
       todayISO,
+      impedimentResolveMeta: {
+        resolvedAt: nowTimestamp(),
+        resolvedByName: workspaceActor.name,
+      },
     });
     const { nextItems, spawnedItems } = autoCompleted
       ? applyRecurrenceSpawns(prevSnapshot, reconciledItems, [itemId])
@@ -2713,6 +2833,10 @@ export default function App() {
       itemId,
       isFinishBlocked,
       todayISO,
+      impedimentResolveMeta: {
+        resolvedAt: nowTimestamp(),
+        resolvedByName: workspaceActor.name,
+      },
     });
     const { nextItems, spawnedItems } = autoCompleted
       ? applyRecurrenceSpawns(prevSnapshot, reconciledItems, [itemId])
@@ -2854,7 +2978,8 @@ export default function App() {
     const nextItems = reconcileAncestorCompletion(
       movedItems,
       [dragged.parentId, movedDragged?.parentId],
-      todayISO
+      todayISO,
+      { resolvedAt: nowTimestamp(), resolvedByName: workspaceActor.name }
     );
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleMoveWorkItem');
@@ -2978,13 +3103,46 @@ export default function App() {
     ) {
       return;
     }
+    if (
+      !canAddManualHistory(
+        workspaceActor.role,
+        target,
+        workspaceActor.id,
+        projectsById[target.projectId]
+      )
+    ) {
+      return;
+    }
+
+    logActivity(
+      'Movimentação',
+      trimmed,
+      target.projectId,
+      target.id,
+      prevSnapshot,
+      prevSnapshot
+    );
+  };
+
+  const handleAddComment = (itemId: string, text: string) => {
+    if (isTenantBlocked) return;
+    const prevSnapshot = itemsRef.current;
+    const target = prevSnapshot.find((i) => i.id === itemId);
+    const trimmed = text.trim();
+    if (
+      !target ||
+      !trimmed ||
+      !canMutateTenantProject(workspaceActor, projectsById[target.projectId], isTenantBlocked)
+    ) {
+      return;
+    }
     const isMentionedInItem = isUserMentionedInItem(target, workspaceActor, tenantUsers);
     const canPostAsMentioned =
       workspaceActor.role !== 'visualizador' &&
       workspaceActor.role !== 'superadmin' &&
       isMentionedInItem;
     if (
-      !canAddManualHistory(
+      !canAddComment(
         workspaceActor.role,
         target,
         workspaceActor.id,
@@ -2995,43 +3153,41 @@ export default function App() {
       return;
     }
 
+    const stamp = nowTimestamp();
+    const newComment: WorkItemComment = {
+      id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: stamp,
+      actorId: workspaceActor.id,
+      actorName: workspaceActor.name,
+      text: trimmed.slice(0, 1000),
+    };
+    const nextComments = [newComment, ...(target.comments ?? [])].slice(0, 150);
     const updatedMentions = collectWorkItemMentions(
       {
         ...target,
-        history: [
-          {
-            id: 'probe',
-            timestamp: '',
-            actorId: workspaceActor.id,
-            actorName: workspaceActor.name,
-            action: 'Movimentação',
-            detail: trimmed,
-          },
-          ...target.history,
-        ],
+        comments: nextComments,
       },
       tenantUsers,
       resolveUserUid
     );
 
-    const baseWithMentions = prevSnapshot.map((it) =>
+    const nextItems = prevSnapshot.map((it) =>
       it.id === itemId
         ? {
             ...it,
+            comments: nextComments,
             mentionedProfileIds: updatedMentions.mentionedProfileIds,
             mentionedUids: updatedMentions.mentionedUids,
           }
         : it
     );
 
-    logActivity(
-      'Movimentação',
-      trimmed,
-      target.projectId,
-      target.id,
-      baseWithMentions,
-      prevSnapshot
-    );
+    itemsRef.current = nextItems;
+    setItems(nextItems, 'handleAddComment');
+
+    if (activeWorkspaceTenantId) {
+      persistItemsDiff(prevSnapshot, nextItems, activeWorkspaceTenantId);
+    }
 
     if (activeWorkspaceTenantId && firebaseUser) {
       const mentionNotifs = buildMentionNotifications({
@@ -3048,8 +3204,8 @@ export default function App() {
           listId: target.listId,
         },
         project: projectsById[target.projectId],
-        source: 'history',
-        timestamp: nowTimestamp(),
+        source: 'comment',
+        timestamp: stamp,
       });
       if (mentionNotifs.length > 0) {
         dispatchNotifications(mentionNotifs);
@@ -3222,7 +3378,10 @@ export default function App() {
     const cleanedItems = cleanDependenciesOnDelete(prevSnapshot, toRemove);
     const nextItems =
       target.parentId && !toRemove.has(target.parentId)
-        ? reconcileAncestorCompletion(cleanedItems, [target.parentId], todayISO)
+        ? reconcileAncestorCompletion(cleanedItems, [target.parentId], todayISO, {
+            resolvedAt: nowTimestamp(),
+            resolvedByName: workspaceActor.name,
+          })
         : cleanedItems;
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleDeleteItem');
@@ -3261,6 +3420,10 @@ export default function App() {
       progressMap: liveProgressMap,
       isTenantBlocked,
       completedDateISO: todayISO,
+      impedimentResolveMeta: {
+        resolvedAt: nowTimestamp(),
+        resolvedByName: workspaceActor.name,
+      },
     });
     if (updatedIds.length === 0) return;
 
@@ -3331,7 +3494,8 @@ export default function App() {
     const nextItems = reconcileAncestorCompletion(
       afterRecurrenceReset,
       oldAffectedParentIds,
-      todayISO
+      todayISO,
+      { resolvedAt: nowTimestamp(), resolvedByName: workspaceActor.name }
     );
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleBulkMoveToList');
@@ -3370,7 +3534,10 @@ export default function App() {
     const affectedParentIds = prevSnapshot
       .filter((it) => deletedIds.has(it.id) && it.parentId && !deletedIds.has(it.parentId))
       .map((it) => it.parentId);
-    const nextItems = reconcileAncestorCompletion(cleanedItems, affectedParentIds, todayISO);
+    const nextItems = reconcileAncestorCompletion(cleanedItems, affectedParentIds, todayISO, {
+      resolvedAt: nowTimestamp(),
+      resolvedByName: workspaceActor.name,
+    });
     const firstDeleted = prevSnapshot.find((i) => deletedIds.has(i.id));
     itemsRef.current = nextItems;
     setItems(nextItems, 'handleBulkDeleteItems');
@@ -3742,6 +3909,74 @@ export default function App() {
     });
   };
 
+  const handleSetListArchived = (listId: string, archived: boolean) => {
+    if (isTenantBlocked || !activeWorkspaceTenantId) {
+      return;
+    }
+    const existingList = listsById[listId];
+    if (!existingList) return;
+    const existingProject = projectsById[existingList.projectId];
+    if (
+      !canArchiveProjectLists(workspaceActor.role, existingProject, workspaceActor) ||
+      !canMutateTenantProject(workspaceActor, existingProject, isTenantBlocked)
+    ) {
+      return;
+    }
+    if (Boolean(existingList.archived) === archived) {
+      setModal({ kind: 'none' });
+      return;
+    }
+
+    const prevLists = lists;
+    const archivedAt = archived ? nowTimestamp() : null;
+    const archivedBy = archived ? workspaceActor.name : null;
+    const updatedList: TaskList = {
+      ...existingList,
+      archived,
+      archivedAt,
+      archivedBy,
+    };
+
+    setLists((prev) => prev.map((l) => (l.id === listId ? updatedList : l)));
+
+    if (archived) {
+      if (drawerItemId && itemsById[drawerItemId]?.listId === listId) {
+        setDrawerItemId(null);
+        setDrawerCloseBlockedToken(0);
+      }
+      if (selectedListId === listId) {
+        setSelectedListId(null);
+      }
+    }
+    setModal({ kind: 'none' });
+
+    logActivity(
+      archived ? 'Lista arquivada' : 'Lista desarquivada',
+      archived
+        ? `Arquivou a lista "${existingList.name}". Atividades pendentes e comentários foram removidos das visualizações ativas.`
+        : `Desarquivou a lista "${existingList.name}", restaurando suas atividades no projeto.`,
+      existingList.projectId
+    );
+
+    void setTaskListArchivedInFirestore({
+      tenantId: activeWorkspaceTenantId,
+      listId,
+      archived,
+      archivedAt,
+      archivedBy,
+    }).catch((err) => {
+      setLists(prevLists);
+      setSyncError(
+        formatActionError(
+          err,
+          archived
+            ? 'Falha ao arquivar lista no servidor.'
+            : 'Falha ao desarquivar lista no servidor.'
+        )
+      );
+    });
+  };
+
   const handleInstantiateTemplate = (
     templateId: string,
     projectId: string,
@@ -3911,6 +4146,36 @@ export default function App() {
       prev.map((t) => (t.id === tenantId ? { ...t, ...patch } : t))
     );
     void updateTenantRulesInFirestore(tenantId, patch);
+  };
+
+  const handleUpdateTenantEffortConfig = async (nextConfig: EffortConfig) => {
+    if (!activeTenant || isTenantBlocked || !canManageStructure(workspaceActor.role)) {
+      return;
+    }
+    const normalized = normalizeEffortConfig(nextConfig);
+    const previousConfig = activeTenant.effortConfig;
+    const targetTenantId = activeTenant.id;
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === targetTenantId ? { ...t, effortConfig: normalized } : t
+      )
+    );
+    try {
+      await updateTenantEffortConfigInFirestore(targetTenantId, normalized);
+      logActivity(
+        'Parâmetros de esforço atualizados',
+        `PP ${normalized.PP}h · P ${normalized.P}h · M ${normalized.M}h · G ${normalized.G}h · GG ${normalized.GG}h · Faixa ideal ${normalized.idealMinHours}–${normalized.idealMaxHours}h/dia.`
+      );
+    } catch (err) {
+      setTenants((prev) =>
+        prev.map((t) =>
+          t.id === targetTenantId ? { ...t, effortConfig: previousConfig } : t
+        )
+      );
+      setSyncError(
+        formatActionError(err, 'Não foi possível salvar os parâmetros de esforço.')
+      );
+    }
   };
 
   const handleRegisterTenantGestor = async (
@@ -4505,7 +4770,7 @@ export default function App() {
         includeCompleted: cfg.includeCompleted,
         includeNoDueDate: cfg.includeNoDueDate,
         timezone,
-        items: tenantItems,
+        items: activeTenantItems,
         projectsById,
         listsById,
         teamsById,
@@ -4577,7 +4842,7 @@ export default function App() {
       activeTenant,
       firebaseUser,
       isTenantBlocked,
-      tenantItems,
+      activeTenantItems,
       projectsById,
       listsById,
       teamsById,
@@ -4777,7 +5042,7 @@ export default function App() {
         tenantId: activeTenant.id,
         tenantName: activeTenant.name,
         schedules,
-        items: tenantItems,
+        items: activeTenantItems,
         projectsById,
         listsById,
         teamsById,
@@ -4796,7 +5061,7 @@ export default function App() {
     workspaceActor,
     tenantUsers,
     digestConfigs,
-    tenantItems,
+    activeTenantItems,
     projectsById,
     listsById,
     teamsById,
@@ -4877,7 +5142,7 @@ export default function App() {
           tenantId: activeTenant.id,
           tenantName: activeTenant.name,
           schedules: syncSchedules,
-          items: tenantItems,
+          items: activeTenantItems,
           projectsById,
           listsById,
           teamsById,
@@ -4911,7 +5176,7 @@ export default function App() {
     workspaceActor,
     tenantUsers,
     digestConfigs,
-    tenantItems,
+    activeTenantItems,
     projectsById,
     listsById,
     teamsById,
@@ -4922,7 +5187,7 @@ export default function App() {
   const consolidatedItems = useMemo(
     () =>
       filterWorkItems({
-        items: tenantItems,
+        items: activeTenantItems,
         user: workspaceActor,
         projectsById,
         usersById,
@@ -4930,15 +5195,17 @@ export default function App() {
         filters,
         referenceDateISO: todayISO,
       }),
-    [tenantItems, workspaceActor, projectsById, usersById, scope, filters, todayISO]
+    [activeTenantItems, workspaceActor, projectsById, usersById, scope, filters, todayISO]
   );
 
   const userNotifications = useMemo(
     () =>
-      notifications.filter((n) =>
-        isNotificationForUser(n, workspaceActor, firebaseUser?.uid ?? null)
+      notifications.filter(
+        (n) =>
+          !archivedItemIds.has(n.itemId) &&
+          isNotificationForUser(n, workspaceActor, firebaseUser?.uid ?? null)
       ),
-    [notifications, workspaceActor, firebaseUser?.uid]
+    [notifications, archivedItemIds, workspaceActor, firebaseUser?.uid]
   );
 
   const unreadNotificationCounts = useMemo(
@@ -4948,7 +5215,7 @@ export default function App() {
 
   const mentionedConsolidatedItems = useMemo(() => {
     const base = getMentionedItemsForUser(
-      tenantItems,
+      activeTenantItems,
       workspaceActor,
       projectsById,
       (item, u) => isUserMentionedInItem(item, u, tenantUsers)
@@ -4970,7 +5237,7 @@ export default function App() {
         assigneeName.includes(searchNorm)
       );
     });
-  }, [tenantItems, workspaceActor, projectsById, tenantUsers, filters.search, filters.statusFilter, usersById]);
+  }, [activeTenantItems, workspaceActor, projectsById, tenantUsers, filters.search, filters.statusFilter, usersById]);
 
   const effectiveConsolidatedTab: ConsolidatedTasksTab =
     workspaceActor.role === 'visualizador' ? 'mentions' : consolidatedTab;
@@ -5023,7 +5290,8 @@ export default function App() {
     }
   };
 
-  const drawerItem = drawerItemId ? itemsById[drawerItemId] : undefined;
+  const drawerItem =
+    drawerItemId && !archivedItemIds.has(drawerItemId) ? itemsById[drawerItemId] : undefined;
 
   if (!authReady) {
     return (
@@ -5155,6 +5423,7 @@ export default function App() {
   };
 
   const requestDrawerItem = (nextId: string | null) => {
+    if (nextId && archivedItemIds.has(nextId)) return;
     if (nextId === drawerItemId) return;
     if (!canLeaveOpenDrawer()) return;
     setDrawerCloseBlockedToken(0);
@@ -5163,6 +5432,10 @@ export default function App() {
 
   const handleSelectMainSection = (sec: MainSection) => {
     if (sec === 'personal' && workspaceActor.role === 'visualizador') {
+      setMobileNavOpen(false);
+      return;
+    }
+    if (sec === 'impediments' && !canAccessImpedimentsPanel(workspaceActor.role)) {
       setMobileNavOpen(false);
       return;
     }
@@ -5228,8 +5501,15 @@ export default function App() {
       setMobileNavOpen(false);
       return;
     }
+    const targetList = listId ? listsById[listId] : undefined;
+    const safeListId =
+      targetList &&
+      targetList.archived &&
+      !canArchiveProjectLists(workspaceActor.role, projectsById[projectId], workspaceActor)
+        ? null
+        : listId;
     setSelectedProjectId(projectId);
-    setSelectedListId(listId);
+    setSelectedListId(safeListId);
     setFilters((prev) =>
       prev.globalSearch ? { ...prev, globalSearch: false } : prev
     );
@@ -5238,7 +5518,7 @@ export default function App() {
     );
     setActiveSection('project');
     setProjectTab(
-      listId || workspaceActor.role === 'assistente' ? 'listas' : 'overview'
+      safeListId || workspaceActor.role === 'assistente' ? 'listas' : 'overview'
     );
     setDrawerItemId(null);
     setDrawerCloseBlockedToken(0);
@@ -5320,6 +5600,10 @@ export default function App() {
         onOpenCreateList={(projectId) =>
           setModal({ kind: 'create-list', projectId })
         }
+        onOpenArchiveList={(list) =>
+          setModal({ kind: 'archive-list', listId: list.id })
+        }
+        onUnarchiveList={(list) => handleSetListArchived(list.id, false)}
         onOpenDeleteList={(list) =>
           setModal({ kind: 'delete-list', listId: list.id })
         }
@@ -5333,6 +5617,11 @@ export default function App() {
           project={activeProject}
           selectedListName={
             selectedListId ? listsById[selectedListId]?.name ?? null : null
+          }
+          selectedListType={
+            selectedListId && listsById[selectedListId]
+              ? getListType(listsById[selectedListId])
+              : null
           }
           currentUser={currentUser}
           canQuickCreate={
@@ -5357,6 +5646,7 @@ export default function App() {
               const selectedObj = selectedListId ? listsById[selectedListId] : undefined;
               const targetList =
                 selectedObj &&
+                !selectedObj.archived &&
                 selectedObj.projectId === activeProject.id &&
                 canCreateItemsInList(
                   workspaceActor.role,
@@ -5366,7 +5656,7 @@ export default function App() {
                   workspaceActor
                 )
                   ? selectedObj
-                  : tenantLists.find(
+                  : activeTenantLists.find(
                       (l) =>
                         l.projectId === activeProject.id &&
                         canCreateItemsInList(
@@ -5520,7 +5810,8 @@ export default function App() {
                   onSelectList={setSelectedListId}
                   listViewMode={listViewMode}
                   onChangeListViewMode={setListViewMode}
-                  allItems={tenantItems}
+                  allItems={activeTenantItems}
+                  archivedCompletedItems={archivedCompletedTenantItems}
                   progressMap={progressMap}
                   users={tenantUsers}
                   usersById={usersById}
@@ -5587,6 +5878,10 @@ export default function App() {
                   onOpenEditList={(list) =>
                     setModal({ kind: 'edit-list', listId: list.id })
                   }
+                  onOpenArchiveList={(list) =>
+                    setModal({ kind: 'archive-list', listId: list.id })
+                  }
+                  onUnarchiveList={(list) => handleSetListArchived(list.id, false)}
                   onOpenDeleteList={(list) =>
                     setModal({ kind: 'delete-list', listId: list.id })
                   }
@@ -5631,6 +5926,7 @@ export default function App() {
                       ? () => setActiveSection('templates')
                       : undefined
                   }
+                  effortConfig={activeEffortConfig}
                 />
               )}
 
@@ -5668,10 +5964,12 @@ export default function App() {
               {activeSection === 'team' && activeTeam && (
                 <TeamView
                   team={activeTeam}
+                  allTeams={tenantTeams}
                   projects={tenantProjects}
-                  lists={tenantLists}
+                  lists={activeTenantLists}
                   plannings={plannings}
-                  allItems={tenantItems}
+                  allItems={activeTenantItems}
+                  archivedCompletedItems={archivedCompletedTenantItems}
                   personalDemands={tenantPersonalDemands}
                   progressMap={progressMap}
                   users={tenantUsers}
@@ -5703,6 +6001,8 @@ export default function App() {
                     setModal({ kind: 'delete-project', projectId })
                   }
                   onOpenItem={(id) => requestDrawerItem(id)}
+                  effortConfig={activeEffortConfig}
+                  onUpdateEffortConfig={handleUpdateTenantEffortConfig}
                 />
               )}
 
@@ -5717,7 +6017,7 @@ export default function App() {
                     teams={visibleTeamsForScope}
                     projects={visibleProjects}
                     users={tenantUsers}
-                    items={tenantItems}
+                    items={activeTenantItems}
                     showProjectFilter={effectiveConsolidatedTab === 'tasks'}
                     resultsCount={
                       effectiveConsolidatedTab === 'mentions'
@@ -5755,7 +6055,7 @@ export default function App() {
                     mentionedItems={mentionedConsolidatedItems}
                     activeTab={effectiveConsolidatedTab}
                     onChangeTab={setConsolidatedTab}
-                    allItems={tenantItems}
+                    allItems={activeTenantItems}
                     projectsById={projectsById}
                     teamsById={teamsById}
                     listsById={listsById}
@@ -5782,6 +6082,24 @@ export default function App() {
                   onDeleteDemand={handleDeletePersonalDemand}
                 />
               )}
+
+              {activeSection === 'impediments' &&
+                canAccessImpedimentsPanel(workspaceActor.role) && (
+                  <ImpedimentsPanelView
+                    items={activeTenantItems}
+                    projects={tenantProjects}
+                    teams={tenantTeams}
+                    lists={activeTenantLists}
+                    users={tenantUsers}
+                    usersById={usersById}
+                    projectsById={projectsById}
+                    teamsById={teamsById}
+                    listsById={listsById}
+                    currentUser={workspaceActor}
+                    onOpenItem={(id) => requestDrawerItem(id)}
+                    onUpdateItem={handleUpdateItem}
+                  />
+                )}
 
               {activeSection === 'teams' && (
                 <div className="flex-1 w-full overflow-y-auto">
@@ -5994,6 +6312,18 @@ export default function App() {
                   </button>
                 </>
               )}
+              {canAccessImpedimentsPanel(workspaceActor.role) && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectMainSection('impediments')}
+                  className={`min-h-[44px] flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
+                    activeSection === 'impediments' ? 'text-[#60A5FA]' : 'text-[#9CA3AF] dark:text-[#64748B]'
+                  }`}
+                >
+                  <AlertTriangle className="w-4 h-4" />
+                  <span>Entraves</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleSelectMainSection('teams')}
@@ -6124,6 +6454,14 @@ export default function App() {
                 setMobileNavOpen(false);
                 setModal({ kind: 'create-list', projectId });
               }}
+              onOpenArchiveList={(list) => {
+                setMobileNavOpen(false);
+                setModal({ kind: 'archive-list', listId: list.id });
+              }}
+              onUnarchiveList={(list) => {
+                setMobileNavOpen(false);
+                handleSetListArchived(list.id, false);
+              }}
               onOpenDeleteList={(list) => {
                 setMobileNavOpen(false);
                 setModal({ kind: 'delete-list', listId: list.id });
@@ -6172,7 +6510,7 @@ export default function App() {
             }
           }
           users={tenantUsers}
-          allItems={tenantItems}
+          allItems={activeTenantItems}
           progressMap={progressMap}
           currentUser={workspaceActor}
           scheduleStatus={getProjectGovernance(drawerItem.projectId).status}
@@ -6189,8 +6527,23 @@ export default function App() {
           onRemoveChecklist={handleRemoveChecklist}
           onAddAttachment={handleAddAttachment}
           onRemoveAttachment={handleRemoveAttachment}
+          onAddComment={handleAddComment}
           onAddManualHistory={handleAddManualHistory}
           onDeleteItem={handleDeleteItem}
+          effortConfig={activeEffortConfig}
+        />
+      )}
+
+      {/* Lembrete inicial de estimativa de esforço para operadores */}
+      {missingEffortModalIds && missingEffortModalIds.length > 0 && (
+        <MissingEffortReminderModal
+          initialItemIds={missingEffortModalIds}
+          itemsById={itemsById}
+          projectsById={projectsById}
+          effortConfig={activeEffortConfig}
+          onUpdateItem={handleUpdateItem}
+          onOpenItem={(id) => requestDrawerItem(id)}
+          onClose={() => setMissingEffortModalIds(null)}
         />
       )}
 
@@ -6228,6 +6581,12 @@ export default function App() {
         onUpdateProject={handleUpdateProject}
         onDeleteProject={handleDeleteProject}
         onUpdateList={handleUpdateList}
+        onArchiveList={(listId) => handleSetListArchived(listId, true)}
+        onRequestArchiveList={(listId) => setModal({ kind: 'archive-list', listId })}
+        canArchiveList={(list) =>
+          !isTenantBlocked &&
+          canArchiveProjectLists(workspaceActor.role, projectsById[list.projectId], workspaceActor)
+        }
         onDeleteList={handleDeleteList}
         onRequestDeleteList={(listId) => setModal({ kind: 'delete-list', listId })}
         canDeleteList={(list) =>
@@ -6623,7 +6982,7 @@ export default function App() {
           currentUser={workspaceActor}
           canManageTeamDigests={canInviteUsers(workspaceActor.role)}
           tenantUsers={tenantUsers}
-          items={tenantItems}
+          items={activeTenantItems}
           projectsById={projectsById}
           listsById={listsById}
           teamsById={teamsById}

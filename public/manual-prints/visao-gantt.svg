@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.14"/>
+    </filter>
+    <filter id="shadowSm" x="-5%" y="-5%" width="115%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+  <rect width="1280" height="760" fill="#F8F9FB"/>
+  
+  
+    <!-- LeftRail -->
+    <rect x="0" y="0" width="58" height="760" fill="#18191C"/>
+    <rect x="15" y="10" width="28" height="28" rx="4" fill="#2563EB"/>
+    <text x="29" y="28.5" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFFFFF">MP</text>
+    <line x1="0" y1="48" x2="58" y2="48" stroke="#272A30"/>
+    
+      <g transform="translate(0, 76)">
+        <rect x="0" y="0" width="58" height="44" fill="#26282D"/><rect x="55" y="0" width="3" height="44" fill="#3B82F6"/>
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#FFFFFF">Projetos</text>
+      </g>
+    
+      <g transform="translate(0, 126)">
+        
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Tarefas</text>
+      </g>
+    
+      <g transform="translate(0, 176)">
+        
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Próprias</text>
+      </g>
+    
+      <g transform="translate(0, 226)">
+        
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Equipes</text>
+      </g>
+    
+      <g transform="translate(0, 276)">
+        
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Modelos</text>
+      </g>
+    
+      <g transform="translate(0, 326)">
+        
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Usuários</text>
+      </g>
+    
+    <line x1="0" y1="696" x2="58" y2="696" stroke="#272A30"/>
+    <rect x="15" y="714" width="28" height="28" rx="3" fill="#374151"/>
+    <text x="29" y="732" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">GA</text>
+
+    
+    <rect x="58" y="0" width="234" height="760" fill="#F7F8FA"/>
+    <line x1="292" y1="0" x2="292" y2="760" stroke="#E4E6EB"/>
+    <!-- Workspace Header -->
+    <rect x="58" y="0" width="234" height="48" fill="#FFFFFF"/>
+    <line x1="58" y1="48" x2="292" y2="48" stroke="#E4E6EB"/>
+    <text x="72" y="29" font-size="12.5" font-weight="600" fill="#111827">Neoconsig GRC</text>
+    <rect x="208" y="12" width="70" height="24" rx="4" fill="#18191C"/>
+    <text x="243" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">+ Equipe</text>
+
+    <!-- Visões Rápidas -->
+    <text x="72" y="72" font-size="10.5" font-weight="600" fill="#6B7280">Visões Rápidas</text>
+    <text x="86" y="95" font-size="12" fill="#374151">Minhas tarefas</text>
+    <text x="86" y="118" font-size="12" fill="#374151">Todos os projetos</text>
+    <line x1="72" y1="132" x2="278" y2="132" stroke="#E4E6EB"/>
+
+    <!-- Equipes e Projetos -->
+    <text x="72" y="152" font-size="10.5" font-weight="600" fill="#6B7280">Equipes e Projetos</text>
+    <rect x="74" y="164" width="16" height="16" rx="3" fill="#DC2626"/>
+    <text x="82" y="176" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">E</text>
+    <text x="97" y="176" font-size="12" font-weight="600" fill="#111827">Equipe de GRC</text>
+
+    <!-- Active Project -->
+    <rect x="68" y="186" width="212" height="26" rx="4" fill="#E8EEF8"/>
+    <text x="94" y="203" font-size="12" font-weight="600" fill="#1D4ED8">Neoconsig</text>
+    <text x="108" y="226" font-size="11.5" fill="#4B5563">Atualização LGPD</text>
+    <text x="108" y="246" font-size="11.5" fill="#4B5563">Cronograma</text>
+    <text x="108" y="266" font-size="11.5" fill="#4B5563">Ações isoladas</text>
+
+    <text x="94" y="290" font-size="12" fill="#374151">Auditoria ISO 27001</text>
+    <text x="108" y="311" font-size="11.5" fill="#6B7280">Controles Críticos</text>
+
+    <rect x="74" y="328" width="16" height="16" rx="3" fill="#2563EB"/>
+    <text x="82" y="340" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">P</text>
+    <text x="97" y="340" font-size="12" font-weight="600" fill="#111827">Engenharia e Produto</text>
+    <text x="94" y="363" font-size="12" fill="#374151">Portal Corporativo v2</text>
+    <text x="108" y="384" font-size="11.5" fill="#6B7280">Sprint de Lançamento</text>
+
+    <rect x="74" y="402" width="16" height="16" rx="3" fill="#059669"/>
+    <text x="82" y="414" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">O</text>
+    <text x="97" y="414" font-size="12" font-weight="600" fill="#111827">Operações Logísticas</text>
+  
+
+    <!-- TopBar -->
+    <rect x="292" y="0" width="988" height="48" fill="#FFFFFF"/>
+    <line x1="292" y1="48" x2="1280" y2="48" stroke="#E4E6EB"/>
+    <text x="312" y="29" font-size="13" font-weight="600" fill="#111827">Equipe de GRC / Neoconsig</text>
+
+    <!-- TopBar Right Buttons: Bell + ? + Theme -->
+    <g transform="translate(1152, 10)">
+      <!-- Sino -->
+      <rect x="0" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+      <path d="M14 7.5a4 4 0 0 0-4 4v2.8l-1.2 1.7h10.4L18 14.3v-2.8a4 4 0 0 0-4-4zm-1.4 10.5a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="#374151" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="17" y="-4" width="16" height="15" rx="3" fill="#2563EB"/><text x="25" y="6.5" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#FFFFFF">3</text>
+      <!-- Manual ? -->
+      <rect x="36" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+      <circle cx="50" cy="14" r="6.5" fill="none" stroke="#374151" stroke-width="1.4"/>
+      <text x="50" y="17.5" text-anchor="middle" font-size="10" font-weight="700" fill="#374151">?</text>
+      <!-- Tema -->
+      <rect x="72" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+      <rect x="80" y="9" width="12" height="8" rx="1.5" fill="none" stroke="#374151" stroke-width="1.4"/>
+      <line x1="83" y1="20" x2="89" y2="20" stroke="#374151" stroke-width="1.4"/>
+    </g>
+  
+  
+    <rect x="292" y="48" width="988" height="40" fill="#FFFFFF"/>
+    <line x1="292" y1="88" x2="1280" y2="88" stroke="#E4E6EB"/>
+    <!-- Tabs: Overview, Planejamento, Listas -->
+    <g transform="translate(310, 48)">
+      <!-- Overview -->
+      <rect x="0" y="38" width="36" height="2" fill="transparent"/>
+      <circle cx="18" cy="20" r="6.5" fill="none" stroke="#6B7280" stroke-width="1.5"/>
+      <text x="18" y="23.5" text-anchor="middle" font-size="9" font-weight="700" fill="#6B7280">i</text>
+      <!-- Planejamento -->
+      <rect x="44" y="38" width="36" height="2" fill="transparent"/>
+      <rect x="55" y="13" width="14" height="13" rx="2" fill="none" stroke="#6B7280" stroke-width="1.5"/>
+      <line x1="55" y1="18" x2="69" y2="18" stroke="#6B7280" stroke-width="1.3"/>
+      <!-- Listas -->
+      <rect x="88" y="38" width="36" height="2" fill="#18191C"/>
+      <line x1="100" y1="16" x2="112" y2="16" stroke="#111827" stroke-width="1.5"/>
+      <line x1="100" y1="20" x2="112" y2="20" stroke="#111827" stroke-width="1.5"/>
+      <line x1="100" y1="24" x2="112" y2="24" stroke="#111827" stroke-width="1.5"/>
+    </g>
+    <!-- Right action icons: Status Report, Editar, Excluir, Nova Lista -->
+    <g transform="translate(1134, 54)">
+      <rect x="0" y="0" width="26" height="26" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+      <rect x="8" y="7" width="10" height="12" rx="1" fill="none" stroke="#374151" stroke-width="1.3"/>
+      <rect x="32" y="0" width="26" height="26" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+      <path d="M41 17l7-7 2 2-7 7h-2v-2z" fill="none" stroke="#374151" stroke-width="1.3"/>
+      <rect x="64" y="0" width="26" height="26" rx="4" fill="#FEF2F2" stroke="#FECACA"/>
+      <path d="M72 10h10m-8 0v8h6v-8m-4-2h2" fill="none" stroke="#B91C1C" stroke-width="1.3"/>
+      <rect x="96" y="0" width="26" height="26" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+      <path d="M109 8v10M104 13h10" stroke="#374151" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+  
+
+  <!-- Compact FilterToolbar -->
+  <rect x="292" y="88" width="988" height="46" fill="#FFFFFF"/>
+  <line x1="292" y1="134" x2="1280" y2="134" stroke="#E4E6EB"/>
+  <rect x="312" y="96" width="194" height="30" rx="4" fill="#F3F4F6" stroke="#D1D5DB"/>
+  <rect x="314" y="98" width="102" height="26" rx="2" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="365" y="115" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">Todas do projeto</text>
+  <text x="460" y="115" text-anchor="middle" font-size="11" fill="#4B5563">Minhas tarefas</text>
+  <rect x="516" y="96" width="236" height="30" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="538" y="115" font-size="11.5" fill="#9CA3AF">Buscar tarefa, descrição...</text>
+  
+    <g transform="translate(760, 96)">
+      <rect x="0" y="0" width="78" height="30" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+      <path d="M11 11h10M13 15h6M15 19h2" stroke="#374151" stroke-width="1.5" stroke-linecap="round"/>
+      <text x="27" y="19" font-size="11.5" font-weight="500" fill="#374151">Filtros</text>
+      
+    </g>
+  
+
+  <!-- Gantt Container -->
+  <rect x="312" y="150" width="948" height="590" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <!-- Gantt Controls Bar -->
+  <rect x="312" y="150" width="948" height="42" fill="#F3F4F6"/>
+  <line x1="312" y1="192" x2="1260" y2="192" stroke="#D1D5DB"/>
+  <rect x="326" y="158" width="46" height="26" rx="3" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="349" y="175" text-anchor="middle" font-size="11" font-weight="500" fill="#111827">Hoje</text>
+  <rect x="380" y="158" width="128" height="26" rx="3" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="399" y="175" text-anchor="middle" font-size="11" fill="#4B5563">Dia</text>
+  <rect x="418" y="160" width="52" height="22" rx="2" fill="#18191C"/>
+  <text x="444" y="175" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">Semana</text>
+  <text x="490" y="175" text-anchor="middle" font-size="11" fill="#4B5563">Mês</text>
+
+  <rect x="518" y="158" width="94" height="26" rx="3" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="565" y="175" text-anchor="middle" font-size="11" fill="#374151">Expandir tudo</text>
+  <rect x="618" y="158" width="94" height="26" rx="3" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="665" y="175" text-anchor="middle" font-size="11" fill="#374151">Recolher tudo</text>
+  <rect x="722" y="158" width="88" height="26" rx="3" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="766" y="175" text-anchor="middle" font-size="11" font-weight="500" fill="#111827">+ Nova Etapa</text>
+  <rect x="816" y="158" width="90" height="26" rx="3" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="861" y="175" text-anchor="middle" font-size="11" font-weight="500" fill="#111827">+ Nova Tarefa</text>
+
+  <!-- Legend -->
+  <rect x="976" y="167" width="10" height="6" rx="2" fill="#334155"/><text x="992" y="174" font-size="10.5" fill="#4B5563">Etapa</text>
+  <rect x="1032" y="167" width="10" height="6" rx="2" fill="#2563EB"/><text x="1048" y="174" font-size="10.5" fill="#4B5563">Tarefa</text>
+  <polygon points="1094,165 1099,170 1094,175 1089,170" fill="#D97706"/><text x="1104" y="174" font-size="10.5" fill="#4B5563">Marco</text>
+  <line x1="1148" y1="170" x2="1160" y2="170" stroke="#DC2626" stroke-width="2"/><text x="1166" y="174" font-size="10.5" fill="#4B5563">Bloqueio</text>
+
+  <!-- Split Pane: Left Tree + Right Timeline -->
+  <line x1="650" y1="192" x2="650" y2="740" stroke="#D1D5DB"/>
+  <rect x="312" y="192" width="338" height="36" fill="#FAFAFA"/>
+  <rect x="650" y="192" width="610" height="36" fill="#FAFAFA"/>
+  <line x1="312" y1="228" x2="1260" y2="228" stroke="#E5E7EB"/>
+  <text x="326" y="214" font-size="11" font-weight="500" fill="#6B7280">Nome</text>
+  <text x="560" y="214" font-size="11" font-weight="500" fill="#6B7280">Início</text>
+  <text x="640" y="214" text-anchor="end" font-size="11" font-weight="500" fill="#6B7280">Término</text>
+  <text x="720" y="214" class="mono" font-size="10.5" fill="#6B7280">S49 · 07/12 – 13/12</text>
+  <text x="900" y="214" class="mono" font-size="10.5" font-weight="600" fill="#DC2626">S50 · 14/12 – 20/12</text>
+  <text x="1100" y="214" class="mono" font-size="10.5" fill="#6B7280">S51 · 21/12 – 27/12</text>
+
+  <!-- Red Hoje vertical line -->
+  <line x1="946" y1="192" x2="946" y2="740" stroke="#EF4444" stroke-width="1.5"/>
+
+  <!-- Gantt Rows + Bars -->
+  
+    <line x1="312" y1="278" x2="1260" y2="278" stroke="#F1F3F5"/>
+    <text x="326" y="260" font-size="12" font-weight="500" fill="#111827">Etapa 1: Mapeamento de Dados</text>
+    <text x="560" y="260" class="mono" font-size="10.5" fill="#6B7280">08/12</text>
+    <text x="640" y="260" text-anchor="end" class="mono" font-size="10.5" fill="#6B7280">22/12</text>
+    <rect x="700" y="248" width="360" height="20" rx="3" fill="#334155" fill-opacity="0.88"/>
+    <rect x="700" y="248" width="250" height="20" rx="3" fill="#5CA87B"/>
+    <text x="708" y="262" font-size="10" font-weight="600" fill="#FFFFFF">Etapa 1 · 70%</text>
+  
+    <line x1="312" y1="322" x2="1260" y2="322" stroke="#F1F3F5"/>
+    <text x="326" y="304" font-size="12" font-weight="500" fill="#111827">  Levantamento de bases legadas</text>
+    <text x="560" y="304" class="mono" font-size="10.5" fill="#6B7280">08/12</text>
+    <text x="640" y="304" text-anchor="end" class="mono" font-size="10.5" fill="#6B7280">12/12</text>
+    <rect x="700" y="292" width="120" height="20" rx="3" fill="#5CA87B" fill-opacity="0.88"/>
+    
+    <text x="708" y="306" font-size="10" font-weight="600" fill="#FFFFFF">100%</text>
+  
+    <line x1="312" y1="366" x2="1260" y2="366" stroke="#F1F3F5"/>
+    <text x="326" y="348" font-size="12" font-weight="500" fill="#111827">  Revisão de fluxos com terceiros</text>
+    <text x="560" y="348" class="mono" font-size="10.5" fill="#6B7280">11/12</text>
+    <text x="640" y="348" text-anchor="end" class="mono" font-size="10.5" fill="#6B7280">18/12</text>
+    <rect x="780" y="336" width="204" height="20" rx="3" fill="#2563EB" fill-opacity="0.88"/>
+    <rect x="780" y="336" width="164" height="20" rx="3" fill="#5CA87B"/>
+    <text x="788" y="350" font-size="10" font-weight="600" fill="#FFFFFF">Revisão · 80%</text>
+  
+    <line x1="312" y1="406" x2="1260" y2="406" stroke="#F1F3F5"/>
+    <text x="326" y="388" font-size="11" font-weight="400" fill="#6B7280">    ↳ Assent. Endpoints (40%)</text>
+    <text x="560" y="388" class="mono" font-size="10.5" fill="#6B7280">—</text>
+    <text x="640" y="388" text-anchor="end" class="mono" font-size="10.5" fill="#6B7280">—</text>
+    <rect x="780" y="376" width="82" height="16" rx="3" fill="#6BBF8E" fill-opacity="0.88"/>
+    
+    <text x="788" y="388" font-size="10" font-weight="600" fill="#FFFFFF">40%</text>
+  
+    <line x1="312" y1="442" x2="1260" y2="442" stroke="#F1F3F5"/>
+    <text x="326" y="424" font-size="11" font-weight="400" fill="#6B7280">    ↳ Assent. Cláusula DPA (40%)</text>
+    <text x="560" y="424" class="mono" font-size="10.5" fill="#6B7280">—</text>
+    <text x="640" y="424" text-anchor="end" class="mono" font-size="10.5" fill="#6B7280">—</text>
+    <rect x="862" y="412" width="82" height="16" rx="3" fill="#6BBF8E" fill-opacity="0.88"/>
+    
+    <text x="870" y="424" font-size="10" font-weight="600" fill="#FFFFFF">40%</text>
+  
+    <line x1="312" y1="478" x2="1260" y2="478" stroke="#F1F3F5"/>
+    <text x="326" y="460" font-size="11" font-weight="400" fill="#6B7280">    ↳ Assent. Parecer Regulador (20%)</text>
+    <text x="560" y="460" class="mono" font-size="10.5" fill="#6B7280">—</text>
+    <text x="640" y="460" text-anchor="end" class="mono" font-size="10.5" fill="#6B7280">—</text>
+    <rect x="944" y="448" width="40" height="16" rx="3" fill="#93B4E8" fill-opacity="0.88"/>
+    
+    <text x="952" y="460" font-size="10" font-weight="600" fill="#FFFFFF">20%</text>
+  
+    <line x1="312" y1="522" x2="1260" y2="522" stroke="#F1F3F5"/>
+    <text x="326" y="504" font-size="12" font-weight="500" fill="#111827">  Validação jurídica do DPO</text>
+    <text x="560" y="504" class="mono" font-size="10.5" fill="#6B7280">19/12</text>
+    <text x="640" y="504" text-anchor="end" class="mono" font-size="10.5" fill="#6B7280">22/12</text>
+    <rect x="1000" y="492" width="112" height="20" rx="3" fill="#2563EB" fill-opacity="0.88"/>
+    
+    <text x="1008" y="506" font-size="10" font-weight="600" fill="#FFFFFF">Validação DPO</text>
+  
+
+  <!-- Dependency Arrow FS from Revisão (x=984,y=346) to Validação DPO (x=1000,y=502) -->
+  <path d="M984 346 L992 346 L992 502 L999 502" fill="none" stroke="#DC2626" stroke-width="1.8"/>
+  <polygon points="999,498 1005,502 999,506" fill="#DC2626"/>
+
+  <!-- Marco Diamond -->
+  <text x="326" y="548" font-size="12" font-weight="500" fill="#111827">  ◆ Aprovação final da diretoria</text>
+  <text x="640" y="548" text-anchor="end" class="mono" font-size="10.5" fill="#6B7280">28/12</text>
+  <polygon points="1164,536 1173,545 1164,554 1155,545" fill="#D97706"/>
+  <text x="1180" y="549" font-size="11" font-weight="500" fill="#92400E">Marco · 28/12</text>
+
+</svg>

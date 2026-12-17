@@ -17,6 +17,10 @@ interface BreakdownAllocatorPickerProps {
   disabled?: boolean;
   variant?: 'drawer' | 'tree';
   ariaLabel?: string;
+  popoverTitle?: string;
+  emptyLabel?: string;
+  clearLabel?: string;
+  footerNote?: string;
   dataTestId?: string;
   onChange: (next: BreakdownAllocationValue) => void;
 }
@@ -31,6 +35,10 @@ export function BreakdownAllocatorPicker({
   disabled = false,
   variant = 'drawer',
   ariaLabel = 'Alocado com',
+  popoverTitle = 'Alocado com',
+  emptyLabel,
+  clearLabel = 'Limpar',
+  footerNote = 'Campo de controle visual — não envia nem exibe o assentamento nas atividades do alocado.',
   dataTestId,
   onChange,
 }: BreakdownAllocatorPickerProps) {
@@ -268,7 +276,9 @@ export function BreakdownAllocatorPicker({
                   : 'w-3 h-3 shrink-0 opacity-75'
               }
             />
-            <span className="truncate">{variant === 'tree' ? 'Alocado com...' : 'Alocado com (opcional)'}</span>
+            <span className="truncate">
+              {emptyLabel ?? (variant === 'tree' ? 'Alocado com...' : 'Alocado com (opcional)')}
+            </span>
           </>
         )}
         <ChevronDown
@@ -286,7 +296,7 @@ export function BreakdownAllocatorPicker({
           <div
             ref={popoverRef}
             role="dialog"
-            aria-label="Definir alocado com"
+            aria-label={popoverTitle}
             style={{ top: coords.top, left: coords.left, width: POPOVER_WIDTH }}
             onClick={(e) => e.stopPropagation()}
             className="fixed z-[130] bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] shadow-lg overflow-hidden text-[#111827] dark:text-[#F1F5F9]"
@@ -295,7 +305,7 @@ export function BreakdownAllocatorPicker({
             <div className="px-2.5 py-2 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                  Alocado com
+                  {popoverTitle}
                 </span>
                 {resolved.kind !== 'none' && (
                   <button
@@ -304,7 +314,7 @@ export function BreakdownAllocatorPicker({
                     className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] cursor-pointer"
                   >
                     <X className="w-3 h-3" />
-                    <span>Limpar</span>
+                    <span>{clearLabel}</span>
                   </button>
                 )}
               </div>
@@ -426,7 +436,7 @@ export function BreakdownAllocatorPicker({
             )}
 
             <div className="px-2.5 py-1.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-t border-[#E4E6EB] dark:border-[#252C38] text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-              Campo de controle visual — não envia nem exibe o assentamento nas atividades do alocado.
+              {footerNote}
             </div>
           </div>,
           document.body

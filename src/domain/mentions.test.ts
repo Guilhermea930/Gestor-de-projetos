@@ -13,7 +13,7 @@ import {
   tokenizeTextWithMentions,
 } from './mentions';
 import {
-  canAddManualHistory,
+  canAddComment,
   getMentionedItemsForUser,
   isProjectVisibleToUser,
 } from './permissions';
@@ -118,9 +118,12 @@ test('extractMentionedUsers parses @handles and unambiguous @firstname while ign
   );
 });
 
-test('collectWorkItemMentions aggregates description + history mentions and resolves UIDs', () => {
-  const item: Pick<WorkItem, 'description' | 'history' | 'mentionedProfileIds' | 'mentionedUids'> = {
-    description: 'Verificar documento com @camila.ferreira.',
+test('collectWorkItemMentions aggregates ONLY comment mentions and ignores description/history', () => {
+  const item: Pick<
+    WorkItem,
+    'description' | 'history' | 'comments' | 'mentionedProfileIds' | 'mentionedUids'
+  > = {
+    description: 'Texto na descrição com @marina não deve gerar menção.',
     history: [
       {
         id: 'h-1',
@@ -128,7 +131,16 @@ test('collectWorkItemMentions aggregates description + history mentions and reso
         actorId: 'u-gestor',
         actorName: 'Guilherme Acosta',
         action: 'Movimentação',
-        detail: 'Chamando @joao.pedro.silva para apoio técnico.',
+        detail: 'Registro no histórico com @guilherme.acosta não deve gerar menção.',
+      },
+    ],
+    comments: [
+      {
+        id: 'c-1',
+        timestamp: '2026-12-11 10:05',
+        actorId: 'u-gestor',
+        actorName: 'Guilherme Acosta',
+        text: 'Apoio de @camila.ferreira e @joao.pedro.silva neste ponto.',
       },
     ],
     mentionedProfileIds: [],
@@ -140,7 +152,7 @@ test('collectWorkItemMentions aggregates description + history mentions and reso
   assert.deepEqual(aggregated.mentionedUids.sort(), ['uid-op-1', 'uid-op-2']);
 });
 
-test('cross-project mention visibility surfaces activity in Menções tab even without project access', () => {
+test('cross-project mention visibility via comments surfaces activity in Menções tab even without project access', () => {
   const secretProject: Project = {
     id: 'p-secret',
     tenantId: 't-1',
@@ -162,13 +174,22 @@ test('cross-project mention visibility surfaces activity in Menções tab even w
     name: 'Auditoria de segurança',
     dueDate: '2026-12-20',
     assigneeId: 'u-gestor',
-    description: 'Precisamos do parecer de @joao.pedro.silva.',
+    description: '',
     checklist: [],
     priority: 'alta',
     status: 'em_andamento',
     completed: false,
     attachments: [],
     history: [],
+    comments: [
+      {
+        id: 'c-1',
+        timestamp: '2026-12-11 11:00',
+        actorId: 'u-gestor',
+        actorName: 'Guilherme Acosta',
+        text: 'Precisamos do parecer de @joao.pedro.silva.',
+      },
+    ],
     order: 1,
     mentionedProfileIds: ['u-op-2'],
     mentionedUids: ['uid-op-2'],
@@ -187,13 +208,13 @@ test('cross-project mention visibility surfaces activity in Menções tab even w
   assert.equal(mentionedList.length, 1);
   assert.equal(mentionedList[0].id, 'item-1');
 
-  // Mentioned operational user can reply in manual history, while visualizador still cannot
-  assert.equal(canAddManualHistory('operador', item, joao.id, secretProject), true);
-  assert.equal(canAddManualHistory('visualizador', item, 'u-viewer', secretProject), false);
+  // Mentioned operational user can reply in comments, while visualizador still cannot
+  assert.equal(canAddComment('operador', item, joao.id, secretProject), true);
+  assert.equal(canAddComment('visualizador', item, 'u-viewer', secretProject), false);
 
   const preview = findLatestMentionContext(item, joao, USERS);
   assert.ok(preview);
-  assert.equal(preview.source, 'description');
+  assert.equal(preview.source, 'comment');
 });
 
 test('tokenizeTextWithMentions highlights valid mentions safely without HTML injection', () => {

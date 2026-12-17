@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Clock,
@@ -15,6 +15,7 @@ import {
 import type {
   ActivityEntry,
   ComputedProgress,
+  EffortConfig,
   PersonalDemand,
   Project,
   ProjectPlanning,
@@ -24,6 +25,7 @@ import type {
   User,
   WorkItem,
 } from '../types/pm';
+import { DEFAULT_EFFORT_CONFIG } from '../domain/effortAllocation';
 import { computeTeamOverviewStats } from '../domain/planning';
 import {
   computeTeamExecutionPanel,
@@ -34,6 +36,7 @@ import { formatBRDate } from '../domain/reports';
 import { formatDurationCompact } from '../domain/timeTracking';
 import {
   canManageStructure,
+  canViewImpediments,
   canViewOverview,
   isUserResponsibleForProject,
 } from '../domain/permissions';
@@ -48,6 +51,7 @@ import { OverviewReportModal } from './OverviewReportModal';
 import { HoverTooltip } from './HoverTooltip';
 import { DateInputBR } from './DateInputBR';
 import { ProjectFolderIcon } from './ProjectFolderIcon';
+import { TeamAllocationChart } from './TeamAllocationChart';
 import {
   ITEM_TYPE_LABEL,
   STATUS_LABEL,
@@ -58,10 +62,12 @@ import {
 
 interface TeamViewProps {
   team: Team;
+  allTeams?: Team[];
   projects: Project[];
   lists: TaskList[];
   plannings: Record<string, ProjectPlanning>;
   allItems: WorkItem[];
+  archivedCompletedItems?: WorkItem[];
   personalDemands?: PersonalDemand[];
   progressMap: Record<string, ComputedProgress>;
   users: User[];
@@ -77,14 +83,18 @@ interface TeamViewProps {
   onOpenEditProject?: (projectId: string) => void;
   onOpenDeleteProject?: (projectId: string) => void;
   onOpenItem: (itemId: string) => void;
+  effortConfig?: EffortConfig;
+  onUpdateEffortConfig?: (nextConfig: EffortConfig) => Promise<void> | void;
 }
 
 export function TeamView({
   team,
+  allTeams,
   projects,
   lists,
   plannings,
   allItems,
+  archivedCompletedItems = [],
   personalDemands = [],
   progressMap,
   users,
@@ -100,6 +110,8 @@ export function TeamView({
   onOpenEditProject,
   onOpenDeleteProject,
   onOpenItem,
+  effortConfig = DEFAULT_EFFORT_CONFIG,
+  onUpdateEffortConfig,
 }: TeamViewProps) {
   const [statusFilter, setStatusFilter] = useState<OverviewDemandFilter>('all');
   const [overviewDemandFilter, setOverviewDemandFilter] = useState<OverviewDemandFilter>('all');
@@ -107,9 +119,46 @@ export function TeamView({
   const [panelPreset, setPanelPreset] = useState<TeamPeriodPreset>('semana');
   const [panelRefDate, setPanelRefDate] = useState<string>(referenceDateISO);
   const [inspectedMemberId, setInspectedMemberId] = useState<string | null>(null);
+  const [panelTeamIds, setPanelTeamIds] = useState<string[]>([team.id]);
   const isGestor = canManageStructure(currentUser.role);
   const showOverview = canViewOverview(currentUser.role);
   const isAssistente = currentUser.role === 'assistente';
+
+  useEffect(() => {
+    setPanelTeamIds([team.id]);
+    setInspectedMemberId(null);
+  }, [team.id]);
+
+  const availablePanelTeams = useMemo(
+    () => (allTeams && allTeams.length > 0 ? allTeams : [team]),
+    [allTeams, team]
+  );
+
+  const panelScopeTeams = useMemo(() => {
+    const selected = availablePanelTeams.filter((t) => panelTeamIds.includes(t.id));
+    return selected.length > 0 ? selected : [team];
+  }, [availablePanelTeams, panelTeamIds, team]);
+
+  const isAllTeamsSelected =
+    availablePanelTeams.length > 1 &&
+    panelScopeTeams.length === availablePanelTeams.length;
+
+  const togglePanelTeam = (targetTeamId: string) => {
+    setInspectedMemberId(null);
+    setPanelTeamIds((prev) => {
+      const exists = prev.includes(targetTeamId);
+      if (exists) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((id) => id !== targetTeamId);
+      }
+      return [...prev, targetTeamId];
+    });
+  };
+
+  const selectAllPanelTeams = () => {
+    setInspectedMemberId(null);
+    setPanelTeamIds(availablePanelTeams.map((t) => t.id));
+  };
 
   const effectiveTab: TeamTab = (() => {
     if (!showOverview && activeTab === 'overview') return 'projetos';
@@ -123,8 +172,10 @@ export function TeamView({
       isGestor
         ? computeTeamExecutionPanel({
             team,
+            teams: panelScopeTeams,
             projects,
             items: allItems,
+            archivedCompletedItems,
             progressMap,
             users,
             activity,
@@ -136,8 +187,10 @@ export function TeamView({
     [
       isGestor,
       team,
+      panelScopeTeams,
       projects,
       allItems,
+      archivedCompletedItems,
       progressMap,
       users,
       activity,
@@ -671,77 +724,137 @@ export function TeamView({
 
         {effectiveTab === 'painel' && isGestor && panelData && (
           <div className="w-full p-4 sm:p-6 space-y-5" data-testid="team-execution-panel">
-            {/* Cabeçalho + Filtros de Período */}
-            <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] p-4 sm:p-5 rounded-[4px] flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-5 h-5 text-[11px] font-bold text-white flex items-center justify-center rounded-[4px]"
-                    style={{ backgroundColor: team.color }}
-                  >
-                    {team.code}
-                  </span>
-                  <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
-                    Painel da Equipe · Exclusivo para Gestores
-                  </span>
-                </div>
-                <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
-                  {team.name} — Distribuição de Entregas
-                </h1>
-                <div className="text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
-                  {panelData.window.label}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  role="group"
-                  aria-label="Período de apuração"
-                  className="inline-flex border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden bg-white dark:bg-[#161B22]"
-                >
-                  {(
-                    [
-                      { id: 'dia', label: 'Dia' },
-                      { id: 'semana', label: 'Semana' },
-                      { id: 'quinzena', label: 'Quinzena' },
-                      { id: 'mes', label: 'Mês' },
-                      { id: 'desde_sempre', label: 'Desde sempre' },
-                    ] as { id: TeamPeriodPreset; label: string }[]
-                  ).map((opt) => {
-                    const active = panelPreset === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-testid={`team-period-${opt.id}`}
-                        aria-pressed={active}
-                        onClick={() => setPanelPreset(opt.id)}
-                        className={`px-3 py-1.5 text-[11px] font-medium border-r border-[#E5E7EB] dark:border-[#252C38] last:border-r-0 cursor-pointer ${
-                          active
-                            ? 'bg-[#18191C] dark:bg-[#2563EB] text-white'
-                            : 'bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {panelPreset !== 'desde_sempre' && (
-                  <div className="w-[132px]">
-                    <DateInputBR
-                      ariaLabel="Data de referência do painel"
-                      value={panelRefDate}
-                      allowClear={false}
-                      onChange={(val) => {
-                        if (val) setPanelRefDate(val);
-                      }}
-                      className="w-full px-2.5 py-1.5 text-[11px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]"
-                    />
+            {/* Cabeçalho + Filtros de Equipes e Período */}
+            <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] p-4 sm:p-5 rounded-[4px] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="inline-flex items-center gap-1">
+                      {panelScopeTeams.map((tm) => (
+                        <span
+                          key={tm.id}
+                          className="w-5 h-5 text-[11px] font-bold text-white flex items-center justify-center rounded-[4px]"
+                          style={{ backgroundColor: tm.color }}
+                        >
+                          {tm.code}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
+                      Painel da Equipe · Exclusivo para Gestores
+                    </span>
                   </div>
-                )}
+                  <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#111827] dark:text-[#F1F5F9] leading-snug">
+                    {panelScopeTeams.length === 1
+                      ? `${panelScopeTeams[0].name} — Distribuição de Entregas`
+                      : `Visão Combinada (${panelScopeTeams.map((t) => t.name).join(' + ')}) — Distribuição de Entregas`}
+                  </h1>
+                  <div className="text-[12px] font-mono text-[#4B5563] dark:text-[#94A3B8] tabular-nums">
+                    {panelData.window.label}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="Período de apuração"
+                    className="inline-flex border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden bg-white dark:bg-[#161B22]"
+                  >
+                    {(
+                      [
+                        { id: 'dia', label: 'Dia' },
+                        { id: 'semana', label: 'Semana' },
+                        { id: 'quinzena', label: 'Quinzena' },
+                        { id: 'mes', label: 'Mês' },
+                        { id: 'desde_sempre', label: 'Desde sempre' },
+                      ] as { id: TeamPeriodPreset; label: string }[]
+                    ).map((opt) => {
+                      const active = panelPreset === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`team-period-${opt.id}`}
+                          aria-pressed={active}
+                          onClick={() => setPanelPreset(opt.id)}
+                          className={`px-3 py-1.5 text-[11px] font-medium border-r border-[#E5E7EB] dark:border-[#252C38] last:border-r-0 cursor-pointer ${
+                            active
+                              ? 'bg-[#18191C] dark:bg-[#2563EB] text-white'
+                              : 'bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {panelPreset !== 'desde_sempre' && (
+                    <div className="w-[132px]">
+                      <DateInputBR
+                        ariaLabel="Data de referência do painel"
+                        value={panelRefDate}
+                        allowClear={false}
+                        onChange={(val) => {
+                          if (val) setPanelRefDate(val);
+                        }}
+                        className="w-full px-2.5 py-1.5 text-[11px] font-mono border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] bg-white dark:bg-[#161B22] text-[#111827] dark:text-[#F1F5F9]"
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
+
+              {/* Combinação de equipes no painel (ex.: duas ou todas as equipes juntas) */}
+              {availablePanelTeams.length > 1 && (
+                <div className="pt-2.5 border-t border-[#EEF0F3] dark:border-[#252C38] flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
+                    Equipes no painel:
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Selecionar equipes exibidas no painel"
+                    className="inline-flex flex-wrap items-center gap-1.5"
+                  >
+                    {availablePanelTeams.map((tm) => {
+                      const active = panelScopeTeams.some((s) => s.id === tm.id);
+                      return (
+                        <button
+                          key={tm.id}
+                          type="button"
+                          data-testid={`team-panel-scope-${tm.id}`}
+                          aria-pressed={active}
+                          onClick={() => togglePanelTeam(tm.id)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium border rounded-[2px] transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[#18191C] dark:border-[#2563EB] bg-[#18191C] dark:bg-[#2563EB] text-white'
+                              : 'border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38]'
+                          }`}
+                        >
+                          <span
+                            className="w-2 h-2 rounded-[1px] shrink-0"
+                            style={{ backgroundColor: tm.color }}
+                          />
+                          <span>{tm.name}</span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      data-testid="team-panel-scope-all"
+                      aria-pressed={isAllTeamsSelected}
+                      onClick={selectAllPanelTeams}
+                      className={`px-2.5 py-1 text-[11px] font-medium border rounded-[2px] transition-colors cursor-pointer ${
+                        isAllTeamsSelected
+                          ? 'border-[#18191C] dark:border-[#2563EB] bg-[#F3F4F6] dark:bg-[#1E293B] text-[#111827] dark:text-[#F1F5F9]'
+                          : 'border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38]'
+                      }`}
+                    >
+                      Todas juntas ({availablePanelTeams.length})
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* KPIs Numéricos do Período */}
@@ -762,7 +875,7 @@ export function TeamView({
 
               <div className="bg-white dark:bg-[#161B22] border border-[#E4E6EB] dark:border-[#252C38] p-4 rounded-[2px]">
                 <div className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
-                  Membros na Equipe
+                  {panelScopeTeams.length > 1 ? 'Membros nas Equipes' : 'Membros na Equipe'}
                 </div>
                 <div className="mt-1 flex items-baseline justify-between">
                   <span className="text-[24px] font-semibold font-mono text-[#111827] dark:text-[#F1F5F9] tabular-nums">
@@ -793,6 +906,22 @@ export function TeamView({
                 </div>
               </div>
             </div>
+
+            {/* Gráfico de Alocação e Superlotação em Horas Úteis */}
+            <TeamAllocationChart
+              team={team}
+              teams={panelScopeTeams}
+              projects={projects}
+              items={allItems}
+              progressMap={progressMap}
+              users={users}
+              referenceDateISO={panelRefDate || referenceDateISO}
+              effortConfig={effortConfig}
+              canEditConfig={isGestor}
+              authorName={currentUser.name}
+              onUpdateEffortConfig={onUpdateEffortConfig}
+              onOpenItem={onOpenItem}
+            />
 
             {/* Distribuição por Membro */}
             <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] overflow-hidden">
@@ -1071,7 +1200,7 @@ export function TeamView({
                       {inspectedMember.completedActivitiesInPeriod.map((act) => (
                         <tr key={`${act.kind}-${act.id}`} className="hover:bg-[#F9FAFB] dark:hover:bg-[#202632]">
                           <td className="py-2 px-3 font-medium text-[#111827] dark:text-[#F1F5F9]">
-                            {act.kind === 'project' ? (
+                            {act.kind === 'project' && !act.archivedList ? (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1083,7 +1212,14 @@ export function TeamView({
                                 {act.title}
                               </button>
                             ) : (
-                              <span>{act.title}</span>
+                              <span>
+                                {act.title}
+                                {act.archivedList && (
+                                  <span className="ml-1.5 text-[10px] font-normal text-[#6B7280] dark:text-[#94A3B8]">
+                                    (lista arquivada)
+                                  </span>
+                                )}
+                              </span>
                             )}
                           </td>
                           <td className="py-2 px-3 text-[#4B5563] dark:text-[#94A3B8]">
@@ -1137,6 +1273,7 @@ export function TeamView({
           activity={activity}
           referenceDateISO={referenceDateISO}
           authorName={currentUser.name}
+          canIncludeImpediments={canViewImpediments(currentUser.role)}
         />
       )}
     </div>

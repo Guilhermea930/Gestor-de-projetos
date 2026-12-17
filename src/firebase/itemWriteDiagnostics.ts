@@ -44,9 +44,16 @@ export const WORK_ITEM_ALLOWED_FIELDS = new Set<string>([
   'attachments',
   'timeLogs',
   'history',
+  'comments',
+  'impediments',
   'order',
+  'effortSize',
+  'estimatedHours',
   'blockedByIds',
   'dependencies',
+  'recurrence',
+  'mentionedProfileIds',
+  'mentionedUids',
   'ownerUid',
   'memberUids',
   'createdAt',
@@ -73,9 +80,16 @@ export const GESTOR_ALLOWED_UPDATE_KEYS = new Set([
   'attachments',
   'timeLogs',
   'history',
+  'comments',
+  'impediments',
   'order',
+  'effortSize',
+  'estimatedHours',
   'blockedByIds',
   'dependencies',
+  'recurrence',
+  'mentionedProfileIds',
+  'mentionedUids',
   'memberUids',
   'updatedAt',
 ]);
@@ -100,9 +114,16 @@ export const OPERADOR_ALLOWED_UPDATE_KEYS = new Set([
   'attachments',
   'timeLogs',
   'history',
+  'comments',
+  'impediments',
   'order',
+  'effortSize',
+  'estimatedHours',
   'blockedByIds',
   'dependencies',
+  'recurrence',
+  'mentionedProfileIds',
+  'mentionedUids',
   'memberUids',
   'updatedAt',
 ]);
@@ -119,6 +140,12 @@ export const ASSISTENTE_ALLOWED_UPDATE_KEYS = new Set([
   'attachments',
   'timeLogs',
   'history',
+  'comments',
+  'impediments',
+  'effortSize',
+  'estimatedHours',
+  'mentionedProfileIds',
+  'mentionedUids',
   'updatedAt',
 ]);
 
@@ -251,6 +278,21 @@ export function formatRuleEvaluationDiagnosticHint(report: RuleEvaluationReport)
     }
     if (check.includes('rejects keys:')) {
       return 'Seu perfil não tem permissão para alterar um dos campos editados.';
+    }
+    if (check.includes('unable to read members/')) {
+      return 'Não foi possível verificar seu vínculo de membro no servidor (tente ressincronizar o acesso ou recarregar a página).';
+    }
+    if (check.includes('existing_doc_read:')) {
+      return 'Não foi possível ler a atividade atual no servidor para validar a edição.';
+    }
+    if (check.includes('immutable_field:')) {
+      return 'Os identificadores internos desta atividade divergem do registro no servidor.';
+    }
+    if (check.includes('isValidWorkItem')) {
+      const detail = check.replace(/^isValidWorkItem(?:\([^)]*\))?:\s*/, '').trim();
+      return detail
+        ? `Validação da atividade no servidor recusada (${detail}).`
+        : 'Os dados desta atividade não passaram na validação do servidor.';
     }
   }
   return null;
@@ -632,6 +674,24 @@ export function evaluateUpdateWorkItemRulePreconditions(params: {
     ) {
       failedChecks.push(`isValidWorkItem(): invalid weight "${String(merged.weight)}"`);
     }
+    if (
+      'effortSize' in merged &&
+      merged.effortSize !== null &&
+      (typeof merged.effortSize !== 'string' ||
+        !['PP', 'P', 'M', 'G', 'GG', 'manual'].includes(merged.effortSize))
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid effortSize "${String(merged.effortSize)}"`);
+    }
+    if (
+      'estimatedHours' in merged &&
+      merged.estimatedHours !== null &&
+      (typeof merged.estimatedHours !== 'number' ||
+        !Number.isFinite(merged.estimatedHours) ||
+        merged.estimatedHours < 0 ||
+        merged.estimatedHours > 2000)
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid estimatedHours "${String(merged.estimatedHours)}"`);
+    }
     for (const dateField of ['startDate', 'dueDate', 'completedDate'] as const) {
       if (
         dateField in merged &&
@@ -717,6 +777,57 @@ export function evaluateUpdateWorkItemRulePreconditions(params: {
       (merged.history.length > 0 && (typeof merged.history[0] !== 'object' || merged.history[0] === null))
     ) {
       failedChecks.push(`isValidWorkItem(): invalid history array`);
+    }
+    if (
+      'comments' in merged &&
+      merged.comments !== null &&
+      (!Array.isArray(merged.comments) ||
+        merged.comments.length > BLUEPRINT_LIMITS.COMMENTS_MAX ||
+        (merged.comments.length > 0 &&
+          (typeof merged.comments[0] !== 'object' ||
+            merged.comments[0] === null ||
+            Array.isArray(merged.comments[0]))))
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid comments array`);
+    }
+    if (
+      'impediments' in merged &&
+      merged.impediments !== null &&
+      (!Array.isArray(merged.impediments) ||
+        merged.impediments.length > BLUEPRINT_LIMITS.IMPEDIMENTS_MAX ||
+        (merged.impediments.length > 0 &&
+          (typeof merged.impediments[0] !== 'object' ||
+            merged.impediments[0] === null ||
+            Array.isArray(merged.impediments[0]))))
+    ) {
+      failedChecks.push(`isValidWorkItem(): invalid impediments array`);
+    }
+    if ('recurrence' in merged && merged.recurrence !== null) {
+      const rec = merged.recurrence as Record<string, unknown>;
+      const recAllowed = new Set(['frequency', 'lastSpawnedItemId', 'originItemId', 'occurrenceNumber']);
+      const recKeys =
+        typeof rec === 'object' && rec !== null && !Array.isArray(rec) ? Object.keys(rec) : null;
+      const validRec =
+        recKeys !== null &&
+        recKeys.includes('frequency') &&
+        recKeys.every((k) => recAllowed.has(k)) &&
+        typeof rec.frequency === 'string' &&
+        ['semanal', 'quinzenal', 'mensal'].includes(rec.frequency);
+      if (!validRec) {
+        failedChecks.push(`isValidWorkItem(): invalid recurrence map`);
+      }
+    }
+    for (const mentionField of ['mentionedProfileIds', 'mentionedUids'] as const) {
+      if (
+        mentionField in merged &&
+        merged[mentionField] !== null &&
+        (!Array.isArray(merged[mentionField]) ||
+          (merged[mentionField] as unknown[]).length > BLUEPRINT_LIMITS.MENTIONS_MAX ||
+          ((merged[mentionField] as unknown[]).length > 0 &&
+            typeof (merged[mentionField] as unknown[])[0] !== 'string'))
+      ) {
+        failedChecks.push(`isValidWorkItem(): invalid ${mentionField} array`);
+      }
     }
   }
 

@@ -1,25 +1,33 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
+  Archive,
+  ArchiveRestore,
   Building2,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Layers,
-  ListTodo,
   Plus,
   Trash2,
   UserCheck,
 } from 'lucide-react';
 import type { Project, ScopeMode, TaskList, Team, Tenant, User } from '../types/pm';
 import {
+  canAccessImpedimentsPanel,
+  canArchiveProjectLists,
   canDeleteProjectLists,
   canManageProjectLists,
   canManageStructure,
   canManageTenants,
   canUseScopeToggle,
+  getListType,
   isProjectVisibleToUser,
   isUserResponsibleForProject,
 } from '../domain/permissions';
 import type { MainSection } from './LeftRail';
+import { ListTypeIcon } from './ListTypeIcon';
 import { ProjectFolderIcon } from './ProjectFolderIcon';
 
 interface SidebarProps {
@@ -42,6 +50,8 @@ interface SidebarProps {
   onOpenCreateTeam: () => void;
   onOpenCreateProject: (teamId: string) => void;
   onOpenCreateList: (projectId: string) => void;
+  onOpenArchiveList?: (list: TaskList) => void;
+  onUnarchiveList?: (list: TaskList) => void;
   onOpenDeleteList?: (list: TaskList) => void;
   onEnterTenant?: (tenantId: string) => void;
   onExitTenant?: () => void;
@@ -70,6 +80,8 @@ export function Sidebar({
   onOpenCreateTeam,
   onOpenCreateProject,
   onOpenCreateList,
+  onOpenArchiveList,
+  onUnarchiveList,
   onOpenDeleteList,
   onEnterTenant,
   onExitTenant,
@@ -79,6 +91,7 @@ export function Sidebar({
 }: SidebarProps) {
   const [expandedTeams, setExpandedTeams] = useState<Record<string, boolean>>({});
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
+  const [expandedArchivedProjects, setExpandedArchivedProjects] = useState<Record<string, boolean>>({});
 
   const isSuperAdmin = canManageTenants(currentUser.role);
   const isGestor = canManageStructure(currentUser.role) || isSuperAdmin;
@@ -198,13 +211,17 @@ export function Sidebar({
   }
 
   const assignedProjectSet = new Set(assignedProjectIds);
-  const visibleProjects = isSuperAdmin
-    ? projects
-    : projects.filter(
-        (p) =>
-          isProjectVisibleToUser(p, currentUser) ||
-          (currentUser.role === 'assistente' && assignedProjectSet.has(p.id))
-      );
+  const visibleProjects = (
+    isSuperAdmin
+      ? [...projects]
+      : projects.filter(
+          (p) =>
+            isProjectVisibleToUser(p, currentUser) ||
+            (currentUser.role === 'assistente' && assignedProjectSet.has(p.id))
+        )
+  ).sort((a, b) =>
+    a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base', numeric: true })
+  );
   const visibleTeams = teams.filter(
     (t) =>
       isSuperAdmin ||
@@ -214,10 +231,42 @@ export function Sidebar({
   );
 
   const toggleTeam = (teamId: string) =>
-    setExpandedTeams((prev) => ({ ...prev, [teamId]: !prev[teamId] }));
+    setExpandedTeams((prev) => ({ ...prev, [teamId]: !(prev[teamId] ?? true) }));
 
   const toggleProject = (projectId: string) =>
-    setExpandedProjects((prev) => ({ ...prev, [projectId]: !prev[projectId] }));
+    setExpandedProjects((prev) => ({ ...prev, [projectId]: !(prev[projectId] ?? true) }));
+
+  const anyProjectExpanded = visibleProjects.some(
+    (p) => (expandedTeams[p.teamId] ?? true) && (expandedProjects[p.id] ?? true)
+  );
+
+  const handleToggleAllProjects = () => {
+    if (anyProjectExpanded) {
+      setExpandedProjects((prev) => {
+        const next = { ...prev };
+        for (const p of visibleProjects) {
+          next[p.id] = false;
+        }
+        return next;
+      });
+      return;
+    }
+
+    setExpandedTeams((prev) => {
+      const next = { ...prev };
+      for (const t of visibleTeams) {
+        next[t.id] = true;
+      }
+      return next;
+    });
+    setExpandedProjects((prev) => {
+      const next = { ...prev };
+      for (const p of visibleProjects) {
+        next[p.id] = true;
+      }
+      return next;
+    });
+  };
 
   return (
     <aside
@@ -320,6 +369,21 @@ export function Sidebar({
               </button>
             )}
 
+            {canAccessImpedimentsPanel(currentUser.role) && (
+              <button
+                type="button"
+                data-testid="sidebar-impediments-btn"
+                onClick={() => handleSelectSec('impediments')}
+                className={`w-full flex items-center gap-2 px-2 py-1.5 text-[12px] rounded-[2px] text-left cursor-pointer ${
+                  activeSection === 'impediments'
+                    ? 'bg-[#E8EEF8] dark:bg-[#1E2D4A] text-[#1D4ED8] dark:text-[#93C5FD] font-medium'
+                    : 'text-[#374151] dark:text-[#CBD5E1] hover:bg-[#ECEEF2] dark:hover:bg-[#1E2532]'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#D97706] dark:text-[#FBBF24]" />
+                <span className="truncate">Painel de entraves</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -329,6 +393,22 @@ export function Sidebar({
             <span className="text-[11px] font-semibold text-[#6B7280] dark:text-[#94A3B8]">
               Equipes e Projetos
             </span>
+            {visibleProjects.length > 0 && (
+              <button
+                type="button"
+                data-testid="sidebar-toggle-all-projects-btn"
+                onClick={handleToggleAllProjects}
+                title={anyProjectExpanded ? 'Recolher todas as pastas' : 'Expandir todas as pastas'}
+                aria-label={anyProjectExpanded ? 'Recolher todas as pastas' : 'Expandir todas as pastas'}
+                className="p-0.5 rounded-[2px] text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#ECEEF2] dark:hover:bg-[#1E2532] transition-colors cursor-pointer"
+              >
+                {anyProjectExpanded ? (
+                  <ChevronsDownUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronsUpDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
           </div>
 
           <div className="space-y-1">
@@ -405,15 +485,24 @@ export function Sidebar({
                           const projLists = lists
                             .filter((l) => l.projectId === project.id)
                             .sort((a, b) => a.order - b.order);
+                          const activeProjLists = projLists.filter((l) => !l.archived);
+                          const archivedProjLists = projLists.filter((l) => Boolean(l.archived));
                           const isResponsibleProject =
                             currentUser.role === 'operador' &&
                             isUserResponsibleForProject(project, currentUser);
                           const canEditListsForProject =
                             isSuperAdmin ||
                             canManageProjectLists(currentUser.role, project, currentUser);
+                          const canArchiveListsForProject =
+                            isSuperAdmin ||
+                            canArchiveProjectLists(currentUser.role, project, currentUser);
                           const canDeleteListsForProject =
                             isSuperAdmin ||
                             canDeleteProjectLists(currentUser.role, project, currentUser);
+                          const isArchivedSectionExpanded = Boolean(
+                            expandedArchivedProjects[project.id] ||
+                              archivedProjLists.some((l) => l.id === selectedListId)
+                          );
 
                           return (
                             <div key={project.id} className="space-y-0.5">
@@ -463,7 +552,7 @@ export function Sidebar({
 
                               {isProjExpanded && (
                                 <div className="pl-5 space-y-0.5">
-                                  {projLists.map((list) => {
+                                  {activeProjLists.map((list) => {
                                     const isListActive =
                                       activeSection === 'project' &&
                                       selectedProjectId === project.id &&
@@ -482,27 +571,137 @@ export function Sidebar({
                                           onClick={() => handleSelectProject(project.id, list.id)}
                                           className="flex items-center gap-1.5 flex-1 min-w-0 text-left cursor-pointer"
                                         >
-                                          <ListTodo className="w-3 h-3 shrink-0" />
+                                          <ListTypeIcon listType={getListType(list)} />
                                           <span className="truncate">{list.name}</span>
                                         </button>
-                                        {canDeleteListsForProject && onOpenDeleteList && (
-                                          <button
-                                            type="button"
-                                            data-testid={`sidebar-delete-list-btn-${list.id}`}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              onOpenDeleteList(list);
-                                            }}
-                                            aria-label={`Excluir lista ${list.name}`}
-                                            title={`Excluir lista ${list.name}`}
-                                            className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] hover:bg-[#FEE2E2] dark:hover:bg-[#450A0A]/60 rounded-[2px] cursor-pointer shrink-0"
-                                          >
-                                            <Trash2 className="w-3 h-3" />
-                                          </button>
+                                        {(canArchiveListsForProject || canDeleteListsForProject) && (
+                                          <div className="flex items-center gap-0.5 shrink-0">
+                                            {canArchiveListsForProject && onOpenArchiveList && (
+                                              <button
+                                                type="button"
+                                                data-testid={`sidebar-archive-list-btn-${list.id}`}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  onOpenArchiveList(list);
+                                                }}
+                                                aria-label={`Arquivar lista ${list.name}`}
+                                                title="Arquivar lista"
+                                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F8FAFC] hover:bg-[#D1D5DB] dark:hover:bg-[#2B3240] rounded-[2px] cursor-pointer shrink-0 transition-opacity"
+                                              >
+                                                <Archive className="w-3 h-3" />
+                                              </button>
+                                            )}
+                                            {canDeleteListsForProject && onOpenDeleteList && (
+                                              <button
+                                                type="button"
+                                                data-testid={`sidebar-delete-list-btn-${list.id}`}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  onOpenDeleteList(list);
+                                                }}
+                                                aria-label={`Excluir lista ${list.name}`}
+                                                title={`Excluir lista ${list.name}`}
+                                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] hover:bg-[#FEE2E2] dark:hover:bg-[#450A0A]/60 rounded-[2px] cursor-pointer shrink-0 transition-opacity"
+                                              >
+                                                <Trash2 className="w-3 h-3" />
+                                              </button>
+                                            )}
+                                          </div>
                                         )}
                                       </div>
                                     );
                                   })}
+
+                                  {canArchiveListsForProject && archivedProjLists.length > 0 && (
+                                    <div className="pt-0.5">
+                                      <button
+                                        type="button"
+                                        data-testid={`sidebar-archived-toggle-${project.id}`}
+                                        onClick={() =>
+                                          setExpandedArchivedProjects((prev) => ({
+                                            ...prev,
+                                            [project.id]: !isArchivedSectionExpanded,
+                                          }))
+                                        }
+                                        className="w-full flex items-center gap-1 px-2 py-0.5 text-[11px] text-[#6B7280] dark:text-[#94A3B8] hover:text-[#374151] dark:hover:text-[#CBD5E1] rounded-[2px] cursor-pointer"
+                                      >
+                                        {isArchivedSectionExpanded ? (
+                                          <ChevronDown className="w-2.5 h-2.5 shrink-0" />
+                                        ) : (
+                                          <ChevronRight className="w-2.5 h-2.5 shrink-0" />
+                                        )}
+                                        <Archive className="w-2.5 h-2.5 shrink-0 opacity-75" />
+                                        <span className="truncate">
+                                          Arquivadas ({archivedProjLists.length})
+                                        </span>
+                                      </button>
+
+                                      {isArchivedSectionExpanded && (
+                                        <div className="pl-3 mt-0.5 space-y-0.5">
+                                          {archivedProjLists.map((list) => {
+                                            const isListActive =
+                                              activeSection === 'project' &&
+                                              selectedProjectId === project.id &&
+                                              selectedListId === list.id;
+                                            return (
+                                              <div
+                                                key={list.id}
+                                                className={`group flex items-center justify-between gap-1 px-2 py-1 text-[11px] rounded-[2px] ${
+                                                  isListActive
+                                                    ? 'bg-[#E5E7EB] dark:bg-[#252C38] text-[#111827] dark:text-[#F1F5F9] font-medium'
+                                                    : 'text-[#6B7280] dark:text-[#94A3B8] hover:bg-[#ECEEF2] dark:hover:bg-[#1E2532]'
+                                                }`}
+                                              >
+                                                <button
+                                                  type="button"
+                                                  data-testid={`sidebar-archived-list-btn-${list.id}`}
+                                                  onClick={() =>
+                                                    handleSelectProject(project.id, list.id)
+                                                  }
+                                                  className="flex items-center gap-1.5 flex-1 min-w-0 text-left cursor-pointer"
+                                                >
+                                                  <Archive className="w-3 h-3 shrink-0 opacity-65" />
+                                                  <span className="truncate">{list.name}</span>
+                                                </button>
+                                                <div className="flex items-center gap-0.5 shrink-0">
+                                                  {onUnarchiveList && (
+                                                    <button
+                                                      type="button"
+                                                      data-testid={`sidebar-unarchive-list-btn-${list.id}`}
+                                                      onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        onUnarchiveList(list);
+                                                      }}
+                                                      aria-label={`Desarquivar lista ${list.name}`}
+                                                      title="Desarquivar lista"
+                                                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#1D4ED8] dark:hover:text-[#93C5FD] hover:bg-[#DBEAFE] dark:hover:bg-[#1E3A8A]/60 rounded-[2px] cursor-pointer shrink-0 transition-opacity"
+                                                    >
+                                                      <ArchiveRestore className="w-3 h-3" />
+                                                    </button>
+                                                  )}
+                                                  {canDeleteListsForProject && onOpenDeleteList && (
+                                                    <button
+                                                      type="button"
+                                                      data-testid={`sidebar-delete-list-btn-${list.id}`}
+                                                      onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        onOpenDeleteList(list);
+                                                      }}
+                                                      aria-label={`Excluir lista ${list.name}`}
+                                                      title={`Excluir lista ${list.name}`}
+                                                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] hover:bg-[#FEE2E2] dark:hover:bg-[#450A0A]/60 rounded-[2px] cursor-pointer shrink-0 transition-opacity"
+                                                    >
+                                                      <Trash2 className="w-3 h-3" />
+                                                    </button>
+                                                  )}
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
                               )}
                             </div>

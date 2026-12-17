@@ -164,3 +164,81 @@ test('teamMetrics supports desde_sempre, excludes visualizador, aggregates perso
   );
 });
 
+test('computeTeamExecutionPanel preserves completed items from archived lists in history without adding pending workload', () => {
+  const progressMap = computeAllProgress(INITIAL_ITEMS);
+  const targetUser = INITIAL_USERS.find((u) => u.role === 'operador')!;
+  const targetProject = INITIAL_PROJECTS[0];
+
+  const archivedCompleted = {
+    ...INITIAL_ITEMS[0],
+    id: 'archived-done-1',
+    listId: 'list-archived',
+    projectId: targetProject.id,
+    name: 'Entrega concluída em lista arquivada',
+    assigneeId: targetUser.id,
+    completed: true,
+    status: 'concluido' as const,
+    completedDate: TODAY_ISO,
+    timeLogs: [
+      {
+        id: 'tlog-archived-1',
+        userId: targetUser.id,
+        userName: targetUser.name,
+        startedAt: TODAY_ISO,
+        endedAt: TODAY_ISO,
+        accumulatedSeconds: 1800,
+        status: 'paused' as const,
+        activeStartedAtMs: null,
+        updatedAt: TODAY_ISO,
+      },
+    ],
+  };
+
+  const basePanel = computeTeamExecutionPanel({
+    team: INITIAL_TEAMS[0],
+    projects: INITIAL_PROJECTS,
+    items: INITIAL_ITEMS,
+    progressMap,
+    users: INITIAL_USERS,
+    activity: INITIAL_PROJECT_ACTIVITY,
+    preset: 'desde_sempre',
+    referenceDateISO: TODAY_ISO,
+    nowMs: Date.UTC(2026, 10, 25, 12, 0, 0),
+  });
+
+  const withArchivedPanel = computeTeamExecutionPanel({
+    team: INITIAL_TEAMS[0],
+    projects: INITIAL_PROJECTS,
+    items: INITIAL_ITEMS,
+    archivedCompletedItems: [archivedCompleted],
+    progressMap: {
+      ...progressMap,
+      [archivedCompleted.id]: {
+        percent: 100,
+        completedUnits: 1,
+        totalUnits: 1,
+        isCompleted: true,
+      },
+    },
+    users: INITIAL_USERS,
+    activity: INITIAL_PROJECT_ACTIVITY,
+    preset: 'desde_sempre',
+    referenceDateISO: TODAY_ISO,
+    nowMs: Date.UTC(2026, 10, 25, 12, 0, 0),
+  });
+
+  const baseRow = basePanel.members.find((m) => m.user.id === targetUser.id)!;
+  const nextRow = withArchivedPanel.members.find((m) => m.user.id === targetUser.id)!;
+
+  assert.equal(nextRow.executedInPeriodCount, baseRow.executedInPeriodCount + 1);
+  assert.equal(nextRow.assignedTotalCount, baseRow.assignedTotalCount);
+  assert.equal(nextRow.inProgressCount, baseRow.inProgressCount);
+  assert.equal(nextRow.overdueCount, baseRow.overdueCount);
+  assert.equal(withArchivedPanel.totalActiveAssigned, basePanel.totalActiveAssigned);
+  assert.equal(nextRow.dedicatedSecondsTotal, baseRow.dedicatedSecondsTotal + 1800);
+  assert.ok(
+    nextRow.completedActivitiesInPeriod.some(
+      (a) => a.id === 'archived-done-1' && a.archivedList === true
+    )
+  );
+});

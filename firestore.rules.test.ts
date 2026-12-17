@@ -116,8 +116,12 @@ test('members self-repair allows aceito invite matching acceptedUid or verified 
     'Tier 1b must reuse pre-loaded member doc via isProjectResponsibleForMember'
   );
   assert.ok(
-    updateHelper.includes("m.role in ['operador', 'assistente'] && isWorkItemScheduleUnchanged(newData, oldData)"),
-    'Tier 2b must lock schedule fields for linked-only operador and assistente'
+    updateHelper.includes("m.role in ['gestor', 'operador', 'assistente'] && isWorkItemScheduleUnchanged(newData, oldData)"),
+    'Tier 2b must lock schedule fields for operational updates across gestor, operador, and assistente'
+  );
+  assert.ok(
+    updateHelper.indexOf('// Tier 2b:') < updateHelper.indexOf('// Tier 1b:'),
+    'Tier 2b operational fast-path must evaluate before Tier 1b to avoid unnecessary project get() and stay within Firestore expression limits'
   );
   assert.ok(updateHelper.includes('let memberPath ='), 'canUpdateWorkItem must cache memberPath via let for single get()');
 
@@ -125,7 +129,8 @@ test('members self-repair allows aceito invite matching acceptedUid or verified 
   assert.ok(itemsMatch, 'Expected items block');
   const itemsBlock = itemsMatch[0];
   assert.ok(itemsBlock.includes('isValidWorkItem(incoming(), tenantId, itemId)'));
-  assert.ok(itemsBlock.includes('canUpdateWorkItem(tenantId, incoming(), existing())'));
+  assert.ok(itemsBlock.includes('isValidWorkItemOperational(request.resource.data)'));
+  assert.ok(itemsBlock.includes('canUpdateWorkItem(tenantId, request.resource.data, resource.data)'));
   assert.ok(itemsBlock.includes('isGestorOrResponsibleOperator(tenantId, incoming().projectId)'));
 });
 
@@ -356,7 +361,45 @@ test('lists delete allows gestor, superadmin, and project-linked operadores with
   );
 });
 
+test('WorkItem effortSize/estimatedHours and Tenant effortConfig are validated and editable by gestor and operational members', () => {
+  const validWorkItemFn = rulesText.match(/function isValidWorkItem[\s\S]*?function isValidListTemplate/)?.[0] ?? '';
+  assert.ok(validWorkItemFn.includes("'effortSize'"), 'isValidWorkItem must allowlist effortSize');
+  assert.ok(validWorkItemFn.includes("'estimatedHours'"), 'isValidWorkItem must allowlist estimatedHours');
+  assert.ok(validWorkItemFn.includes('isOptEffortSize(data)'), 'isValidWorkItem must validate effortSize via isOptEffortSize');
+  assert.ok(validWorkItemFn.includes('isOptEstimatedHours(data)'), 'isValidWorkItem must validate estimatedHours via isOptEstimatedHours');
 
+  const schedLock = rulesText.match(/function isWorkItemScheduleUnchanged[\s\S]*?function isValidWorkItemUpdateForMember/)?.[0] ?? '';
+  assert.equal(schedLock.includes('effortSize'), false, 'Tier 2b schedule lock must allow effortSize edits');
+  assert.equal(schedLock.includes('estimatedHours'), false, 'Tier 2b schedule lock must allow estimatedHours edits');
 
+  const validTenantFn = rulesText.match(/function isValidTenant[\s\S]*?function isValidTenantMember/)?.[0] ?? '';
+  assert.ok(validTenantFn.includes("'effortConfig'"), 'isValidTenant must allowlist effortConfig');
+  assert.ok(validTenantFn.includes('isOptEffortConfig(data)'), 'isValidTenant must validate effortConfig via isOptEffortConfig');
 
+  const tenantsBlock = rulesText.match(/match \/tenants\/\{tenantId\}[\s\S]*?match \/members\/\{memberUid\}/)?.[0] ?? '';
+  assert.ok(
+    tenantsBlock.includes("isTenantGestor(tenantId)") &&
+      tenantsBlock.includes("affectedKeys().hasOnly(['effortConfig', 'updatedAt'])"),
+    'tenants update must allow active gestor to update effortConfig'
+  );
+});
 
+test('TaskList archived/archivedAt/archivedBy fields are validated and writable only by gestor or responsible operator', () => {
+  const validListFn = rulesText.match(/function isValidTaskList[\s\S]*?function isValidWorkItem/)?.[0] ?? '';
+  assert.ok(validListFn.includes("'archived'"), 'isValidTaskList must allowlist archived');
+  assert.ok(validListFn.includes("'archivedAt'"), 'isValidTaskList must allowlist archivedAt');
+  assert.ok(validListFn.includes("'archivedBy'"), 'isValidTaskList must allowlist archivedBy');
+  assert.ok(validListFn.includes("isOptBool(data, 'archived')"), 'isValidTaskList must validate archived as optional bool');
+  assert.ok(validListFn.includes("isOptStr(data, 'archivedAt', 40)"), 'isValidTaskList must validate archivedAt');
+  assert.ok(validListFn.includes("isOptStr(data, 'archivedBy', 120)"), 'isValidTaskList must validate archivedBy');
+
+  const listsBlock = rulesText.match(/match \/lists\/\{listId\}[\s\S]*?match \/items\/\{itemId\}/)?.[0] ?? '';
+  const listsUpdateRule = listsBlock.match(/allow update:[\s\S]*?;/)?.[0] ?? '';
+  assert.ok(listsUpdateRule.includes("'archived'"), 'lists allow update must include archived');
+  assert.ok(listsUpdateRule.includes("'archivedAt'"), 'lists allow update must include archivedAt');
+  assert.ok(listsUpdateRule.includes("'archivedBy'"), 'lists allow update must include archivedBy');
+  assert.ok(
+    listsUpdateRule.includes('isGestorOrResponsibleOperator(tenantId, existing().projectId)'),
+    'lists archive/unarchive update must remain restricted to project administrative roles'
+  );
+});

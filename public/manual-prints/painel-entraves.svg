@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.14"/>
+    </filter>
+    <filter id="shadowSm" x="-5%" y="-5%" width="115%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+  <rect width="1280" height="760" fill="#F8F9FB"/>
+
+  <!-- LeftRail (Entraves Active) -->
+  <rect x="0" y="0" width="58" height="760" fill="#18191C"/>
+  <rect x="15" y="10" width="28" height="28" rx="4" fill="#2563EB"/>
+  <text x="29" y="28.5" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFFFFF">MP</text>
+  <line x1="0" y1="48" x2="58" y2="48" stroke="#272A30"/>
+
+  <g transform="translate(0, 68)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Projetos</text>
+  </g>
+  <g transform="translate(0, 114)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Tarefas</text>
+  </g>
+  <g transform="translate(0, 160)">
+    <rect x="0" y="0" width="58" height="42" fill="#26282D"/>
+    <rect x="55" y="0" width="3" height="42" fill="#F59E0B"/>
+    <path d="M29 6.5 L37 19 H21 Z" fill="none" stroke="#FBBF24" stroke-width="1.6" stroke-linejoin="round"/>
+    <line x1="29" y1="11.5" x2="29" y2="14.8" stroke="#FBBF24" stroke-width="1.4"/>
+    <circle cx="29" cy="17" r="0.8" fill="#FBBF24"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="600" fill="#FFFFFF">Entraves</text>
+  </g>
+  <g transform="translate(0, 206)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Próprias</text>
+  </g>
+  <g transform="translate(0, 252)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Equipes</text>
+  </g>
+  <g transform="translate(0, 298)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Modelos</text>
+  </g>
+  <g transform="translate(0, 344)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Usuários</text>
+  </g>
+  <line x1="0" y1="696" x2="58" y2="696" stroke="#272A30"/>
+  <rect x="15" y="714" width="28" height="28" rx="3" fill="#374151"/>
+  <text x="29" y="732" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">GA</text>
+
+  <!-- Sidebar -->
+  <rect x="58" y="0" width="234" height="760" fill="#F7F8FA"/>
+  <line x1="292" y1="0" x2="292" y2="760" stroke="#E4E6EB"/>
+  <rect x="58" y="0" width="234" height="48" fill="#FFFFFF"/>
+  <line x1="58" y1="48" x2="292" y2="48" stroke="#E4E6EB"/>
+  <text x="72" y="29" font-size="12.5" font-weight="600" fill="#111827">Neoconsig GRC</text>
+  <rect x="208" y="12" width="70" height="24" rx="4" fill="#18191C"/>
+  <text x="243" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">+ Equipe</text>
+
+  <text x="72" y="72" font-size="10.5" font-weight="600" fill="#6B7280">Visões Rápidas</text>
+  <text x="86" y="95" font-size="12" fill="#374151">Minhas tarefas</text>
+  <rect x="68" y="106" width="212" height="26" rx="4" fill="#FEF3C7"/>
+  <text x="86" y="123" font-size="12" font-weight="600" fill="#92400E">Painel de Entraves</text>
+  <text x="86" y="148" font-size="12" fill="#374151">Todos os projetos</text>
+  <line x1="72" y1="162" x2="278" y2="162" stroke="#E4E6EB"/>
+
+  <text x="72" y="182" font-size="10.5" font-weight="600" fill="#6B7280">Escopo de Visibilidade</text>
+  <rect x="72" y="194" width="204" height="96" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="82" y="214" font-size="10.5" font-weight="600" fill="#111827">Quem acessa o Painel:</text>
+  <text x="82" y="232" font-size="10.5" fill="#374151">• Gestor: todos os projetos</text>
+  <text x="82" y="250" font-size="10.5" fill="#374151">• Operador: seus projetos</text>
+  <text x="82" y="268" font-size="10.5" fill="#B91C1C">• Visualizador: oculto</text>
+
+  <!-- TopBar -->
+  <rect x="292" y="0" width="988" height="48" fill="#FFFFFF"/>
+  <line x1="292" y1="48" x2="1280" y2="48" stroke="#E4E6EB"/>
+  <text x="312" y="29" font-size="13" font-weight="600" fill="#111827">Painel de Pendências e Entraves</text>
+  <g transform="translate(1152, 10)">
+    <rect x="0" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <path d="M14 7.5a4 4 0 0 0-4 4v2.8l-1.2 1.7h10.4L18 14.3v-2.8a4 4 0 0 0-4-4zm-1.4 10.5a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="#374151" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="36" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <circle cx="50" cy="14" r="6.5" fill="none" stroke="#374151" stroke-width="1.4"/>
+    <text x="50" y="17.5" text-anchor="middle" font-size="10" font-weight="700" fill="#374151">?</text>
+    <rect x="72" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <rect x="80" y="9" width="12" height="8" rx="1.5" fill="none" stroke="#374151" stroke-width="1.4"/>
+    <line x1="83" y1="20" x2="89" y2="20" stroke="#374151" stroke-width="1.4"/>
+  </g>
+
+  <!-- Summary KPI Row -->
+  <rect x="314" y="64" width="224" height="68" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="328" y="86" font-size="11" font-weight="500" fill="#6B7280">Entraves em aberto</text>
+  <text x="328" y="116" class="mono" font-size="24" font-weight="700" fill="#B45309">4</text>
+
+  <rect x="552" y="64" width="224" height="68" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="566" y="86" font-size="11" font-weight="500" fill="#6B7280">Com ente externo</text>
+  <text x="566" y="116" class="mono" font-size="24" font-weight="700" fill="#DC2626">2</text>
+
+  <rect x="790" y="64" width="224" height="68" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="804" y="86" font-size="11" font-weight="500" fill="#6B7280">Com ente interno</text>
+  <text x="804" y="116" class="mono" font-size="24" font-weight="700" fill="#2563EB">2</text>
+
+  <rect x="1028" y="64" width="232" height="68" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="1042" y="86" font-size="11" font-weight="500" fill="#6B7280">Solucionados</text>
+  <text x="1042" y="116" class="mono" font-size="24" font-weight="700" fill="#15803D">7</text>
+
+  <!-- Filter Bar -->
+  <rect x="314" y="146" width="946" height="58" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <rect x="328" y="160" width="206" height="30" rx="4" fill="#F9FAFB" stroke="#D1D5DB"/>
+  <text x="340" y="179" font-size="11.5" fill="#111827">Com quem: Todos (Interno/Ext.) ▾</text>
+
+  <rect x="544" y="160" width="166" height="30" rx="4" fill="#F9FAFB" stroke="#D1D5DB"/>
+  <text x="556" y="179" font-size="11.5" fill="#111827">Equipe: Equipe de GRC ▾</text>
+
+  <rect x="720" y="160" width="168" height="30" rx="4" fill="#F9FAFB" stroke="#D1D5DB"/>
+  <text x="732" y="179" font-size="11.5" fill="#111827">Projeto: Todos ▾</text>
+
+  <rect x="898" y="160" width="166" height="30" rx="4" fill="#FEF3C7" stroke="#F59E0B"/>
+  <text x="910" y="179" font-size="11.5" font-weight="600" fill="#92400E">Status: Em aberto ▾</text>
+
+  <rect x="1074" y="160" width="172" height="30" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1086" y="179" font-size="11.5" fill="#9CA3AF">Buscar entrave...</text>
+
+  <!-- Impediments Table / List -->
+  <rect x="314" y="218" width="946" height="518" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <rect x="315" y="219" width="944" height="34" fill="#F9FAFB"/>
+  <line x1="314" y1="253" x2="1260" y2="253" stroke="#E4E6EB"/>
+  <text x="332" y="240" font-size="10.5" font-weight="600" fill="#6B7280">DESCRIÇÃO DO ENTRAVE E ATIVIDADE VINCULADA</text>
+  <text x="780" y="240" font-size="10.5" font-weight="600" fill="#6B7280">COM QUEM</text>
+  <text x="954" y="240" font-size="10.5" font-weight="600" fill="#6B7280">PROJETO / EQUIPE</text>
+  <text x="1156" y="240" font-size="10.5" font-weight="600" fill="#6B7280">AÇÕES</text>
+
+  <!-- Row 1 -->
+  <rect x="315" y="254" width="944" height="84" fill="#FFFFFF"/>
+  <line x1="314" y1="338" x2="1260" y2="338" stroke="#E4E6EB"/>
+  <g transform="translate(332, 272)">
+    <path d="M6 1 L11.5 11 H0.5 Z" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-linejoin="round"/>
+    <line x1="6" y1="4.5" x2="6" y2="7.5" stroke="#B45309" stroke-width="1.2"/>
+    <circle cx="6" cy="9.2" r="0.65" fill="#B45309"/>
+  </g>
+  <text x="352" y="282" font-size="12.5" font-weight="600" fill="#111827">Aguardando retorno do parecer jurídico sobre cláusula de retenção</text>
+  <text x="352" y="302" font-size="11.5" fill="#2563EB">↗ Atividade: Levantar fluxo de dados com área Jurídica</text>
+  <text x="352" y="320" class="mono" font-size="10.5" fill="#6B7280">Registrado por Camila Ferreira · 15/05/2026</text>
+
+  <rect x="780" y="274" width="144" height="24" rx="4" fill="#FEF2F2" stroke="#FECACA"/>
+  <text x="790" y="290" font-size="11" font-weight="600" fill="#B91C1C">Externo · Jurídico</text>
+
+  <text x="954" y="284" font-size="12" font-weight="600" fill="#111827">Neoconsig</text>
+  <text x="954" y="302" font-size="11" fill="#6B7280">Equipe de GRC</text>
+
+  <!-- Action Icons: Concluir (✓), Editar (✎), Excluir (🗑) -->
+  <rect x="1152" y="276" width="28" height="28" rx="4" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="1166" y="295" text-anchor="middle" font-size="13" font-weight="700" fill="#059669">✓</text>
+  <rect x="1186" y="276" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1200" y="294" text-anchor="middle" font-size="12" fill="#374151">✎</text>
+  <rect x="1220" y="276" width="28" height="28" rx="4" fill="#FEF2F2" stroke="#FECACA"/>
+  <text x="1234" y="294" text-anchor="middle" font-size="12" fill="#DC2626">🗑</text>
+
+  <!-- Row 2 -->
+  <rect x="315" y="339" width="944" height="84" fill="#FAFBFC"/>
+  <line x1="314" y1="423" x2="1260" y2="423" stroke="#E4E6EB"/>
+  <g transform="translate(332, 357)">
+    <path d="M6 1 L11.5 11 H0.5 Z" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-linejoin="round"/>
+    <line x1="6" y1="4.5" x2="6" y2="7.5" stroke="#B45309" stroke-width="1.2"/>
+    <circle cx="6" cy="9.2" r="0.65" fill="#B45309"/>
+  </g>
+  <text x="352" y="367" font-size="12.5" font-weight="600" fill="#111827">Falta de acesso ao repositório de evidências da auditoria anterior</text>
+  <text x="352" y="387" font-size="11.5" fill="#2563EB">↗ Atividade: Consolidar evidências de controle de acesso</text>
+  <text x="352" y="405" class="mono" font-size="10.5" fill="#6B7280">Registrado por Guilherme Acosta · 14/05/2026</text>
+
+  <rect x="780" y="359" width="144" height="24" rx="4" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <text x="790" y="375" font-size="11" font-weight="600" fill="#1D4ED8">Interno · TI Infra</text>
+
+  <text x="954" y="369" font-size="12" font-weight="600" fill="#111827">Auditoria ISO 27001</text>
+  <text x="954" y="387" font-size="11" fill="#6B7280">Equipe de GRC</text>
+
+  <rect x="1152" y="361" width="28" height="28" rx="4" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="1166" y="380" text-anchor="middle" font-size="13" font-weight="700" fill="#059669">✓</text>
+  <rect x="1186" y="361" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1200" y="379" text-anchor="middle" font-size="12" fill="#374151">✎</text>
+  <rect x="1220" y="361" width="28" height="28" rx="4" fill="#FEF2F2" stroke="#FECACA"/>
+  <text x="1234" y="379" text-anchor="middle" font-size="12" fill="#DC2626">🗑</text>
+
+  <!-- Row 3: Without linked party ("Ninguém") -->
+  <rect x="315" y="424" width="944" height="84" fill="#FFFFFF"/>
+  <line x1="314" y1="508" x2="1260" y2="508" stroke="#E4E6EB"/>
+  <g transform="translate(332, 442)">
+    <path d="M6 1 L11.5 11 H0.5 Z" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" stroke-linejoin="round"/>
+    <line x1="6" y1="4.5" x2="6" y2="7.5" stroke="#B45309" stroke-width="1.2"/>
+    <circle cx="6" cy="9.2" r="0.65" fill="#B45309"/>
+  </g>
+  <text x="352" y="452" font-size="12.5" font-weight="600" fill="#111827">Janela de manutenção do servidor impediu testes de integração</text>
+  <text x="352" y="472" font-size="11.5" fill="#2563EB">↗ Atividade: Homologar logs de acesso no ambiente de testes</text>
+  <text x="352" y="490" class="mono" font-size="10.5" fill="#6B7280">Registrado por Camila Ferreira · 13/05/2026</text>
+
+  <rect x="780" y="444" width="110" height="24" rx="4" fill="#F3F4F6" stroke="#D1D5DB"/>
+  <text x="790" y="460" font-size="11" fill="#4B5563">Sem vínculo</text>
+
+  <text x="954" y="454" font-size="12" font-weight="600" fill="#111827">Neoconsig</text>
+  <text x="954" y="472" font-size="11" fill="#6B7280">Equipe de GRC</text>
+
+  <rect x="1152" y="446" width="28" height="28" rx="4" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="1166" y="465" text-anchor="middle" font-size="13" font-weight="700" fill="#059669">✓</text>
+  <rect x="1186" y="446" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1200" y="464" text-anchor="middle" font-size="12" fill="#374151">✎</text>
+  <rect x="1220" y="446" width="28" height="28" rx="4" fill="#FEF2F2" stroke="#FECACA"/>
+  <text x="1234" y="464" text-anchor="middle" font-size="12" fill="#DC2626">🗑</text>
+
+  <!-- Row 4: Resolved impediment example -->
+  <rect x="315" y="509" width="944" height="84" fill="#F9FAFB" opacity="0.88"/>
+  <line x1="314" y1="593" x2="1260" y2="593" stroke="#E4E6EB"/>
+  <circle cx="338" cy="534" r="6" fill="#10B981"/>
+  <path d="M335 534 L337 536.2 L341.5 531.5" fill="none" stroke="#FFFFFF" stroke-width="1.4"/>
+  <text x="352" y="538" font-size="12.5" fill="#6B7280" text-decoration="line-through">Aprovação pendente da minuta de diagnóstico inicial</text>
+  <text x="352" y="558" font-size="11.5" fill="#059669">✓ Solucionado automaticamente ao concluir a atividade em 12/05/2026</text>
+  <text x="352" y="576" class="mono" font-size="10.5" fill="#9CA3AF">Atividade: Consolidar diagnóstico inicial de privacidade</text>
+
+  <rect x="780" y="530" width="144" height="24" rx="4" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="790" y="546" font-size="11" font-weight="600" fill="#047857">Solucionado</text>
+
+  <text x="954" y="540" font-size="12" fill="#6B7280">Neoconsig</text>
+  <text x="954" y="558" font-size="11" fill="#9CA3AF">Equipe de GRC</text>
+
+  <!-- Footer Note -->
+  <rect x="330" y="660" width="914" height="58" rx="4" fill="#FFFBEB" stroke="#FDE68A"/>
+  <text x="346" y="683" font-size="11.5" font-weight="700" fill="#92400E">Regra de Automação e Relatórios:</text>
+  <text x="346" y="702" font-size="11" fill="#78350F">• Concluir uma atividade marca automaticamente todos os seus entraves em aberto como solucionados. Nos relatórios, a inclusão dos entraves é opcional.</text>
+</svg>

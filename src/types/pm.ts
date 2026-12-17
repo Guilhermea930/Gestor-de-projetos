@@ -23,6 +23,21 @@ export type DueFilter = 'all' | 'overdue' | 'today' | '7d' | '15d' | '30d' | 'no
 
 export type StatusFilter = 'not_closed' | 'all' | ItemStatus;
 
+export type EffortSizeKey = 'PP' | 'P' | 'M' | 'G' | 'GG';
+
+export type EffortSize = EffortSizeKey | 'manual';
+
+export interface EffortConfig {
+  PP: number;
+  P: number;
+  M: number;
+  G: number;
+  GG: number;
+  dailyWorkHours: number;
+  idealMinHours: number;
+  idealMaxHours: number;
+}
+
 export interface Tenant {
   id: string;
   name: string;
@@ -31,6 +46,7 @@ export interface Tenant {
   maxOperationUsers: number;
   maxViewerUsers: number;
   manuallyDisabled?: boolean;
+  effortConfig?: EffortConfig;
   createdAt: string;
 }
 
@@ -80,6 +96,9 @@ export interface TaskList {
   order: number;
   listType?: ListType;
   versioned?: boolean;
+  archived?: boolean;
+  archivedAt?: string | null;
+  archivedBy?: string | null;
 }
 
 export type DependencyType = 'FS' | 'SS' | 'FF' | 'SF';
@@ -150,6 +169,29 @@ export interface WorkItemRecurrence {
   occurrenceNumber?: number;
 }
 
+export interface WorkItemComment {
+  id: string;
+  timestamp: string;
+  actorId: string;
+  actorName: string;
+  text: string;
+}
+
+export interface WorkItemImpediment {
+  id: string;
+  description: string;
+  resolved: boolean;
+  partyType?: BreakdownAllocationType | null;
+  partyUserId?: string | null;
+  partyExternalName?: string | null;
+  createdAt: string;
+  createdById: string;
+  createdByName: string;
+  updatedAt?: string | null;
+  resolvedAt?: string | null;
+  resolvedByName?: string | null;
+}
+
 export interface WorkItem {
   id: string;
   tenantId?: string;
@@ -173,7 +215,11 @@ export interface WorkItem {
   attachments: Attachment[];
   timeLogs?: TaskTimeLog[];
   history: ActivityEntry[];
+  comments?: WorkItemComment[];
+  impediments?: WorkItemImpediment[];
   order: number;
+  effortSize?: EffortSize | null;
+  estimatedHours?: number | null;
   blockedByIds?: string[];
   dependencies?: WorkDependency[];
   recurrence?: WorkItemRecurrence | null;

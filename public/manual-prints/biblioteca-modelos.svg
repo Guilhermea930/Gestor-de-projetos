@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.14"/>
+    </filter>
+    <filter id="shadowSm" x="-5%" y="-5%" width="115%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+  <rect width="1280" height="760" fill="#F8F9FB"/>
+  
+  
+    <!-- LeftRail -->
+    <rect x="0" y="0" width="58" height="760" fill="#18191C"/>
+    <rect x="15" y="10" width="28" height="28" rx="4" fill="#2563EB"/>
+    <text x="29" y="28.5" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFFFFF">MP</text>
+    <line x1="0" y1="48" x2="58" y2="48" stroke="#272A30"/>
+    
+      <g transform="translate(0, 76)">
+        
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Projetos</text>
+      </g>
+    
+      <g transform="translate(0, 126)">
+        
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Tarefas</text>
+      </g>
+    
+      <g transform="translate(0, 176)">
+        
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Próprias</text>
+      </g>
+    
+      <g transform="translate(0, 226)">
+        
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Equipes</text>
+      </g>
+    
+      <g transform="translate(0, 276)">
+        <rect x="0" y="0" width="58" height="44" fill="#26282D"/><rect x="55" y="0" width="3" height="44" fill="#3B82F6"/>
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#FFFFFF">Modelos</text>
+      </g>
+    
+      <g transform="translate(0, 326)">
+        
+        <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Usuários</text>
+      </g>
+    
+    <line x1="0" y1="696" x2="58" y2="696" stroke="#272A30"/>
+    <rect x="15" y="714" width="28" height="28" rx="3" fill="#374151"/>
+    <text x="29" y="732" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">GA</text>
+
+    
+    <rect x="58" y="0" width="234" height="760" fill="#F7F8FA"/>
+    <line x1="292" y1="0" x2="292" y2="760" stroke="#E4E6EB"/>
+    <!-- Workspace Header -->
+    <rect x="58" y="0" width="234" height="48" fill="#FFFFFF"/>
+    <line x1="58" y1="48" x2="292" y2="48" stroke="#E4E6EB"/>
+    <text x="72" y="29" font-size="12.5" font-weight="600" fill="#111827">Neoconsig GRC</text>
+    <rect x="208" y="12" width="70" height="24" rx="4" fill="#18191C"/>
+    <text x="243" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">+ Equipe</text>
+
+    <!-- Visões Rápidas -->
+    <text x="72" y="72" font-size="10.5" font-weight="600" fill="#6B7280">Visões Rápidas</text>
+    <text x="86" y="95" font-size="12" fill="#374151">Minhas tarefas</text>
+    <text x="86" y="118" font-size="12" fill="#374151">Todos os projetos</text>
+    <line x1="72" y1="132" x2="278" y2="132" stroke="#E4E6EB"/>
+
+    <!-- Equipes e Projetos -->
+    <text x="72" y="152" font-size="10.5" font-weight="600" fill="#6B7280">Equipes e Projetos</text>
+    <rect x="74" y="164" width="16" height="16" rx="3" fill="#DC2626"/>
+    <text x="82" y="176" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">E</text>
+    <text x="97" y="176" font-size="12" font-weight="600" fill="#111827">Equipe de GRC</text>
+
+    <!-- Active Project -->
+    <rect x="68" y="186" width="212" height="26" rx="4" fill="#E8EEF8"/>
+    <text x="94" y="203" font-size="12" font-weight="600" fill="#1D4ED8">Neoconsig</text>
+    <text x="108" y="226" font-size="11.5" fill="#4B5563">Atualização LGPD</text>
+    <text x="108" y="246" font-size="11.5" fill="#4B5563">Cronograma</text>
+    <text x="108" y="266" font-size="11.5" fill="#4B5563">Ações isoladas</text>
+
+    <text x="94" y="290" font-size="12" fill="#374151">Auditoria ISO 27001</text>
+    <text x="108" y="311" font-size="11.5" fill="#6B7280">Controles Críticos</text>
+
+    <rect x="74" y="328" width="16" height="16" rx="3" fill="#2563EB"/>
+    <text x="82" y="340" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">P</text>
+    <text x="97" y="340" font-size="12" font-weight="600" fill="#111827">Engenharia e Produto</text>
+    <text x="94" y="363" font-size="12" fill="#374151">Portal Corporativo v2</text>
+    <text x="108" y="384" font-size="11.5" fill="#6B7280">Sprint de Lançamento</text>
+
+    <rect x="74" y="402" width="16" height="16" rx="3" fill="#059669"/>
+    <text x="82" y="414" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">O</text>
+    <text x="97" y="414" font-size="12" font-weight="600" fill="#111827">Operações Logísticas</text>
+  
+
+    <!-- TopBar -->
+    <rect x="292" y="0" width="988" height="48" fill="#FFFFFF"/>
+    <line x1="292" y1="48" x2="1280" y2="48" stroke="#E4E6EB"/>
+    <text x="312" y="29" font-size="13" font-weight="600" fill="#111827">Biblioteca de Modelos / Templates de Listas</text>
+
+    <!-- TopBar Right Buttons: Bell + ? + Theme -->
+    <g transform="translate(1152, 10)">
+      <!-- Sino -->
+      <rect x="0" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+      <path d="M14 7.5a4 4 0 0 0-4 4v2.8l-1.2 1.7h10.4L18 14.3v-2.8a4 4 0 0 0-4-4zm-1.4 10.5a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="#374151" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="17" y="-4" width="16" height="15" rx="3" fill="#2563EB"/><text x="25" y="6.5" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#FFFFFF">2</text>
+      <!-- Manual ? -->
+      <rect x="36" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+      <circle cx="50" cy="14" r="6.5" fill="none" stroke="#374151" stroke-width="1.4"/>
+      <text x="50" y="17.5" text-anchor="middle" font-size="10" font-weight="700" fill="#374151">?</text>
+      <!-- Tema -->
+      <rect x="72" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+      <rect x="80" y="9" width="12" height="8" rx="1.5" fill="none" stroke="#374151" stroke-width="1.4"/>
+      <line x1="83" y1="20" x2="89" y2="20" stroke="#374151" stroke-width="1.4"/>
+    </g>
+  
+
+  <!-- Top Bar Actions -->
+  <rect x="312" y="64" width="948" height="72" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="332" y="92" font-size="18" font-weight="600" fill="#111827">Biblioteca de Modelos</text>
+  <text x="332" y="116" font-size="12" fill="#6B7280">Padronize cronogramas reutilizáveis ou importe via Planilha Molde oficial (8 colunas + ASSENTAMENTOS).</text>
+  <rect x="786" y="85" width="152" height="30" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="862" y="104" text-anchor="middle" font-size="11.5" font-weight="500" fill="#111827">Planilha Molde (.xlsx)</text>
+  <rect x="946" y="85" width="154" height="30" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1023" y="104" text-anchor="middle" font-size="11.5" font-weight="500" fill="#111827">Importar Excel / CSV</text>
+  <rect x="1108" y="85" width="132" height="30" rx="4" fill="#18191C"/>
+  <text x="1174" y="104" text-anchor="middle" font-size="11.5" font-weight="600" fill="#FFFFFF">+ Novo Modelo</text>
+
+  <!-- Left Template List -->
+  <rect x="312" y="152" width="310" height="584" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <rect x="312" y="152" width="310" height="38" fill="#F9FAFB"/>
+  <line x1="312" y1="190" x2="622" y2="190" stroke="#E4E6EB"/>
+  <text x="328" y="176" font-size="12" font-weight="600" fill="#111827">Modelos Disponíveis (3)</text>
+
+  
+    <rect x="322" y="202" width="290" height="62" rx="4" fill="#EFF6FF" stroke="#93C5FD"/>
+    <text x="334" y="226" font-size="12.5" font-weight="600" fill="#1D4ED8">Adequação LGPD Completa</text>
+    <text x="334" y="246" font-size="11" fill="#6B7280">Compliance · 12 itens</text>
+  
+    <rect x="322" y="274" width="290" height="62" rx="4" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="334" y="298" font-size="12.5" font-weight="600" fill="#111827">Auditoria Interna ISO 27001</text>
+    <text x="334" y="318" font-size="11" fill="#6B7280">Segurança · 9 itens</text>
+  
+    <rect x="322" y="346" width="290" height="62" rx="4" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="334" y="370" font-size="12.5" font-weight="600" fill="#111827">Onboarding de Novo Cliente</text>
+    <text x="334" y="390" font-size="11" fill="#6B7280">Operações · 7 itens</text>
+  
+
+  <!-- Right Preview + Instantiate -->
+  <rect x="638" y="152" width="622" height="584" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="658" y="182" font-size="16" font-weight="600" fill="#111827">Adequação LGPD Completa</text>
+  <rect x="1038" y="162" width="62" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1069" y="180" text-anchor="middle" font-size="11.5" fill="#374151">Editar</text>
+  <rect x="1106" y="162" width="70" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="1141" y="180" text-anchor="middle" font-size="11.5" fill="#374151">Duplicar</text>
+  <rect x="1182" y="162" width="60" height="28" rx="4" fill="#FEF2F2" stroke="#FECACA"/>
+  <text x="1212" y="180" text-anchor="middle" font-size="11.5" fill="#B91C1C">Excluir</text>
+  <line x1="638" y1="204" x2="1260" y2="204" stroke="#E4E6EB"/>
+
+  <!-- Preview Hierarchy -->
+  <text x="658" y="230" font-size="12" font-weight="600" fill="#4B5563">Prévia da Estrutura Hierárquica (+Nd e Assentamentos 100%)</text>
+  
+    <rect x="658" y="242" width="582" height="30" rx="3" fill="#F9FAFB" stroke="#E5E7EB"/>
+    <text x="668" y="260" font-size="9.5" font-weight="700" fill="#2563EB">ETAPA</text>
+    <text x="716" y="260" font-size="12" font-weight="500" fill="#111827">Fase 1: Diagnóstico e Inventário</text>
+    <text x="1228" y="260" text-anchor="end" class="mono" font-size="10" fill="#6B7280">+10d · Alta</text>
+  
+    <rect x="678" y="278" width="562" height="30" rx="3" fill="#F9FAFB" stroke="#E5E7EB"/>
+    <text x="688" y="296" font-size="9.5" font-weight="700" fill="#2563EB">TAREFA</text>
+    <text x="736" y="296" font-size="12" font-weight="500" fill="#111827">Mapeamento de processos críticos</text>
+    <text x="1228" y="296" text-anchor="end" class="mono" font-size="10" fill="#6B7280">+5d · 3 assentamentos (33,33% / 33,33% / 33,34%)</text>
+  
+    <rect x="678" y="314" width="562" height="30" rx="3" fill="#F9FAFB" stroke="#E5E7EB"/>
+    <text x="688" y="332" font-size="9.5" font-weight="700" fill="#2563EB">TAREFA</text>
+    <text x="736" y="332" font-size="12" font-weight="500" fill="#111827">Classificação de bases legais</text>
+    <text x="1228" y="332" text-anchor="end" class="mono" font-size="10" fill="#6B7280">+8d · Normal</text>
+  
+    <rect x="678" y="350" width="562" height="30" rx="3" fill="#F9FAFB" stroke="#E5E7EB"/>
+    <text x="688" y="368" font-size="9.5" font-weight="700" fill="#B45309">MARCO</text>
+    <text x="736" y="368" font-size="12" font-weight="500" fill="#111827">Aprovação do inventário ROPA</text>
+    <text x="1228" y="368" text-anchor="end" class="mono" font-size="10" fill="#6B7280">+10d · Alta</text>
+  
+    <rect x="658" y="386" width="582" height="30" rx="3" fill="#F9FAFB" stroke="#E5E7EB"/>
+    <text x="668" y="404" font-size="9.5" font-weight="700" fill="#2563EB">ETAPA</text>
+    <text x="716" y="404" font-size="12" font-weight="500" fill="#111827">Fase 2: Adequação Contratual e Treinamento</text>
+    <text x="1228" y="404" text-anchor="end" class="mono" font-size="10" fill="#6B7280">+25d · Alta</text>
+  
+
+  <!-- Instantiate Card -->
+  <rect x="658" y="456" width="582" height="162" rx="4" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="676" y="484" font-size="13" font-weight="600" fill="#111827">Instanciar Modelo como Nova Lista</text>
+  <text x="676" y="508" font-size="11" fill="#4B5563">Projeto de destino</text>
+  <rect x="676" y="514" width="260" height="32" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="688" y="534" font-size="12" fill="#111827">Neoconsig (Equipe de GRC)</text>
+  <text x="952" y="508" font-size="11" fill="#4B5563">Nome da nova lista</text>
+  <rect x="952" y="514" width="270" height="32" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="964" y="534" font-size="12" fill="#111827">Ciclo LGPD 2027</text>
+  <rect x="676" y="564" width="218" height="34" rx="4" fill="#18191C"/>
+  <text x="785" y="585" text-anchor="middle" font-size="12" font-weight="600" fill="#FFFFFF">Criar Lista a partir do Modelo</text>
+
+</svg>

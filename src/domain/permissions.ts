@@ -82,9 +82,14 @@ export function isListVersioned(list?: Pick<TaskList, 'listType' | 'versioned'> 
   return getListType(list) === 'cronograma';
 }
 
+export function isListArchived(list?: Pick<TaskList, 'archived'> | null): boolean {
+  return Boolean(list?.archived);
+}
+
 export function isListIncludedInReports(
-  list?: Pick<TaskList, 'listType' | 'versioned'> | null
+  list?: Pick<TaskList, 'listType' | 'versioned' | 'archived'> | null
 ): boolean {
+  if (list?.archived) return false;
   return getListType(list) !== 'acoes_extras';
 }
 
@@ -135,6 +140,19 @@ export function canManageProjectLists(
   if (role === 'gestor') return true;
   if (role === 'operador') return isOperadorAllowedInProject(project, user);
   return false;
+}
+
+/**
+ * Papel administrativo do projeto (SuperAdmin, Gestor ou Operador responsável pelo projeto):
+ * pode arquivar, desarquivar e consultar listas arquivadas do projeto.
+ */
+export function canArchiveProjectLists(
+  role: Role,
+  project?: Project | null,
+  user?: User | null
+): boolean {
+  if (role === 'superadmin') return true;
+  return canManageProjectLists(role, project, user);
 }
 
 export function canDeleteProjectLists(
@@ -335,6 +353,49 @@ export function canAddManualHistory(
   if (item.mentionedProfileIds?.includes(userId)) return true;
   if (role === 'operador') {
     return isResponsibleOperatorIdInProject(userId, project) || item.assigneeId === userId;
+  }
+  if (role === 'assistente') return item.assigneeId === userId;
+  return false;
+}
+
+export function canAddComment(
+  role: Role,
+  item: WorkItem,
+  userId: string,
+  project?: Project | null
+): boolean {
+  return canAddManualHistory(role, item, userId, project);
+}
+
+/**
+ * Pendências e entraves nunca são visíveis para visualizadores.
+ */
+export function canViewImpediments(role: Role): boolean {
+  return role !== 'visualizador';
+}
+
+/**
+ * Painel global de entraves disponível para operadores (seus projetos) e gestores (todos os projetos).
+ */
+export function canAccessImpedimentsPanel(role: Role): boolean {
+  return role === 'gestor' || role === 'operador' || role === 'superadmin';
+}
+
+/**
+ * Permite criar, editar, concluir ou excluir registros de entraves em uma atividade.
+ * Operadores vinculados ao projeto e gestores podem gerenciar entraves; visualizadores nunca.
+ */
+export function canManageImpediments(
+  role: Role,
+  item: WorkItem,
+  userId: string,
+  project?: Project | null
+): boolean {
+  if (role === 'visualizador' || role === 'superadmin') return false;
+  if (role === 'gestor') return true;
+  if (role === 'operador') {
+    if (project === undefined) return true;
+    return Boolean(project && project.memberIds.includes(userId)) || item.assigneeId === userId;
   }
   if (role === 'assistente') return item.assigneeId === userId;
   return false;

@@ -1,7 +1,8 @@
-import { ArrowLeft, Bell, BookOpen, Building2, Menu } from 'lucide-react';
-import type { Project, Team, User } from '../types/pm';
+import { AlertTriangle, ArrowLeft, Bell, BookOpen, Building2, Menu } from 'lucide-react';
+import type { ListType, Project, Team, User } from '../types/pm';
 import { isUserResponsibleForProject } from '../domain/permissions';
 import type { MainSection } from './LeftRail';
+import { ListTypeIcon } from './ListTypeIcon';
 import { ProjectFolderIcon } from './ProjectFolderIcon';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import { HelpManualButton } from './HelpManualButton';
@@ -12,6 +13,7 @@ interface TopBarProps {
   team: Team | undefined;
   project: Project | undefined;
   selectedListName: string | null;
+  selectedListType?: ListType | null;
   currentUser: User;
   canQuickCreate?: boolean;
   onBackToTenants?: () => void;
@@ -28,6 +30,7 @@ export function TopBar({
   team,
   project,
   selectedListName,
+  selectedListType,
   currentUser,
   onBackToTenants,
   onOpenMobileMenu,
@@ -125,6 +128,17 @@ export function TopBar({
       );
     }
 
+    if (activeSection === 'impediments') {
+      return (
+        <div className="flex items-center gap-2 text-[13px] min-w-0">
+          <AlertTriangle className="w-4 h-4 text-[#D97706] dark:text-[#FBBF24] shrink-0" />
+          <span className="font-semibold text-[#111827] dark:text-[#F1F5F9] truncate">
+            Painel de Entraves
+          </span>
+        </div>
+      );
+    }
+
     if (activeSection === 'manual') {
       return (
         <div className="flex items-center gap-2 text-[13px] min-w-0">
@@ -174,8 +188,15 @@ export function TopBar({
         {selectedListName && (
           <>
             <span className="text-[#9CA3AF] dark:text-[#64748B] shrink-0">/</span>
-            <span className="text-[#374151] dark:text-[#CBD5E1] font-medium truncate max-w-[120px] sm:max-w-none">
-              {selectedListName}
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              {selectedListType && (
+                <span className="hidden sm:inline-flex shrink-0">
+                  <ListTypeIcon listType={selectedListType} />
+                </span>
+              )}
+              <span className="text-[#374151] dark:text-[#CBD5E1] font-medium truncate max-w-[120px] sm:max-w-none">
+                {selectedListName}
+              </span>
             </span>
           </>
         )}

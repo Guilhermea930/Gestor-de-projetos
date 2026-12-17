@@ -274,6 +274,8 @@ export function buildNextRecurringWorkItem(params: {
         detail: `Criada automaticamente (${RECURRENCE_SHORT_LABEL[rec.frequency]} · ciclo #${nextOccurrenceNumber}) após conclusão da ocorrência anterior${originItemId ? '' : ''}.`,
       },
     ],
+    comments: [],
+    impediments: [],
     order,
   };
 

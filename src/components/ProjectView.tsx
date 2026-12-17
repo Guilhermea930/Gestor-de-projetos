@@ -1,8 +1,24 @@
 import { useEffect, useState } from 'react';
-import { Bell, CalendarRange, CheckCircle2, FileDown, FileText, Info, ListTodo, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  Bell,
+  CalendarRange,
+  CheckCircle2,
+  FileDown,
+  FileText,
+  Info,
+  ListTodo,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import type {
   ActivityEntry,
   ComputedProgress,
+  EffortConfig,
   FilterState,
   ItemStatus,
   ItemType,
@@ -17,11 +33,14 @@ import type {
   User,
   WorkItem,
 } from '../types/pm';
+import { DEFAULT_EFFORT_CONFIG } from '../domain/effortAllocation';
 import { filterWorkItems, type MovePosition } from '../domain/hierarchy';
 import { buildProjectTasksExportData } from '../domain/projectTasksExport';
 import { computeMonthlyReportReminderState } from '../domain/planning';
 import {
+  canArchiveProjectLists,
   canDeleteItems,
+  canDeleteProjectLists,
   canEditOperationalFields,
   canEditPlanning,
   canEditScheduleStructure,
@@ -29,10 +48,13 @@ import {
   canManageStructure,
   canManageTemplates,
   canViewFullPlanning,
+  canViewImpediments,
   canViewOverview,
   getAllowedItemTypesForList,
+  getListType,
   isListVersioned,
 } from '../domain/permissions';
+import { ITEM_TYPE_LABEL, formatShortDate } from '../utils/format';
 import type { TemplateDraftOutput } from '../domain/templates';
 import { exportProjectTasksHierarchyPDF } from '../utils/pdfReport';
 import { BulkActionToolbar } from './BulkActionToolbar';
@@ -40,6 +62,7 @@ import { ExecutiveStatusReportModal } from './ExecutiveStatusReportModal';
 import { FilterToolbar } from './FilterToolbar';
 import { FocalPointsView } from './FocalPointsView';
 import { HoverTooltip } from './HoverTooltip';
+import { ListTypeIcon } from './ListTypeIcon';
 import { OverviewTab } from './OverviewTab';
 import { PlanningTab } from './PlanningTab';
 import { SaveListAsTemplateModal } from './SaveListAsTemplateModal';
@@ -60,6 +83,7 @@ interface ProjectViewProps {
   listViewMode: ListViewMode;
   onChangeListViewMode: (mode: ListViewMode) => void;
   allItems: WorkItem[];
+  archivedCompletedItems?: WorkItem[];
   progressMap: Record<string, ComputedProgress>;
   users: User[];
   usersById: Record<string, User>;
@@ -110,11 +134,14 @@ interface ProjectViewProps {
   onOpenEditProject?: (projectId: string) => void;
   onOpenDeleteProject?: (projectId: string) => void;
   onOpenEditList?: (list: TaskList) => void;
+  onOpenArchiveList?: (list: TaskList) => void;
+  onUnarchiveList?: (list: TaskList) => void;
   onOpenDeleteList?: (list: TaskList) => void;
   onMarkReportSent?: (projectId: string) => void;
   onMoveWorkItem?: (draggedId: string, targetId: string, position: MovePosition) => void;
   onSaveListAsTemplate?: (draft: TemplateDraftOutput) => void;
   onOpenTemplatesLibrary?: () => void;
+  effortConfig?: EffortConfig;
 }
 
 export function ProjectView({
@@ -128,6 +155,7 @@ export function ProjectView({
   listViewMode,
   onChangeListViewMode,
   allItems,
+  archivedCompletedItems = [],
   progressMap,
   users,
   usersById,
@@ -162,18 +190,24 @@ export function ProjectView({
   onOpenEditProject,
   onOpenDeleteProject,
   onOpenEditList,
+  onOpenArchiveList,
+  onUnarchiveList,
   onOpenDeleteList,
   onMarkReportSent,
   onMoveWorkItem,
   onSaveListAsTemplate,
   onOpenTemplatesLibrary,
+  effortConfig = DEFAULT_EFFORT_CONFIG,
 }: ProjectViewProps) {
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [isStatusReportOpen, setIsStatusReportOpen] = useState(false);
   const [templateSourceList, setTemplateSourceList] = useState<TaskList | null>(null);
   const [templateSavedNotice, setTemplateSavedNotice] = useState<string | null>(null);
+  const [showArchivedPicker, setShowArchivedPicker] = useState(false);
   const isGestor = canManageStructure(currentUser.role);
   const canManageLists = canManageProjectLists(currentUser.role, project, currentUser);
+  const canAccessArchived = canArchiveProjectLists(currentUser.role, project, currentUser);
+  const canDeleteListsForProject = canDeleteProjectLists(currentUser.role, project, currentUser);
   const canSaveTemplate = canManageTemplates(currentUser.role) && Boolean(onSaveListAsTemplate);
   const allowEditPlanning = canEditPlanning(currentUser.role, project, currentUser);
   const showOverview = canViewOverview(currentUser.role);
@@ -195,13 +229,21 @@ export function ProjectView({
     return activeTab;
   })();
 
-  const projectLists = lists
+  const allProjectListsSorted = lists
     .filter((l) => l.projectId === project.id)
     .sort((a, b) => a.order - b.order);
 
+  const projectLists = allProjectListsSorted.filter((l) => !l.archived);
+  const archivedProjectLists = allProjectListsSorted.filter((l) => Boolean(l.archived));
+  const selectedArchivedList =
+    canAccessArchived && selectedListId
+      ? archivedProjectLists.find((l) => l.id === selectedListId)
+      : undefined;
+  const effectiveActiveListId = selectedArchivedList ? null : selectedListId;
+
   const projectItems = allItems.filter((i) => i.projectId === project.id);
 
-  const allListsById = Object.fromEntries(lists.map((l) => [l.id, l]));
+  const allListsById = Object.fromEntries(projectLists.map((l) => [l.id, l]));
 
   // Items belonging to this project visible to currentUser (ignoring toolbar filters for Overview KPIs)
   const roleVisibleProjectItems = filterWorkItems({
@@ -592,7 +634,130 @@ export function ProjectView({
           />
         )}
 
-        {effectiveTab === 'listas' && (
+        {effectiveTab === 'listas' && selectedArchivedList && (
+          <div
+            data-testid="archived-list-view"
+            className="flex-1 w-full p-4 sm:p-6 space-y-4 overflow-y-auto"
+          >
+            <div className="bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[4px] overflow-hidden">
+              <div className="px-4 py-3 bg-[#F3F4F6] dark:bg-[#1E2430] border-b border-[#D1D5DB] dark:border-[#303847] flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Archive className="w-4 h-4 text-[#6B7280] dark:text-[#94A3B8] shrink-0" />
+                    <h2 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9] truncate">
+                      {selectedArchivedList.name}
+                    </h2>
+                    <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] rounded-[2px] shrink-0">
+                      Arquivada
+                    </span>
+                  </div>
+                  {(selectedArchivedList.archivedAt || selectedArchivedList.archivedBy) && (
+                    <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                      Arquivada
+                      {selectedArchivedList.archivedBy ? ` por ${selectedArchivedList.archivedBy}` : ''}
+                      {selectedArchivedList.archivedAt ? ` em ${selectedArchivedList.archivedAt}` : ''}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onSelectList(null)}
+                    className="px-2.5 py-1.5 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F9FAFB] dark:hover:bg-[#242B38] rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Listas ativas</span>
+                  </button>
+                  {onUnarchiveList && (
+                    <button
+                      type="button"
+                      data-testid="unarchive-list-btn"
+                      onClick={() => onUnarchiveList(selectedArchivedList)}
+                      className="px-3 py-1.5 text-[11px] font-medium bg-[#18191C] dark:bg-[#2563EB] text-white hover:bg-[#2C2E33] dark:hover:bg-[#3B82F6] rounded-[2px] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ArchiveRestore className="w-3.5 h-3.5" />
+                      <span>Desarquivar lista</span>
+                    </button>
+                  )}
+                  {canDeleteListsForProject && onOpenDeleteList && (
+                    <button
+                      type="button"
+                      data-testid={`delete-archived-list-btn-${selectedArchivedList.id}`}
+                      onClick={() => onOpenDeleteList(selectedArchivedList)}
+                      title="Excluir lista permanentemente"
+                      aria-label={`Excluir lista ${selectedArchivedList.name}`}
+                      className="p-1.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] hover:bg-[#FEE2E2] dark:hover:bg-[#450A0A]/50 border border-[#D1D5DB] dark:border-[#303847] bg-white dark:bg-[#161B22] rounded-[2px] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-[#1C212B] border-b border-[#E4E6EB] dark:border-[#252C38] text-[12px] text-[#4B5563] dark:text-[#94A3B8]">
+                Esta lista está arquivada e restrita ao papel administrativo do projeto. Atividades
+                pendentes, comentários e registros internos estão ocultos das visualizações; apenas as
+                operações já concluídas permanecem registradas no histórico abaixo.
+              </div>
+
+              {(() => {
+                const completedInArchivedList = archivedCompletedItems
+                  .filter((it) => it.listId === selectedArchivedList.id)
+                  .sort((a, b) => (b.completedDate ?? '').localeCompare(a.completedDate ?? ''));
+
+                if (completedInArchivedList.length === 0) {
+                  return (
+                    <div className="p-8 text-center text-[12px] text-[#6B7280] dark:text-[#94A3B8]">
+                      Nenhuma operação concluída registrada nesta lista arquivada.
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[480px] text-left border-collapse text-[12px]">
+                      <thead>
+                        <tr className="border-b border-[#E4E6EB] dark:border-[#252C38] bg-[#F9FAFB] dark:bg-[#1C212B] text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
+                          <th className="py-2 px-4">Operação realizada</th>
+                          <th className="py-2 px-3">Tipo</th>
+                          <th className="py-2 px-3">Responsável</th>
+                          <th className="py-2 px-4 text-right">Concluída em</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F1F3F5] dark:divide-[#1E2430]">
+                        {completedInArchivedList.map((item) => {
+                          const assignee = item.assigneeId ? usersById[item.assigneeId] : undefined;
+                          return (
+                            <tr key={item.id} className="text-[#374151] dark:text-[#CBD5E1]">
+                              <td className="py-2.5 px-4 font-medium text-[#111827] dark:text-[#F1F5F9]">
+                                <span className="inline-flex items-center gap-2">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] dark:text-[#4ADE80] shrink-0" />
+                                  <span>{item.name}</span>
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 text-[11px] font-mono uppercase text-[#6B7280] dark:text-[#94A3B8]">
+                                {ITEM_TYPE_LABEL[item.itemType]}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                {assignee ? assignee.name : '—'}
+                              </td>
+                              <td className="py-2.5 px-4 text-right font-mono text-[11px] text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
+                                {item.completedDate ? formatShortDate(item.completedDate) : '—'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
+
+        {effectiveTab === 'listas' && !selectedArchivedList && (
           <div className="flex-1 w-full flex flex-col min-h-0">
             <FilterToolbar
               currentUser={currentUser}
@@ -611,24 +776,9 @@ export function ProjectView({
               }
             />
 
-            {showScheduleGovernanceBar && (
-              <ScheduleGovernanceBar
-                project={project}
-                governance={scheduleGovernance}
-                currentUser={currentUser}
-                projectItems={projectItems}
-                baselineSnapshot={baselineSnapshot}
-                onFinalizeSchedule={() => onFinalizeSchedule(project.id)}
-                onStartModifySchedule={() => onStartModifySchedule(project.id)}
-                onCancelModifySchedule={() => onCancelModifySchedule(project.id)}
-                onSaveModifiedSchedule={(reason) =>
-                  onSaveModifiedSchedule(project.id, reason)
-                }
-              />
-            )}
-
             {/* Barra compartilhada: Filtro de Lista (+ ações compactas fora do modo Lista) */}
             {(projectLists.length > 1 ||
+              (canAccessArchived && archivedProjectLists.length > 0) ||
               listViewMode !== 'lista' ||
               projectLists.length === 0) && (
               <div className="px-4 sm:px-5 pt-3 flex flex-wrap items-center justify-between gap-2">
@@ -639,7 +789,7 @@ export function ProjectView({
                         type="button"
                         onClick={() => onSelectList(null)}
                         className={`px-2.5 py-1 text-[11px] font-medium border rounded-[2px] whitespace-nowrap cursor-pointer ${
-                          selectedListId === null
+                          effectiveActiveListId === null
                             ? 'bg-[#18191C] dark:bg-[#2563EB] text-white border-[#18191C] dark:border-[#2563EB]'
                             : 'bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] border-[#D1D5DB] dark:border-[#303847] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
                         }`}
@@ -651,21 +801,76 @@ export function ProjectView({
                           key={l.id}
                           type="button"
                           onClick={() => onSelectList(l.id)}
-                          className={`px-2.5 py-1 text-[11px] font-medium border rounded-[2px] whitespace-nowrap cursor-pointer ${
-                            selectedListId === l.id
+                          className={`px-2.5 py-1 text-[11px] font-medium border rounded-[2px] whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+                            effectiveActiveListId === l.id
                               ? 'bg-[#18191C] dark:bg-[#2563EB] text-white border-[#18191C] dark:border-[#2563EB]'
                               : 'bg-white dark:bg-[#161B22] text-[#4B5563] dark:text-[#94A3B8] border-[#D1D5DB] dark:border-[#303847] hover:text-[#111827] dark:hover:text-[#F8FAFC]'
                           }`}
                         >
-                          {l.name}
+                          <ListTypeIcon
+                            listType={getListType(l)}
+                            showTitle={false}
+                            inverted={effectiveActiveListId === l.id}
+                          />
+                          <span>{l.name}</span>
                         </button>
                       ))}
                     </>
+                  )}
+
+                  {canAccessArchived && archivedProjectLists.length > 0 && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        data-testid="project-archived-lists-btn"
+                        onClick={() => setShowArchivedPicker((prev) => !prev)}
+                        className="px-2 py-1 text-[11px] font-medium border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F1F5F9] rounded-[2px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      >
+                        <Archive className="w-3 h-3" />
+                        <span>Arquivadas ({archivedProjectLists.length})</span>
+                      </button>
+                      {showArchivedPicker && (
+                        <div className="absolute left-0 top-full mt-1 z-30 min-w-[220px] bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] shadow-md py-1">
+                          <div className="px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-[#6B7280] dark:text-[#94A3B8] border-b border-[#F1F3F5] dark:border-[#1E2430]">
+                            Listas arquivadas
+                          </div>
+                          {archivedProjectLists.map((arch) => (
+                            <button
+                              key={arch.id}
+                              type="button"
+                              onClick={() => {
+                                setShowArchivedPicker(false);
+                                onSelectList(arch.id);
+                              }}
+                              className="w-full px-2.5 py-1.5 text-left text-[12px] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#242B38] flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Archive className="w-3 h-3 text-[#6B7280] dark:text-[#94A3B8] shrink-0" />
+                              <span className="truncate">{arch.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
 
                 {(listViewMode !== 'lista' || projectLists.length === 0) && (
                   <div className="flex items-center gap-1.5 shrink-0">
+                    {showScheduleGovernanceBar && (
+                      <ScheduleGovernanceBar
+                        project={project}
+                        governance={scheduleGovernance}
+                        currentUser={currentUser}
+                        projectItems={projectItems}
+                        baselineSnapshot={baselineSnapshot}
+                        onFinalizeSchedule={() => onFinalizeSchedule(project.id)}
+                        onStartModifySchedule={() => onStartModifySchedule(project.id)}
+                        onCancelModifySchedule={() => onCancelModifySchedule(project.id)}
+                        onSaveModifiedSchedule={(reason) =>
+                          onSaveModifiedSchedule(project.id, reason)
+                        }
+                      />
+                    )}
                     {currentUser.role !== 'visualizador' && (
                       <button
                         type="button"
@@ -728,7 +933,7 @@ export function ProjectView({
                   currentUser={currentUser}
                   scheduleStatus={scheduleGovernance.status}
                   referenceDateISO={referenceDateISO}
-                  selectedListId={selectedListId}
+                  selectedListId={effectiveActiveListId}
                   onSelectList={onSelectList}
                   onToggleComplete={onToggleComplete}
                   onAssumeItem={onAssumeItem}
@@ -738,6 +943,7 @@ export function ProjectView({
                   onOpenCreateItem={onOpenCreateItem}
                   onOpenCreateList={() => onOpenCreateList(project.id)}
                   onOpenEditList={onOpenEditList}
+                  onOpenArchiveList={onOpenArchiveList}
                   onOpenDeleteList={onOpenDeleteList}
                   onDeleteItem={onDeleteItem}
                   onMoveWorkItem={onMoveWorkItem}
@@ -751,6 +957,27 @@ export function ProjectView({
                   }
                   onSaveListAsTemplate={
                     canSaveTemplate ? (list) => setTemplateSourceList(list) : undefined
+                  }
+                  effortConfig={effortConfig}
+                  renderScheduleControl={
+                    !isAssistente
+                      ? (list) => (
+                          <ScheduleGovernanceBar
+                            key={`gov-${list.id}`}
+                            project={project}
+                            governance={scheduleGovernance}
+                            currentUser={currentUser}
+                            projectItems={projectItems}
+                            baselineSnapshot={baselineSnapshot}
+                            onFinalizeSchedule={() => onFinalizeSchedule(project.id)}
+                            onStartModifySchedule={() => onStartModifySchedule(project.id)}
+                            onCancelModifySchedule={() => onCancelModifySchedule(project.id)}
+                            onSaveModifiedSchedule={(reason) =>
+                              onSaveModifiedSchedule(project.id, reason)
+                            }
+                          />
+                        )
+                      : undefined
                   }
                 />
               </>
@@ -767,12 +994,14 @@ export function ProjectView({
                 currentUser={currentUser}
                 scheduleStatus={scheduleGovernance.status}
                 referenceDateISO={referenceDateISO}
-                selectedListId={selectedListId}
+                selectedListId={effectiveActiveListId}
                 onToggleComplete={onToggleComplete}
                 onChangeStatus={onChangeItemStatus}
                 onAssumeItem={onAssumeItem}
+                onUpdateItem={onUpdateItem}
                 onOpenItem={onOpenItem}
                 onOpenCreateItem={onOpenCreateItem}
+                effortConfig={effortConfig}
               />
             )}
 
@@ -787,7 +1016,7 @@ export function ProjectView({
                 currentUser={currentUser}
                 scheduleStatus={scheduleGovernance.status}
                 referenceDateISO={referenceDateISO}
-                selectedListId={selectedListId}
+                selectedListId={effectiveActiveListId}
                 onToggleComplete={onToggleComplete}
                 onUpdateItem={onUpdateItem}
                 onOpenItem={onOpenItem}
@@ -811,6 +1040,7 @@ export function ProjectView({
           governance={scheduleGovernance}
           authorName={currentUser.name}
           referenceDateISO={referenceDateISO}
+          canIncludeImpediments={canViewImpediments(currentUser.role)}
           onClose={() => setIsStatusReportOpen(false)}
         />
       )}

@@ -1,0 +1,334 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.14"/>
+    </filter>
+    <filter id="shadowSm" x="-5%" y="-5%" width="115%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+  <rect width="1280" height="760" fill="#F8F9FB"/>
+
+  <!-- LeftRail -->
+  <rect x="0" y="0" width="58" height="760" fill="#18191C"/>
+  <rect x="15" y="10" width="28" height="28" rx="4" fill="#2563EB"/>
+  <text x="29" y="28.5" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFFFFF">MP</text>
+  <line x1="0" y1="48" x2="58" y2="48" stroke="#272A30"/>
+
+  <g transform="translate(0, 68)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Projetos</text>
+  </g>
+  <g transform="translate(0, 114)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Tarefas</text>
+  </g>
+  <g transform="translate(0, 160)">
+    <path d="M29 6.5 L37 19 H21 Z" fill="none" stroke="#9CA3AF" stroke-width="1.5" stroke-linejoin="round"/>
+    <line x1="29" y1="11.5" x2="29" y2="14.8" stroke="#9CA3AF" stroke-width="1.4"/>
+    <circle cx="29" cy="17" r="0.8" fill="#9CA3AF"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Entraves</text>
+  </g>
+  <g transform="translate(0, 206)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Próprias</text>
+  </g>
+  <g transform="translate(0, 252)">
+    <rect x="0" y="0" width="58" height="42" fill="#26282D"/>
+    <rect x="55" y="0" width="3" height="42" fill="#3B82F6"/>
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#FFFFFF">Equipes</text>
+  </g>
+  <g transform="translate(0, 298)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Modelos</text>
+  </g>
+  <g transform="translate(0, 344)">
+    <rect x="21" y="7" width="16" height="12" rx="2" fill="none" stroke="#9CA3AF" stroke-width="1.5"/>
+    <text x="29" y="34" text-anchor="middle" font-size="9.5" font-weight="500" fill="#9CA3AF">Usuários</text>
+  </g>
+
+  <line x1="0" y1="696" x2="58" y2="696" stroke="#272A30"/>
+  <rect x="15" y="714" width="28" height="28" rx="3" fill="#374151"/>
+  <text x="29" y="732" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">GA</text>
+
+  <!-- Sidebar -->
+  <rect x="58" y="0" width="234" height="760" fill="#F7F8FA"/>
+  <line x1="292" y1="0" x2="292" y2="760" stroke="#E4E6EB"/>
+  <rect x="58" y="0" width="234" height="48" fill="#FFFFFF"/>
+  <line x1="58" y1="48" x2="292" y2="48" stroke="#E4E6EB"/>
+  <text x="72" y="29" font-size="12.5" font-weight="600" fill="#111827">Neoconsig GRC</text>
+  <rect x="208" y="12" width="70" height="24" rx="4" fill="#18191C"/>
+  <text x="243" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">+ Equipe</text>
+
+  <text x="72" y="72" font-size="10.5" font-weight="600" fill="#6B7280">Visões Rápidas</text>
+  <text x="86" y="95" font-size="12" fill="#374151">Minhas tarefas</text>
+  <text x="86" y="118" font-size="12" fill="#374151">Todos os projetos</text>
+  <line x1="72" y1="132" x2="278" y2="132" stroke="#E4E6EB"/>
+
+  <text x="72" y="152" font-size="10.5" font-weight="600" fill="#6B7280">Equipes e Projetos</text>
+  <rect x="74" y="164" width="16" height="16" rx="3" fill="#DC2626"/>
+  <text x="82" y="176" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">E</text>
+  <text x="97" y="176" font-size="12" font-weight="600" fill="#111827">Equipe de GRC</text>
+
+  <rect x="68" y="186" width="212" height="26" rx="4" fill="#E8EEF8"/>
+  <text x="94" y="203" font-size="12" font-weight="600" fill="#1D4ED8">Neoconsig</text>
+  <circle cx="98" cy="222" r="2.8" fill="#2563EB"/>
+  <text x="108" y="226" font-size="11.5" fill="#4B5563">Atualização LGPD</text>
+  <circle cx="98" cy="242" r="2.8" fill="#2563EB"/>
+  <text x="108" y="246" font-size="11.5" fill="#4B5563">Cronograma</text>
+  <circle cx="98" cy="262" r="2.8" fill="#D97706"/>
+  <text x="108" y="266" font-size="11.5" fill="#4B5563">Ações isoladas</text>
+
+  <text x="94" y="290" font-size="12" fill="#374151">Auditoria ISO 27001</text>
+  <circle cx="98" cy="307" r="2.8" fill="#2563EB"/>
+  <text x="108" y="311" font-size="11.5" fill="#6B7280">Controles Críticos</text>
+
+  <rect x="74" y="328" width="16" height="16" rx="3" fill="#2563EB"/>
+  <text x="82" y="340" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">P</text>
+  <text x="97" y="340" font-size="12" font-weight="600" fill="#111827">Engenharia e Produto</text>
+  <text x="94" y="363" font-size="12" fill="#374151">Portal Corporativo v2</text>
+  <circle cx="98" cy="380" r="2.8" fill="#059669"/>
+  <text x="108" y="384" font-size="11.5" fill="#6B7280">Tarefas Adicionais</text>
+
+  <!-- TopBar -->
+  <rect x="292" y="0" width="988" height="48" fill="#FFFFFF"/>
+  <line x1="292" y1="48" x2="1280" y2="48" stroke="#E4E6EB"/>
+  <text x="312" y="29" font-size="13" font-weight="600" fill="#111827">Equipes · Painel da Equipe</text>
+
+  <g transform="translate(1152, 10)">
+    <rect x="0" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <path d="M14 7.5a4 4 0 0 0-4 4v2.8l-1.2 1.7h10.4L18 14.3v-2.8a4 4 0 0 0-4-4zm-1.4 10.5a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="#374151" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="17" y="-4" width="16" height="15" rx="3" fill="#2563EB"/><text x="25" y="6.5" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#FFFFFF">2</text>
+    <rect x="36" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <circle cx="50" cy="14" r="6.5" fill="none" stroke="#374151" stroke-width="1.4"/>
+    <text x="50" y="17.5" text-anchor="middle" font-size="10" font-weight="700" fill="#374151">?</text>
+    <rect x="72" y="0" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+    <rect x="80" y="9" width="12" height="8" rx="1.5" fill="none" stroke="#374151" stroke-width="1.4"/>
+    <line x1="83" y1="20" x2="89" y2="20" stroke="#374151" stroke-width="1.4"/>
+  </g>
+
+  <!-- Main Header + Sub-tabs -->
+  <rect x="292" y="48" width="988" height="66" fill="#FFFFFF"/>
+  <line x1="292" y1="114" x2="1280" y2="114" stroke="#E4E6EB"/>
+  <text x="314" y="75" font-size="16" font-weight="600" fill="#111827">Equipes</text>
+  <rect x="1156" y="59" width="104" height="28" rx="4" fill="#18191C"/>
+  <text x="1208" y="77" text-anchor="middle" font-size="11.5" font-weight="600" fill="#FFFFFF">+ Nova Equipe</text>
+
+  <text x="314" y="102" font-size="12.5" font-weight="500" fill="#6B7280">Equipes</text>
+  <text x="386" y="102" font-size="12.5" font-weight="600" fill="#111827">Painel da Equipe</text>
+  <rect x="386" y="111" width="102" height="3" fill="#2563EB"/>
+
+  <!-- Team Selector + 4 KPI Cards (compact) -->
+  <rect x="314" y="124" width="220" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="326" y="142" font-size="12" font-weight="600" fill="#111827">Equipe: Equipe de GRC ▾</text>
+  <text x="546" y="142" font-size="11.5" fill="#6B7280">2 projetos ativos · 4 integrantes</text>
+
+  <rect x="314" y="160" width="228" height="60" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="326" y="179" font-size="11" font-weight="500" fill="#6B7280">Em aberto</text>
+  <text x="326" y="207" class="mono" font-size="22" font-weight="700" fill="#111827">19</text>
+  <text x="364" y="205" font-size="11" fill="#6B7280">atividades</text>
+
+  <rect x="554" y="160" width="228" height="60" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="566" y="179" font-size="11" font-weight="500" fill="#6B7280">Atrasadas</text>
+  <text x="566" y="207" class="mono" font-size="22" font-weight="700" fill="#DC2626">3</text>
+  <text x="590" y="205" font-size="11" fill="#DC2626">vencidas</text>
+
+  <rect x="794" y="160" width="228" height="60" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="806" y="179" font-size="11" font-weight="500" fill="#6B7280">Concluídas (30d)</text>
+  <text x="806" y="207" class="mono" font-size="22" font-weight="700" fill="#15803D">14</text>
+  <text x="844" y="205" font-size="11" fill="#15803D">no prazo</text>
+
+  <rect x="1034" y="160" width="226" height="60" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="1046" y="179" font-size="11" font-weight="500" fill="#6B7280">Sem estimativa</text>
+  <text x="1046" y="207" class="mono" font-size="22" font-weight="700" fill="#B45309">2</text>
+  <text x="1070" y="205" font-size="11" fill="#B45309">atividades</text>
+
+  <!-- Main Card: Gráfico de Alocação e Superlotação (Horas Úteis) -->
+  <rect x="314" y="232" width="946" height="332" rx="4" fill="#FFFFFF" stroke="#D1D5DB" filter="url(#shadowSm)"/>
+  <text x="332" y="258" font-size="14" font-weight="600" fill="#111827">Alocação e Superlotação de Atividades (Horas Úteis)</text>
+  <text x="332" y="274" font-size="11" fill="#6B7280">Horas restantes (estimativa − registradas) distribuídas nos dias úteis (8h/dia) até o vencimento</text>
+
+  <!-- Chart Controls (Top Right) -->
+  <rect x="794" y="242" width="166" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <text x="804" y="260" font-size="11.5" fill="#111827">Camila Ferreira ▾</text>
+
+  <!-- Toggle: Por dia | Por semana -->
+  <rect x="970" y="242" width="162" height="28" rx="4" fill="#F3F4F6" stroke="#D1D5DB"/>
+  <rect x="972" y="244" width="72" height="24" rx="3" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="1008" y="260" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">Por dia</text>
+  <text x="1088" y="260" text-anchor="middle" font-size="11" font-weight="500" fill="#6B7280">Por semana</text>
+
+  <!-- Gestor Parâmetros Button -->
+  <rect x="1142" y="242" width="102" height="28" rx="4" fill="#FFFFFF" stroke="#D1D5DB"/>
+  <circle cx="1158" cy="256" r="4" fill="none" stroke="#374151" stroke-width="1.3"/>
+  <text x="1168" y="260" font-size="11" font-weight="600" fill="#374151">Parâmetros</text>
+
+  <!-- Legend Strip -->
+  <g transform="translate(332, 290)" font-size="10.5" fill="#4B5563">
+    <rect x="0" y="-8" width="10" height="10" rx="2" fill="#EF4444"/>
+    <text x="14" y="0">Superlotado (&gt;6h/dia)</text>
+    <rect x="136" y="-8" width="10" height="10" rx="2" fill="#10B981"/>
+    <text x="150" y="0">Faixa ideal (4h–6h/dia)</text>
+    <rect x="278" y="-8" width="10" height="10" rx="2" fill="#60A5FA"/>
+    <text x="292" y="0">Subaproveitado (&lt;4h/dia)</text>
+    <line x1="436" y1="-3" x2="454" y2="-3" stroke="#111827" stroke-width="2"/>
+    <circle cx="445" cy="-3" r="2.8" fill="#111827"/>
+    <text x="460" y="0">Curva de carga</text>
+  </g>
+
+  <!-- Plot Area (Left 610px) -->
+  <g transform="translate(332, 306)">
+    <!-- Y-Axis Gridlines (0h to 10h, height=200px, 20px per hour) -->
+    <!-- 10h=0, 8h=40, 6h=80, 4h=120, 2h=160, 0h=200 -->
+    <text x="26" y="6" text-anchor="end" class="mono" font-size="10" fill="#6B7280">10h</text>
+    <line x1="34" y1="2" x2="594" y2="2" stroke="#F1F5F9"/>
+
+    <text x="26" y="44" text-anchor="end" class="mono" font-size="10" fill="#6B7280">8h</text>
+    <line x1="34" y1="40" x2="594" y2="40" stroke="#94A3B8" stroke-dasharray="4 3" stroke-width="1"/>
+    <text x="590" y="35" text-anchor="end" font-size="9.5" font-weight="600" fill="#64748B">Capacidade útil (8h/dia)</text>
+
+    <!-- Shaded Faixa Ideal (4h to 6h => y=80 to y=120) -->
+    <rect x="34" y="80" width="560" height="40" fill="#10B981" fill-opacity="0.11"/>
+    <line x1="34" y1="80" x2="594" y2="80" stroke="#059669" stroke-dasharray="3 3" stroke-width="1.2"/>
+    <line x1="34" y1="120" x2="594" y2="120" stroke="#059669" stroke-dasharray="3 3" stroke-width="1.2"/>
+    <text x="590" y="95" text-anchor="end" font-size="9.5" font-weight="700" fill="#047857">Faixa ideal (4h–6h)</text>
+
+    <text x="26" y="84" text-anchor="end" class="mono" font-size="10" fill="#047857">6h</text>
+    <text x="26" y="124" text-anchor="end" class="mono" font-size="10" fill="#047857">4h</text>
+    <text x="26" y="164" text-anchor="end" class="mono" font-size="10" fill="#6B7280">2h</text>
+    <line x1="34" y1="160" x2="594" y2="160" stroke="#F1F5F9"/>
+    <text x="26" y="204" text-anchor="end" class="mono" font-size="10" fill="#6B7280">0h</text>
+    <line x1="34" y1="200" x2="594" y2="200" stroke="#CBD5E1"/>
+
+    <!-- Bars (10 business days, slot width 54px, bar width 30px) -->
+    <!-- Day 1: 7.4h (Red - selected!) y=52, h=148 -->
+    <rect x="44" y="0" width="44" height="202" rx="3" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1"/>
+    <rect x="51" y="52" width="30" height="148" rx="3" fill="#EF4444"/>
+    <text x="66" y="46" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#B91C1C">7,4h</text>
+    <text x="66" y="216" text-anchor="middle" font-size="10" font-weight="700" fill="#111827">Seg 18</text>
+
+    <!-- Day 2: 6.8h (Red) y=64, h=136 -->
+    <rect x="105" y="64" width="30" height="136" rx="3" fill="#EF4444"/>
+    <text x="120" y="58" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#B91C1C">6,8h</text>
+    <text x="120" y="216" text-anchor="middle" font-size="10" fill="#6B7280">Ter 19</text>
+
+    <!-- Day 3: 5.5h (Emerald) y=90, h=110 -->
+    <rect x="159" y="90" width="30" height="110" rx="3" fill="#10B981"/>
+    <text x="174" y="84" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#047857">5,5h</text>
+    <text x="174" y="216" text-anchor="middle" font-size="10" fill="#6B7280">Qua 20</text>
+
+    <!-- Day 4: 5.0h (Emerald) y=100, h=100 -->
+    <rect x="213" y="100" width="30" height="100" rx="3" fill="#10B981"/>
+    <text x="228" y="94" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#047857">5,0h</text>
+    <text x="228" y="216" text-anchor="middle" font-size="10" fill="#6B7280">Qui 21</text>
+
+    <!-- Day 5: 4.5h (Emerald) y=110, h=90 -->
+    <rect x="267" y="110" width="30" height="90" rx="3" fill="#10B981"/>
+    <text x="282" y="104" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#047857">4,5h</text>
+    <text x="282" y="216" text-anchor="middle" font-size="10" fill="#6B7280">Sex 22</text>
+
+    <!-- Day 6: 3.2h (Blue) y=136, h=64 -->
+    <rect x="321" y="136" width="30" height="64" rx="3" fill="#60A5FA"/>
+    <text x="336" y="130" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#1D4ED8">3,2h</text>
+    <text x="336" y="216" text-anchor="middle" font-size="10" fill="#6B7280">Seg 25</text>
+
+    <!-- Day 7: 2.5h (Blue) y=150, h=50 -->
+    <rect x="375" y="150" width="30" height="50" rx="3" fill="#60A5FA"/>
+    <text x="390" y="144" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#1D4ED8">2,5h</text>
+    <text x="390" y="216" text-anchor="middle" font-size="10" fill="#6B7280">Ter 26</text>
+
+    <!-- Day 8: 4.8h (Emerald) y=104, h=96 -->
+    <rect x="429" y="104" width="30" height="96" rx="3" fill="#10B981"/>
+    <text x="444" y="98" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#047857">4,8h</text>
+    <text x="444" y="216" text-anchor="middle" font-size="10" fill="#6B7280">Qua 27</text>
+
+    <!-- Day 9: 6.4h (Red) y=72, h=128 -->
+    <rect x="483" y="72" width="30" height="128" rx="3" fill="#EF4444"/>
+    <text x="498" y="66" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#B91C1C">6,4h</text>
+    <text x="498" y="216" text-anchor="middle" font-size="10" fill="#6B7280">Qui 28</text>
+
+    <!-- Day 10: 2.0h (Blue) y=160, h=40 -->
+    <rect x="537" y="160" width="30" height="40" rx="3" fill="#60A5FA"/>
+    <text x="552" y="154" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#1D4ED8">2,0h</text>
+    <text x="552" y="216" text-anchor="middle" font-size="10" fill="#6B7280">Sex 29</text>
+
+    <!-- Load Curve Polyline + Nodes -->
+    <polyline points="66,52 120,64 174,90 228,100 282,110 336,136 390,150 444,104 498,72 552,160"
+      fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="66" cy="52" r="3.5" fill="#FFFFFF" stroke="#111827" stroke-width="2"/>
+    <circle cx="120" cy="64" r="3" fill="#111827"/>
+    <circle cx="174" cy="90" r="3" fill="#111827"/>
+    <circle cx="228" cy="100" r="3" fill="#111827"/>
+    <circle cx="282" cy="110" r="3" fill="#111827"/>
+    <circle cx="336" cy="136" r="3" fill="#111827"/>
+    <circle cx="390" cy="150" r="3" fill="#111827"/>
+    <circle cx="444" cy="104" r="3" fill="#111827"/>
+    <circle cx="498" cy="72" r="3" fill="#111827"/>
+    <circle cx="552" cy="160" r="3" fill="#111827"/>
+  </g>
+
+  <!-- Right Bucket Inspector Panel -->
+  <rect x="944" y="302" width="300" height="248" rx="4" fill="#F9FAFB" stroke="#E4E6EB"/>
+  <text x="958" y="324" font-size="12" font-weight="700" fill="#111827">Seg 18 · Detalhe da Alocação</text>
+  <rect x="1162" y="310" width="72" height="20" rx="3" fill="#FEF2F2" stroke="#FECACA"/>
+  <text x="1198" y="324" text-anchor="middle" font-size="10" font-weight="700" fill="#B91C1C">Superlotado</text>
+
+  <text x="958" y="346" class="mono" font-size="11.5" font-weight="600" fill="#374151">7,4h / 8,0h úteis (92,5%)</text>
+  <rect x="958" y="354" width="272" height="6" rx="3" fill="#E5E7EB"/>
+  <rect x="958" y="354" width="250" height="6" rx="3" fill="#EF4444"/>
+
+  <text x="958" y="380" font-size="10.5" font-weight="600" fill="#6B7280">Atividades que compõem este dia (clique para abrir):</text>
+
+  <rect x="958" y="390" width="272" height="44" rx="4" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="968" y="408" font-size="11.5" font-weight="600" fill="#111827">Revisar política de retenção</text>
+  <text x="968" y="424" class="mono" font-size="10" fill="#6B7280">G (8h) − 1h reg. · 2d úteis → 3,5h/dia</text>
+
+  <rect x="958" y="440" width="272" height="44" rx="4" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="968" y="458" font-size="11.5" font-weight="600" fill="#111827">Mapear inventário de dados</text>
+  <text x="968" y="474" class="mono" font-size="10" fill="#6B7280">GG (16h) − 4,3h reg. · 3d úteis → 3,9h/dia</text>
+
+  <text x="958" y="506" font-size="10.5" fill="#4B5563">Parâmetros ativos: PP 1h · P 2h · M 4h · G 8h · GG 16h</text>
+  <text x="958" y="522" font-size="10.5" fill="#4B5563">Faixa ideal: 4h a 6h / dia · Capacidade: 8h úteis/dia</text>
+  <text x="958" y="538" font-size="10" fill="#6B7280">Fins de semana (sáb/dom) excluídos automaticamente.</text>
+
+  <!-- Bottom Compact Row: Distribuição por Operador + Projetos -->
+  <rect x="314" y="576" width="464" height="164" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="330" y="600" font-size="13" font-weight="600" fill="#111827">Carga por Operador / Integrante</text>
+
+  <text x="330" y="628" font-size="12" font-weight="600" fill="#111827">Camila Ferreira (Operador)</text>
+  <text x="760" y="628" text-anchor="end" class="mono" font-size="11" fill="#B91C1C">9 abertas · 1 atraso</text>
+  <rect x="330" y="636" width="430" height="7" rx="3" fill="#E5E7EB"/>
+  <rect x="330" y="636" width="330" height="7" rx="3" fill="#2563EB"/>
+
+  <text x="330" y="668" font-size="12" font-weight="600" fill="#111827">Guilherme Acosta (Gestor)</text>
+  <text x="760" y="668" text-anchor="end" class="mono" font-size="11" fill="#374151">6 abertas · 0 atraso</text>
+  <rect x="330" y="676" width="430" height="7" rx="3" fill="#E5E7EB"/>
+  <rect x="330" y="676" width="225" height="7" rx="3" fill="#10B981"/>
+
+  <text x="330" y="708" font-size="12" font-weight="600" fill="#111827">Lucas Oliveira (Assistente)</text>
+  <text x="760" y="708" text-anchor="end" class="mono" font-size="11" fill="#374151">4 abertas · 1 atraso</text>
+  <rect x="330" y="716" width="430" height="7" rx="3" fill="#E5E7EB"/>
+  <rect x="330" y="716" width="155" height="7" rx="3" fill="#60A5FA"/>
+
+  <!-- Projetos da Equipe -->
+  <rect x="794" y="576" width="466" height="164" rx="4" fill="#FFFFFF" stroke="#E4E6EB"/>
+  <text x="810" y="600" font-size="13" font-weight="600" fill="#111827">Projetos da Equipe</text>
+
+  <rect x="810" y="614" width="434" height="52" rx="4" fill="#F9FAFB" stroke="#E4E6EB"/>
+  <text x="822" y="634" font-size="12" font-weight="600" fill="#111827">Neoconsig</text>
+  <text x="1232" y="634" text-anchor="end" class="mono" font-size="11.5" font-weight="600" fill="#374151">48%</text>
+  <rect x="822" y="644" width="410" height="6" rx="3" fill="#E5E7EB"/>
+  <rect x="822" y="644" width="196" height="6" rx="3" fill="#6BBF8E"/>
+
+  <rect x="810" y="676" width="434" height="52" rx="4" fill="#F9FAFB" stroke="#E4E6EB"/>
+  <text x="822" y="696" font-size="12" font-weight="600" fill="#111827">Auditoria ISO 27001</text>
+  <text x="1232" y="696" text-anchor="end" class="mono" font-size="11.5" font-weight="600" fill="#374151">66%</text>
+  <rect x="822" y="706" width="410" height="6" rx="3" fill="#E5E7EB"/>
+  <rect x="822" y="706" width="270" height="6" rx="3" fill="#6BBF8E"/>
+</svg>

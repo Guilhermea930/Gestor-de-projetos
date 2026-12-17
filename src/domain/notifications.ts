@@ -65,7 +65,7 @@ export function buildMentionNotifications(params: {
   resolveUserUid?: (profileId: string) => string | null;
   item: Pick<WorkItem, 'id' | 'name' | 'projectId' | 'listId'>;
   project?: Pick<Project, 'id' | 'name'> | null;
-  source: 'description' | 'history';
+  source: 'comment' | 'description' | 'history';
   timestamp: string;
   nowMs?: number;
 }): UserNotification[] {
@@ -106,7 +106,12 @@ export function buildMentionNotifications(params: {
     const resolvedRecipientUid = recipient.uid ?? resolveUserUid?.(recipient.id) ?? null;
     if (actorUid && resolvedRecipientUid && actorUid === resolvedRecipientUid) continue;
 
-    const whereLabel = source === 'history' ? 'em uma movimentação de' : 'na descrição de';
+    const whereLabel =
+      source === 'comment'
+        ? 'em um comentário de'
+        : source === 'history'
+          ? 'em uma movimentação de'
+          : 'na descrição de';
     notifications.push({
       id: makeNotificationId('mnt'),
       tenantId,

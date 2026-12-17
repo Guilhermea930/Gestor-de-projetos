@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   Diamond,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import type {
   ComputedProgress,
+  EffortConfig,
   ItemStatus,
   Project,
   ScheduleStatus,
@@ -29,7 +31,12 @@ import {
   canCreateItemsInList,
   canEditOperationalFields,
   canToggleCompletion,
+  canViewImpediments,
 } from '../domain/permissions';
+import { getImpedimentTooltipSummary, hasOpenImpediments } from '../domain/impediments';
+import { DEFAULT_EFFORT_CONFIG, formatEffortHours } from '../domain/effortAllocation';
+import { AssumeToCompleteModal } from './AssumeToCompleteModal';
+import { EffortPicker } from './EffortPicker';
 import {
   ITEM_TYPE_LABEL,
   PRIORITY_COLOR,
@@ -53,12 +60,19 @@ interface TaskKanbanViewProps {
   onToggleComplete: (itemId: string) => void;
   onChangeStatus: (itemId: string, nextStatus: ItemStatus) => void;
   onAssumeItem: (itemId: string) => void;
+  onUpdateItem?: (
+    itemId: string,
+    patch: Partial<WorkItem>,
+    logAction?: string,
+    logDetail?: string
+  ) => void;
   onOpenItem: (itemId: string) => void;
   onOpenCreateItem: (params: {
     listId: string;
     parentId: string | null;
     defaultType: 'etapa' | 'tarefa' | 'marco';
   }) => void;
+  effortConfig?: EffortConfig;
 }
 
 export function TaskKanbanView({
@@ -75,11 +89,14 @@ export function TaskKanbanView({
   onToggleComplete,
   onChangeStatus,
   onAssumeItem,
+  onUpdateItem,
   onOpenItem,
   onOpenCreateItem,
+  effortConfig = DEFAULT_EFFORT_CONFIG,
 }: TaskKanbanViewProps) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<ItemStatus | null>(null);
+  const [assumePromptItem, setAssumePromptItem] = useState<WorkItem | null>(null);
 
   const listsById = Object.fromEntries(lists.map((l) => [l.id, l]));
   const { itemsById: allById, childrenMap: allChildrenMap } = buildTreeMaps(allItems);
@@ -148,9 +165,12 @@ export function TaskKanbanView({
                       targetItem,
                       currentUser.id
                     );
+                    const targetAllowAssume =
+                      canAssumeItem(currentUser.role, project, currentUser) &&
+                      targetItem.assigneeId !== currentUser.id;
                     if (
                       (col.status === 'concluido' || col.status === 'encerrado') &&
-                      (!isExecutor || targetDep.isFinishBlocked)
+                      targetDep.isFinishBlocked
                     ) {
                       return;
                     }
@@ -160,7 +180,16 @@ export function TaskKanbanView({
                     ) {
                       return;
                     }
-                    if (targetItem.completed && !isExecutor) {
+                    if (
+                      (col.status === 'concluido' ||
+                        col.status === 'encerrado' ||
+                        targetItem.completed ||
+                        targetItem.status === 'encerrado') &&
+                      !isExecutor
+                    ) {
+                      if (targetAllowAssume) {
+                        setAssumePromptItem(targetItem);
+                      }
                       return;
                     }
                     if (
@@ -279,7 +308,7 @@ export function TaskKanbanView({
                           setDraggingId(null);
                           setDragOverCol(null);
                         }}
-                        className={`bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-3 space-y-2 hover:border-[#9CA3AF] dark:hover:border-[#475569] transition-colors ${
+                        className={`group bg-white dark:bg-[#161B22] border border-[#D1D5DB] dark:border-[#303847] rounded-[2px] p-3 space-y-2 hover:border-[#9CA3AF] dark:hover:border-[#475569] transition-colors ${
                           allowStatusEdit ? 'cursor-grab active:cursor-grabbing' : ''
                         } ${draggingId === item.id ? 'opacity-60' : ''}`}
                       >
@@ -309,44 +338,54 @@ export function TaskKanbanView({
 
                         {/* Checkbox + Título */}
                         <div className="flex items-start gap-2">
-                          {currentUser.role !== 'visualizador' && (
-                            <button
-                              type="button"
-                              disabled={!allowComplete}
-                              onClick={() => onToggleComplete(item.id)}
-                              title={
-                                !prog.isCompleted && depSummary.isFinishBlocked
-                                  ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
-                                  : !prog.isCompleted && checklistBlock.blocked
-                                    ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
-                                    : !isExecutor
-                                      ? 'Somente o executor atribuído pode finalizar esta atividade.'
+                          {currentUser.role !== 'visualizador' && (() => {
+                            const canPromptAssume =
+                              !isExecutor && allowAssume && (prog.isCompleted || !isFinishBlocked);
+                            return (
+                              <button
+                                type="button"
+                                disabled={!allowComplete && !canPromptAssume}
+                                onClick={() => {
+                                  if (!isExecutor) {
+                                    if (allowAssume) {
+                                      setAssumePromptItem(item);
+                                    }
+                                    return;
+                                  }
+                                  onToggleComplete(item.id);
+                                }}
+                                title={
+                                  !prog.isCompleted && depSummary.isFinishBlocked
+                                    ? `Bloqueada para concluir por: ${depSummary.activeBlockers.map((b) => b.name).join(', ')}`
+                                    : !prog.isCompleted && checklistBlock.blocked
+                                      ? (checklistBlock.message ?? 'Preencha o checklist obrigatório antes de finalizar.')
                                       : undefined
-                              }
-                              aria-label={
-                                !prog.isCompleted && isFinishBlocked
-                                  ? `${item.name} bloqueada para conclusão`
-                                  : prog.isCompleted
-                                    ? `Desmarcar conclusão de ${item.name}`
-                                    : `Concluir ${item.name}`
-                              }
-                              className={`mt-0.5 w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
-                                prog.isCompleted
-                                  ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                                  : isFinishBlocked
-                                    ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
-                                    : allowComplete
-                                      ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
-                                      : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
-                              }`}
-                            >
-                              {prog.isCompleted ? (
-                                <Check className="w-3 h-3 stroke-[2.5]" />
-                              ) : isFinishBlocked ? (
-                                <Lock className="w-2.5 h-2.5" />
-                              ) : null}
-                            </button>
-                          )}
+                                }
+                                aria-label={
+                                  !prog.isCompleted && isFinishBlocked
+                                    ? `${item.name} bloqueada para conclusão`
+                                    : prog.isCompleted
+                                      ? `Desmarcar conclusão de ${item.name}`
+                                      : `Concluir ${item.name}`
+                                }
+                                className={`mt-0.5 w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-colors ${
+                                  prog.isCompleted
+                                    ? 'bg-[#16A34A] border-[#16A34A] text-white cursor-pointer'
+                                    : isFinishBlocked
+                                      ? 'bg-[#FEF2F2] dark:bg-[#450A0A]/55 border-[#FCA5A5] dark:border-[#B91C1C]/60 text-[#DC2626] dark:text-[#F87171] cursor-not-allowed'
+                                      : allowComplete || canPromptAssume
+                                        ? 'bg-white dark:bg-[#161B22] border-[#9CA3AF] dark:border-[#475569] hover:border-[#111827] dark:hover:border-[#64748B] cursor-pointer'
+                                        : 'bg-[#F3F4F6] dark:bg-[#1E2430] border-[#D1D5DB] dark:border-[#303847] cursor-not-allowed opacity-60'
+                                }`}
+                              >
+                                {prog.isCompleted ? (
+                                  <Check className="w-3 h-3 stroke-[2.5]" />
+                                ) : isFinishBlocked ? (
+                                  <Lock className="w-2.5 h-2.5" />
+                                ) : null}
+                              </button>
+                            );
+                          })()}
 
                           <div className="min-w-0 flex-1 flex items-start gap-1">
                             {item.itemType === 'marco' && (
@@ -363,6 +402,16 @@ export function TaskKanbanView({
                             >
                               {item.name}
                             </button>
+                            {canViewImpediments(currentUser.role) && hasOpenImpediments(item) && (
+                              <span
+                                data-testid={`kanban-impediment-indicator-${item.id}`}
+                                title={getImpedimentTooltipSummary(item)}
+                                aria-label={getImpedimentTooltipSummary(item)}
+                                className="inline-flex items-center text-[#D97706]/80 dark:text-[#FBBF24]/80 mt-0.5 shrink-0"
+                              >
+                                <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -443,6 +492,38 @@ export function TaskKanbanView({
                             >
                               {formatShortDate(item.dueDate)}
                             </span>
+                            {!hasChildren && onUpdateItem && (
+                              <>
+                                <span aria-hidden="true" className="text-[#D1D5DB]">
+                                  ·
+                                </span>
+                                <EffortPicker
+                                  variant="compact-inline"
+                                  align="left"
+                                  effortSize={item.effortSize ?? null}
+                                  estimatedHours={item.estimatedHours ?? null}
+                                  effortConfig={effortConfig}
+                                  disabled={!allowStatusEdit}
+                                  itemName={item.name}
+                                  testId={`kanban-effort-picker-${item.id}`}
+                                  onChange={(next) => {
+                                    onUpdateItem(
+                                      item.id,
+                                      {
+                                        effortSize: next.effortSize,
+                                        estimatedHours: next.estimatedHours,
+                                      },
+                                      next.effortSize ? 'Esforço atualizado' : 'Esforço removido',
+                                      next.effortSize && next.estimatedHours !== null
+                                        ? next.effortSize === 'manual'
+                                          ? `Esforço manual definido para ${formatEffortHours(next.estimatedHours)} úteis.`
+                                          : `Esforço definido para ${next.effortSize} (${formatEffortHours(next.estimatedHours)} úteis).`
+                                        : 'Estimativa de esforço removida.'
+                                    );
+                                  }}
+                                />
+                              </>
+                            )}
                           </div>
 
                           <div className="flex items-center gap-1.5">
@@ -470,9 +551,21 @@ export function TaskKanbanView({
                               <select
                                 aria-label={`Alterar status de ${item.name}`}
                                 value={col.status}
-                                onChange={(e) =>
-                                  onChangeStatus(item.id, e.target.value as ItemStatus)
-                                }
+                                onChange={(e) => {
+                                  const nextStatus = e.target.value as ItemStatus;
+                                  const isCompletionChange =
+                                    nextStatus === 'concluido' ||
+                                    nextStatus === 'encerrado' ||
+                                    item.completed ||
+                                    item.status === 'encerrado';
+                                  if (isCompletionChange && !isExecutor) {
+                                    if (allowAssume) {
+                                      setAssumePromptItem(item);
+                                    }
+                                    return;
+                                  }
+                                  onChangeStatus(item.id, nextStatus);
+                                }}
                                 className="min-w-0 max-w-[136px] truncate text-[11px] border border-[#D1D5DB] dark:border-[#303847] bg-[#F9FAFB] dark:bg-[#1C212B] text-[#374151] dark:text-[#CBD5E1] px-1.5 py-0.5 rounded-[2px] cursor-pointer focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA]"
                               >
                                 {KANBAN_COLUMNS.map((opt) => {
@@ -480,12 +573,17 @@ export function TaskKanbanView({
                                     opt.status === 'concluido' && checklistBlock.blocked;
                                   const blockedByFinish =
                                     ((opt.status === 'concluido' || opt.status === 'encerrado') &&
-                                      (depSummary.isFinishBlocked || !isExecutor)) ||
+                                      (depSummary.isFinishBlocked ||
+                                        (!isExecutor && !allowAssume))) ||
                                     blockedByChecklist;
                                   const blockedByStart =
                                     (opt.status === 'em_andamento' || opt.status === 'revisao') &&
                                     depSummary.isStartBlocked;
-                                  const blockedReopen = item.completed && !isExecutor && opt.status !== col.status;
+                                  const blockedReopen =
+                                    item.completed &&
+                                    !isExecutor &&
+                                    !allowAssume &&
+                                    opt.status !== col.status;
                                   const optionDisabled =
                                     blockedByFinish || blockedByStart || blockedReopen;
                                   return (
@@ -501,12 +599,7 @@ export function TaskKanbanView({
                                           ? `${STATUS_LABEL[opt.status]} (checklist obrigatório pendente)`
                                           : blockedByStart
                                             ? `${STATUS_LABEL[opt.status]} (aguardando início)`
-                                            : !isExecutor &&
-                                                (opt.status === 'concluido' ||
-                                                  opt.status === 'encerrado' ||
-                                                  item.completed)
-                                              ? `${STATUS_LABEL[opt.status]} (só executor)`
-                                              : STATUS_LABEL[opt.status]}
+                                            : STATUS_LABEL[opt.status]}
                                     </option>
                                   );
                                 })}
@@ -523,6 +616,18 @@ export function TaskKanbanView({
           );
         })}
       </div>
+
+      {assumePromptItem && (
+        <AssumeToCompleteModal
+          itemName={assumePromptItem.name}
+          canAssume={
+            canAssumeItem(currentUser.role, project, currentUser) &&
+            assumePromptItem.assigneeId !== currentUser.id
+          }
+          onAssume={() => onAssumeItem(assumePromptItem.id)}
+          onClose={() => setAssumePromptItem(null)}
+        />
+      )}
     </div>
   );
 }

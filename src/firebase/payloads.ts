@@ -20,6 +20,8 @@ import type {
   UserNotification,
   WorkDependency,
   WorkItem,
+  WorkItemComment,
+  WorkItemImpediment,
   WorkItemRecurrence,
 } from '../types/pm';
 import {
@@ -51,6 +53,8 @@ export const BLUEPRINT_LIMITS = {
   ATTACHMENTS_MAX: 30,
   TIME_LOGS_MAX: 80,
   HISTORY_MAX: 200,
+  COMMENTS_MAX: 150,
+  IMPEDIMENTS_MAX: 50,
   BLOCKERS_MAX: 30,
   STAGE_WEIGHT_MAX: 1000,
   TEMPLATE_ITEMS_MAX: 100,
@@ -138,6 +142,58 @@ export function sanitizeBreakdownItemsForFirestore(items?: BreakdownItem[]): Bre
     ) {
       base.allocatedType = 'external';
       base.allocatedExternalName = sub.allocatedExternalName.trim().slice(0, 120);
+    }
+    return base;
+  });
+}
+
+export function sanitizeCommentsForFirestore(comments?: WorkItemComment[]): WorkItemComment[] {
+  return (comments ?? []).slice(0, BLUEPRINT_LIMITS.COMMENTS_MAX).map((c, idx) => ({
+    id: sanitizeId(c.id || `cmt-${idx + 1}`, `cmt-${idx + 1}`),
+    timestamp: clampNonEmpty(c.timestamp, 32, ''),
+    actorId: sanitizeId(c.actorId, 'system'),
+    actorName: clampNonEmpty(c.actorName, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Usuário'),
+    text: clampNonEmpty(c.text, 1500, '-'),
+  }));
+}
+
+export function sanitizeImpedimentsForFirestore(
+  impediments?: WorkItemImpediment[]
+): WorkItemImpediment[] {
+  return (impediments ?? []).slice(0, BLUEPRINT_LIMITS.IMPEDIMENTS_MAX).map((imp, idx) => {
+    const base: WorkItemImpediment = {
+      id: sanitizeId(imp.id || `imp-${idx + 1}`, `imp-${idx + 1}`),
+      description: clampNonEmpty(imp.description, 1000, 'Entrave'),
+      resolved: Boolean(imp.resolved),
+      createdAt: clampNonEmpty(imp.createdAt, 32, ''),
+      createdById: sanitizeId(imp.createdById, 'system'),
+      createdByName: clampNonEmpty(imp.createdByName, BLUEPRINT_LIMITS.USER_NAME_MAX, 'Usuário'),
+    };
+    if (
+      imp.partyType === 'internal' &&
+      typeof imp.partyUserId === 'string' &&
+      imp.partyUserId.trim()
+    ) {
+      base.partyType = 'internal';
+      base.partyUserId = sanitizeId(imp.partyUserId);
+    } else if (
+      imp.partyType === 'external' &&
+      typeof imp.partyExternalName === 'string' &&
+      imp.partyExternalName.trim()
+    ) {
+      base.partyType = 'external';
+      base.partyExternalName = imp.partyExternalName.trim().slice(0, 120);
+    }
+    if (typeof imp.updatedAt === 'string' && imp.updatedAt.trim()) {
+      base.updatedAt = imp.updatedAt.trim().slice(0, 32);
+    }
+    if (base.resolved) {
+      if (typeof imp.resolvedAt === 'string' && imp.resolvedAt.trim()) {
+        base.resolvedAt = imp.resolvedAt.trim().slice(0, 32);
+      }
+      if (typeof imp.resolvedByName === 'string' && imp.resolvedByName.trim()) {
+        base.resolvedByName = imp.resolvedByName.trim().slice(0, BLUEPRINT_LIMITS.USER_NAME_MAX);
+      }
     }
     return base;
   });
@@ -333,6 +389,53 @@ export function makeInviteDocId(email: string): string {
   return `inv_${normalized || 'user'}`;
 }
 
+export function sanitizeEffortConfigForFirestore(
+  raw?: Partial<Tenant['effortConfig']> | null
+): NonNullable<Tenant['effortConfig']> {
+  const clamp = (val: unknown, fallback: number, min: number, max: number) => {
+    const n = typeof val === 'number' ? val : Number(val);
+    if (!Number.isFinite(n) || n < min) return fallback;
+    return Math.round(Math.min(max, n) * 100) / 100;
+  };
+  const dailyWorkHours = clamp(raw?.dailyWorkHours, 8, 1, 24);
+  const idealMinHours = clamp(raw?.idealMinHours, 4, 0, dailyWorkHours);
+  const rawMax = clamp(raw?.idealMaxHours, 6, 0, dailyWorkHours);
+  const idealMaxHours = Math.max(idealMinHours, Math.min(dailyWorkHours, rawMax));
+  return {
+    PP: clamp(raw?.PP, 1, 0.25, 500),
+    P: clamp(raw?.P, 2, 0.25, 500),
+    M: clamp(raw?.M, 4, 0.25, 500),
+    G: clamp(raw?.G, 8, 0.25, 500),
+    GG: clamp(raw?.GG, 16, 0.25, 500),
+    dailyWorkHours,
+    idealMinHours,
+    idealMaxHours,
+  };
+}
+
+export function sanitizeEffortSizeForFirestore(
+  raw?: WorkItem['effortSize']
+): WorkItem['effortSize'] {
+  if (
+    raw === 'PP' ||
+    raw === 'P' ||
+    raw === 'M' ||
+    raw === 'G' ||
+    raw === 'GG' ||
+    raw === 'manual'
+  ) {
+    return raw;
+  }
+  return null;
+}
+
+export function sanitizeEstimatedHoursForFirestore(raw?: number | null): number | null {
+  if (raw === null || raw === undefined) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(Math.min(2000, n) * 100) / 100;
+}
+
 export function serializeTenant(tenant: Tenant, ownerUid: string, memberUids: string[]) {
   return {
     id: sanitizeId(tenant.id),
@@ -342,6 +445,9 @@ export function serializeTenant(tenant: Tenant, ownerUid: string, memberUids: st
     maxOperationUsers: Math.max(1, Math.min(1000, Math.floor(tenant.maxOperationUsers || 1))),
     maxViewerUsers: Math.max(0, Math.min(1000, Math.floor(tenant.maxViewerUsers || 0))),
     manuallyDisabled: Boolean(tenant.manuallyDisabled),
+    ...(tenant.effortConfig
+      ? { effortConfig: sanitizeEffortConfigForFirestore(tenant.effortConfig) }
+      : {}),
     ownerUid: sanitizeId(ownerUid),
     memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
   };
@@ -412,6 +518,7 @@ export function serializeProject(project: Project, ownerUid: string, memberUids:
 
 export function serializeTaskList(list: TaskList, ownerUid: string, memberUids: string[]) {
   const listType = resolveListTypeForPayload(list);
+  const archived = Boolean(list.archived);
   return {
     id: sanitizeId(list.id),
     tenantId: sanitizeId(list.tenantId),
@@ -421,6 +528,9 @@ export function serializeTaskList(list: TaskList, ownerUid: string, memberUids: 
     order: Math.max(0, Math.min(10000, Number(list.order) || 0)),
     listType,
     versioned: listType === 'cronograma',
+    archived,
+    archivedAt: archived && list.archivedAt ? clampText(list.archivedAt, 40) : null,
+    archivedBy: archived && list.archivedBy ? clampText(list.archivedBy, BLUEPRINT_LIMITS.USER_NAME_MAX) : null,
     ownerUid: sanitizeId(ownerUid),
     memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
   };
@@ -473,7 +583,11 @@ export function serializeWorkItem(
       action: clampNonEmpty(h.action, 120, 'Atualização'),
       detail: clampNonEmpty(h.detail, 1000, '-'),
     })),
+    comments: sanitizeCommentsForFirestore(item.comments),
+    impediments: sanitizeImpedimentsForFirestore(item.impediments),
     order: Math.max(0, Math.min(100000, Number(item.order) || 0)),
+    effortSize: sanitizeEffortSizeForFirestore(item.effortSize),
+    estimatedHours: sanitizeEstimatedHoursForFirestore(item.estimatedHours),
     blockedByIds: syncedDeps.blockedByIds,
     dependencies: syncedDeps.dependencies,
     recurrence: sanitizeRecurrenceForFirestore(item.recurrence),
@@ -488,6 +602,44 @@ export function serializeWorkItem(
     ownerUid: sanitizeId(ownerUid),
     memberUids: sanitizeMemberUids([ownerUid, ...memberUids]),
   };
+}
+
+const OPTIONAL_EMPTY_WORK_ITEM_KEYS = new Set([
+  'parentId',
+  'startDate',
+  'dueDate',
+  'completedDate',
+  'assigneeId',
+  'breakdownEnabled',
+  'breakdownItems',
+  'timeLogs',
+  'comments',
+  'impediments',
+  'effortSize',
+  'estimatedHours',
+  'blockedByIds',
+  'dependencies',
+  'recurrence',
+  'mentionedProfileIds',
+  'mentionedUids',
+]);
+
+/**
+ * Strips empty/null optional keys when creating a new WorkItem document so
+ * Firestore rules evaluate fewer keys and documents stay lean.
+ */
+export function compactWorkItemForCreate(
+  serialized: ReturnType<typeof serializeWorkItem>
+): Record<string, unknown> {
+  const compact: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(serialized)) {
+    if (OPTIONAL_EMPTY_WORK_ITEM_KEYS.has(key)) {
+      if (value === null || value === undefined || value === false) continue;
+      if (Array.isArray(value) && value.length === 0) continue;
+    }
+    compact[key] = value;
+  }
+  return compact;
 }
 
 export function serializeListTemplate(
